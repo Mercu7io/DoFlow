@@ -1,0 +1,671 @@
+package com.redpandaium.doflow.data.repository
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import com.redpandaium.doflow.db.DoFlowDatabase
+import com.redpandaium.doflow.db.Tasks
+import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
+import com.redpandaium.doflow.domain.model.LabelItem
+import com.redpandaium.doflow.domain.model.SmartListType
+import com.redpandaium.doflow.domain.model.SubtaskItem
+import com.redpandaium.doflow.domain.model.TaskItem
+import com.redpandaium.doflow.domain.model.TaskListSelection
+import com.redpandaium.doflow.domain.recurrence.RecurrenceEngine
+import com.redpandaium.doflow.domain.validation.InputValidators
+import com.redpandaium.doflow.domain.validation.ValidationResult
+import com.redpandaium.doflow.util.DateHelpers
+import com.redpandaium.doflow.util.UuidGenerator
+import com.redpandaium.doflow.util.currentEpochMillis
+import com.redpandaium.doflow.util.currentTimeZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+data class SmartListCounts(
+    val myDay: Int = 0,
+    val important: Int = 0,
+    val planned: Int = 0,
+    val assignedToMe: Int = 0,
+    val tasks: Int = 0
+)
+
+class TaskRepository(
+    private val database: DoFlowDatabase,
+    private val syncQueueRepository: SyncQueueRepository
+) {
+    private val taskQueries = database.tasksQueries
+    private val subtaskQueries = database.subtasksQueries
+    private val labelQueries = database.labelsQueries
+    private val projectQueries = database.projectsQueries
+
+    private fun observeAllEnrichedTasks(): Flow<List<TaskItem>> {
+        val tasksFlow = taskQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO)
+        val subtasksFlow = subtaskQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO)
+        val labelLinksFlow = labelQueries.selectAllTaskLabelLinks().asFlow().mapToList(Dispatchers.IO)
+        val projectsFlow = projectQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO)
+
+        return combine(tasksFlow, subtasksFlow, labelLinksFlow, projectsFlow) { tasks, subtasks, links, projects ->
+            val subtasksByTask = subtasks.groupBy { it.task_id }
+            val labelsByTask = links.groupBy { it.task_id }
+            val projectById = projects.associateBy { it.id }
+
+            tasks.map { row ->
+                val proj = row.project_id?.let { projectById[it] }
+                val stepItems = subtasksByTask[row.id].orEmpty().map { s ->
+                    SubtaskItem(
+                        id = s.id,
+                        taskId = s.task_id,
+                        title = s.title,
+                        isCompleted = s.is_completed,
+                        completedAt = s.completed_at,
+                        position = s.position,
+                        createdAt = s.created_at,
+                        updatedAt = s.updated_at,
+                        deletedAt = s.deleted_at
+                    )
+                }
+                val labelItems = labelsByTask[row.id].orEmpty().map { l ->
+                    LabelItem(
+                        id = l.label_id,
+                        name = l.label_name,
+                        colorHex = l.label_color
+                    )
+                }
+                row.toDomain(
+                    subtasks = stepItems,
+                    labels = labelItems,
+                    projectName = proj?.name,
+                    projectColorHex = proj?.color_hex
+                )
+            }
+        }
+    }
+
+    fun observeTasksForSelection(
+        selection: TaskListSelection,
+        currentUserId: String?
+    ): Flow<List<TaskItem>> {
+        val today = DateHelpers.todayIso()
+        return observeAllEnrichedTasks().map { all ->
+            when (selection) {
+                is TaskListSelection.Smart -> when (selection.type) {
+                    SmartListType.MY_DAY -> all.filter {
+                        (it.isMyDay && (it.myDayDate == null || it.myDayDate == today)) || it.dueDate == today
+                    }
+                    SmartListType.IMPORTANT -> all.filter { it.isImportant || it.priority <= 2 }
+                    SmartListType.PLANNED -> all.filter { !it.dueDate.isNullOrBlank() }
+                    SmartListType.ASSIGNED_TO_ME -> all.filter {
+                        currentUserId != null && it.assigneeId == currentUserId
+                    }
+                    SmartListType.TASKS -> all.filter { it.projectId == null }
+                }
+                is TaskListSelection.CustomProject -> all.filter { it.projectId == selection.projectId }
+                is TaskListSelection.Search -> {
+                    val q = selection.query.trim().lowercase()
+                    if (q.isEmpty()) emptyList()
+                    else all.filter {
+                        it.title.lowercase().contains(q) ||
+                            it.description.lowercase().contains(q) ||
+                            it.labels.any { l -> l.name.lowercase().contains(q) } ||
+                            it.subtasks.any { s -> s.title.lowercase().contains(q) }
+                    }
+                }
+            }
+        }
+    }
+
+    fun observeTaskById(taskId: String): Flow<TaskItem?> {
+        return observeAllEnrichedTasks().map { list -> list.firstOrNull { it.id == taskId } }
+    }
+
+    fun observeAnyChangeSignal(): Flow<Int> {
+        return combine(
+            taskQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO),
+            projectQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO)
+        ) { tasks, projects -> tasks.size * 31 + projects.size }
+    }
+
+    fun observeSmartListCounts(currentUserId: String?): Flow<SmartListCounts> {
+        val today = DateHelpers.todayIso()
+        return taskQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO).map { rows ->
+            val open = rows.filter { it.completed_at == null }
+            SmartListCounts(
+                myDay = open.count {
+                    (it.is_my_day && (it.my_day_date == null || it.my_day_date == today)) || it.due_date == today
+                },
+                important = open.count { it.is_important || it.priority <= 2 },
+                planned = open.count { !it.due_date.isNullOrBlank() },
+                assignedToMe = if (currentUserId != null) open.count { it.assignee_id == currentUserId } else 0,
+                tasks = open.count { it.project_id == null }
+            )
+        }
+    }
+
+    internal suspend fun <T> runInWriteTransaction(block: () -> T): T = withContext(Dispatchers.IO) {
+        database.transactionWithResult { block() }
+    }
+
+    internal fun getTaskByIdIncludeDeletedInTx(taskId: String): TaskItem? {
+        return taskQueries.selectByIdIncludeDeleted(taskId).executeAsOneOrNull()?.toDomain()
+    }
+
+    suspend fun getTaskByIdIncludeDeleted(taskId: String): TaskItem? = withContext(Dispatchers.IO) {
+        getTaskByIdIncludeDeletedInTx(taskId)
+    }
+
+    internal fun removeTaskRowInTx(taskId: String) {
+        taskQueries.deleteTaskRow(taskId)
+    }
+
+    suspend fun removeTaskRow(taskId: String) = withContext(Dispatchers.IO) {
+        removeTaskRowInTx(taskId)
+    }
+
+    suspend fun getTasksSnapshotForSelection(
+        selection: TaskListSelection,
+        currentUserId: String? = null
+    ): List<TaskItem> = withContext(Dispatchers.IO) {
+        val today = DateHelpers.todayIso()
+        val rows = when (selection) {
+            is TaskListSelection.Smart -> when (selection.type) {
+                SmartListType.MY_DAY -> taskQueries.selectMyDayTasks(today).executeAsList()
+                SmartListType.IMPORTANT -> taskQueries.selectImportantTasks().executeAsList()
+                SmartListType.PLANNED -> taskQueries.selectAllActive().executeAsList()
+                    .filter { !it.due_date.isNullOrBlank() }
+                    .sortedWith(compareBy<Tasks> { it.completed_at != null }.thenBy { it.due_date }.thenBy { it.due_time }.thenBy { it.position })
+                SmartListType.ASSIGNED_TO_ME ->
+                    if (currentUserId != null) taskQueries.selectAssignedToMeTasks(currentUserId).executeAsList()
+                    else emptyList<Tasks>()
+                SmartListType.TASKS -> taskQueries.selectInboxTasks().executeAsList()
+            }
+            is TaskListSelection.CustomProject -> taskQueries.selectByProject(selection.projectId).executeAsList()
+            is TaskListSelection.Search -> taskQueries.searchTasks(selection.query).executeAsList()
+        }
+        val subtasks = subtaskQueries.selectAllActive().executeAsList().groupBy { it.task_id }
+        val links = labelQueries.selectAllTaskLabelLinks().executeAsList().groupBy { it.task_id }
+        rows.map { row ->
+            row.toDomain(
+                subtasks = subtasks[row.id].orEmpty().map {
+                    SubtaskItem(it.id, it.task_id, it.title, it.is_completed, it.completed_at, it.position, it.created_at, it.updated_at, it.deleted_at)
+                },
+                labels = links[row.id].orEmpty().map {
+                    LabelItem(it.label_id, it.label_name, it.label_color)
+                }
+            )
+        }
+    }
+
+    suspend fun createTask(
+        title: String,
+        description: String = "",
+        projectId: String? = null,
+        priority: Int = 4,
+        isImportant: Boolean = false,
+        isMyDay: Boolean = false,
+        dueDate: String? = null,
+        dueTime: String? = null,
+        dueTz: String? = null,
+        reminderAt: Long? = null,
+        recurrence: String? = null,
+        estimateMinutes: Int? = null
+    ): ValidationResult<TaskItem> {
+        val validated = InputValidators.validateTask(
+            title = title,
+            description = description,
+            projectId = projectId,
+            priority = priority,
+            isImportant = isImportant,
+            isMyDay = isMyDay,
+            dueDate = dueDate,
+            dueTime = dueTime,
+            dueTz = dueTz,
+            reminderAt = reminderAt,
+            recurrence = recurrence,
+            estimateMinutes = estimateMinutes
+        )
+        if (validated is ValidationResult.Invalid) return validated
+        val input = (validated as ValidationResult.Valid).value
+
+        val now = currentEpochMillis()
+        val id = UuidGenerator.nextUuid()
+        val reminderId = if (input.reminderAt != null) UuidGenerator.nextUuid() else null
+        val today = DateHelpers.todayIso()
+        val item = TaskItem(
+            id = id,
+            projectId = input.projectId,
+            title = input.title,
+            description = input.description,
+            priority = input.priority,
+            isImportant = input.isImportant,
+            isMyDay = input.isMyDay,
+            myDayDate = if (input.isMyDay) today else null,
+            dueDate = input.dueDate,
+            dueTime = input.dueTime,
+            dueTz = input.dueTz,
+            reminderAt = input.reminderAt,
+            reminderId = reminderId,
+            recurrence = input.recurrence,
+            estimateMinutes = input.estimateMinutes,
+            position = now.toDouble(),
+            createdAt = now,
+            updatedAt = now,
+            syncDirty = true
+        )
+
+        withContext(Dispatchers.IO) {
+            database.transaction {
+                upsertRow(item)
+                enqueueTaskCreateOps(item, now)
+            }
+        }
+        return ValidationResult.Valid(item)
+    }
+
+    suspend fun toggleTaskCompletion(taskId: String, currentUserId: String? = null): Boolean =
+        withContext(Dispatchers.IO) {
+            val existing = taskQueries.selectById(taskId).executeAsOneOrNull() ?: return@withContext false
+            val now = currentEpochMillis()
+            val completing = existing.completed_at == null
+            val completedAt = if (completing) now else null
+            val completedBy = if (completing) currentUserId else null
+
+            database.transaction {
+                taskQueries.toggleTaskCompletion(
+                    completed_at = completedAt,
+                    completed_by = completedBy,
+                    updated_at = now,
+                    id = taskId
+                )
+                syncQueueRepository.enqueueInTransaction(
+                    "task",
+                    taskId,
+                    "completed_at",
+                    (completedAt?.let { JsonPrimitive(it) } ?: JsonNull).toString(),
+                    "CRDT_OP",
+                    now
+                )
+                if (completing) {
+                    // Cascade completion to open subtasks locally & in SyncQueue (OpenTodo spec)
+                    val openSubtasks = subtaskQueries.selectByTaskId(taskId).executeAsList()
+                        .filter { !it.is_completed }
+                    for (sub in openSubtasks) {
+                        subtaskQueries.toggleSubtaskCompletion(true, now, now, sub.id)
+                        syncQueueRepository.enqueueInTransaction(
+                            "task", sub.id, "completed_at", JsonPrimitive(now).toString(), "CRDT_OP", now
+                        )
+                    }
+                }
+                if (completing && !existing.recurrence.isNullOrBlank()) {
+                    val nextDue = RecurrenceEngine.nextOccurrence(
+                        rule = existing.recurrence,
+                        currentDueIso = existing.due_date,
+                        completionDate = DateHelpers.today()
+                    )
+                    if (nextDue != null) {
+                        val nextId = UuidGenerator.nextUuid()
+                        val nextItem = TaskItem(
+                            id = nextId,
+                            projectId = existing.project_id,
+                            sectionId = existing.section_id,
+                            title = existing.title,
+                            description = existing.description,
+                            priority = existing.priority,
+                            isImportant = existing.is_important,
+                            isMyDay = false,
+                            dueDate = nextDue,
+                            dueTime = existing.due_time,
+                            dueTz = existing.due_tz,
+                            recurrence = existing.recurrence,
+                            assigneeId = existing.assignee_id,
+                            estimateMinutes = existing.estimate_minutes,
+                            position = (now + 1).toDouble(),
+                            createdAt = now + 1,
+                            updatedAt = now + 1,
+                            syncDirty = true
+                        )
+                        upsertRow(nextItem)
+                        enqueueTaskCreateOps(nextItem, now + 1)
+                    }
+                }
+            }
+            completing
+        }
+
+    suspend fun toggleImportant(taskId: String) = withContext(Dispatchers.IO) {
+        val existing = taskQueries.selectById(taskId).executeAsOneOrNull() ?: return@withContext
+        val now = currentEpochMillis()
+        val nextImportant = !(existing.is_important || existing.priority <= 2)
+        val nextPriority = if (nextImportant) 1 else 4
+        database.transaction {
+            taskQueries.toggleTaskImportant(nextImportant, nextPriority, now, taskId)
+            syncQueueRepository.enqueueInTransaction("task", taskId, "priority", JsonPrimitive(nextPriority).toString(), "CRDT_OP", now)
+        }
+    }
+
+    suspend fun toggleMyDay(taskId: String) = withContext(Dispatchers.IO) {
+        val existing = taskQueries.selectById(taskId).executeAsOneOrNull() ?: return@withContext
+        val now = currentEpochMillis()
+        val today = DateHelpers.todayIso()
+        val nextMyDay = !existing.is_my_day
+        database.transaction {
+            taskQueries.toggleTaskMyDay(nextMyDay, if (nextMyDay) today else null, now, taskId)
+            if (nextMyDay && existing.due_date == null) {
+                val dueJson = buildJsonObject { put("date", today) }.toString()
+                syncQueueRepository.enqueueInTransaction("task", taskId, "due", dueJson, "CRDT_OP", now)
+            }
+        }
+    }
+
+    suspend fun updateTaskDetails(
+        taskId: String,
+        title: String,
+        description: String,
+        projectId: String?,
+        priority: Int,
+        isImportant: Boolean,
+        isMyDay: Boolean,
+        dueDate: String?,
+        dueTime: String?,
+        dueTz: String?,
+        reminderAt: Long?,
+        recurrence: String?,
+        estimateMinutes: Int?
+    ): ValidationResult<TaskItem> {
+        val existing = withContext(Dispatchers.IO) { taskQueries.selectById(taskId).executeAsOneOrNull() }
+            ?: return ValidationResult.Invalid(emptyList())
+        val validated = InputValidators.validateTask(
+            title = title,
+            description = description,
+            projectId = projectId,
+            priority = priority,
+            isImportant = isImportant,
+            isMyDay = isMyDay,
+            dueDate = dueDate,
+            dueTime = dueTime,
+            dueTz = dueTz,
+            reminderAt = reminderAt,
+            recurrence = recurrence,
+            estimateMinutes = estimateMinutes
+        )
+        if (validated is ValidationResult.Invalid) return validated
+        val input = (validated as ValidationResult.Valid).value
+        val now = currentEpochMillis()
+        val reminderId = when {
+            input.reminderAt == null -> null
+            existing.reminder_id != null -> existing.reminder_id
+            else -> UuidGenerator.nextUuid()
+        }
+        val updated = existing.toDomain().copy(
+            title = input.title,
+            description = input.description,
+            projectId = input.projectId,
+            priority = input.priority,
+            isImportant = input.isImportant,
+            isMyDay = input.isMyDay,
+            myDayDate = if (input.isMyDay) (existing.my_day_date ?: DateHelpers.todayIso()) else null,
+            dueDate = input.dueDate,
+            dueTime = input.dueTime,
+            dueTz = input.dueTz,
+            reminderAt = input.reminderAt,
+            reminderId = reminderId,
+            recurrence = input.recurrence,
+            estimateMinutes = input.estimateMinutes,
+            updatedAt = now,
+            syncDirty = true
+        )
+
+        withContext(Dispatchers.IO) {
+            database.transaction {
+                upsertRow(updated)
+                if (existing.title != updated.title) {
+                    syncQueueRepository.enqueueInTransaction("task", taskId, "title", JsonPrimitive(updated.title).toString(), "CRDT_OP", now)
+                }
+                if (existing.description != updated.description) {
+                    syncQueueRepository.enqueueInTransaction("task", taskId, "description", JsonPrimitive(updated.description).toString(), "CRDT_OP", now)
+                }
+                if (existing.project_id != updated.projectId) {
+                    val pJson = updated.projectId?.let { JsonPrimitive(it) } ?: JsonNull
+                    syncQueueRepository.enqueueInTransaction("task", taskId, "project_id", pJson.toString(), "CRDT_OP", now)
+                    subtaskQueries.selectByTaskId(taskId).executeAsList().forEach { sub ->
+                        syncQueueRepository.enqueueInTransaction("task", sub.id, "project_id", pJson.toString(), "CRDT_OP", now)
+                    }
+                }
+                if (existing.priority != updated.priority) {
+                    syncQueueRepository.enqueueInTransaction("task", taskId, "priority", JsonPrimitive(updated.priority).toString(), "CRDT_OP", now)
+                }
+                if (existing.due_date != updated.dueDate || existing.due_time != updated.dueTime || existing.due_tz != updated.dueTz) {
+                    val dueJson = encodeDueJson(updated.dueDate, updated.dueTime, updated.dueTz)
+                    syncQueueRepository.enqueueInTransaction("task", taskId, "due", dueJson, "CRDT_OP", now)
+                }
+                if (existing.recurrence != updated.recurrence) {
+                    val recJson = updated.recurrence?.let { JsonPrimitive(it) } ?: JsonNull
+                    syncQueueRepository.enqueueInTransaction("task", taskId, "recurrence", recJson.toString(), "CRDT_OP", now)
+                }
+                if (existing.estimate_minutes != updated.estimateMinutes) {
+                    val estJson = updated.estimateMinutes?.let { JsonPrimitive(it) } ?: JsonNull
+                    syncQueueRepository.enqueueInTransaction("task", taskId, "estimate_minutes", estJson.toString(), "CRDT_OP", now)
+                }
+                if (existing.reminder_at != updated.reminderAt && updated.reminderAt != null && reminderId != null) {
+                    enqueueReminderOps(reminderId, taskId, updated.reminderAt, now)
+                }
+            }
+        }
+        return ValidationResult.Valid(updated)
+    }
+
+    suspend fun linkCalendarEvent(
+        taskId: String,
+        eventUid: String?,
+        subscriptionId: String?,
+        eventSummary: String?
+    ) = withContext(Dispatchers.IO) {
+        val now = currentEpochMillis()
+        database.transaction {
+            taskQueries.linkCalendarEvent(eventUid, subscriptionId, eventSummary, now, taskId)
+            val originJson = if (eventUid != null) {
+                Json.encodeToString(
+                    buildJsonObject {
+                        put("kind", "url")
+                        put("url", "https://calendar.local/event/$eventUid")
+                        put("title", eventSummary ?: "Calendar Event")
+                    }
+                )
+            } else {
+                JsonNull.toString()
+            }
+            syncQueueRepository.enqueueInTransaction("task", taskId, "origin", originJson, "CRDT_OP", now)
+        }
+    }
+
+    suspend fun reorderTasks(orderedTaskIds: List<String>) = withContext(Dispatchers.IO) {
+        val now = currentEpochMillis()
+        database.transaction {
+            orderedTaskIds.forEachIndexed { idx, taskId ->
+                val pos = (idx + 1) * 1000.0
+                taskQueries.updateTaskPosition(pos, now, taskId)
+                syncQueueRepository.enqueueInTransaction("task", taskId, "position", JsonPrimitive(pos).toString(), "CRDT_OP", now)
+            }
+        }
+    }
+
+    suspend fun deleteTask(taskId: String) = withContext(Dispatchers.IO) {
+        val now = currentEpochMillis()
+        database.transaction {
+            taskQueries.softDeleteTask(now, now, taskId)
+            syncQueueRepository.enqueueInTransaction("task", taskId, "deleted_at", JsonPrimitive(now).toString(), "CRDT_OP", now)
+            subtaskQueries.selectByTaskId(taskId).executeAsList().forEach { sub ->
+                subtaskQueries.softDeleteSubtask(now, now, sub.id)
+                syncQueueRepository.enqueueInTransaction("task", sub.id, "deleted_at", JsonPrimitive(now).toString(), "CRDT_OP", now)
+            }
+        }
+    }
+
+    internal fun applyRemoteTaskInTx(
+        remote: TaskItem,
+        policy: ConflictResolutionPolicy,
+        authoritativeSnapshot: Boolean = false
+    ) {
+        val local = taskQueries.selectByIdIncludeDeleted(remote.id).executeAsOneOrNull()
+        val shouldApply = when {
+            local == null -> true
+            policy == ConflictResolutionPolicy.SERVER_WINS -> true
+            policy == ConflictResolutionPolicy.CLIENT_WINS -> !local.sync_dirty
+            authoritativeSnapshot -> !local.sync_dirty
+            else -> !local.sync_dirty || remote.updatedAt >= local.updated_at
+        }
+        if (shouldApply) {
+            val merged = remote.copy(
+                isMyDay = local?.is_my_day ?: remote.isMyDay,
+                myDayDate = local?.my_day_date ?: remote.myDayDate,
+                reminderAt = local?.reminder_at ?: remote.reminderAt,
+                reminderId = local?.reminder_id ?: remote.reminderId,
+                calendarEventUid = local?.calendar_event_uid ?: remote.calendarEventUid,
+                calendarSubscriptionId = local?.calendar_subscription_id ?: remote.calendarSubscriptionId,
+                calendarEventSummary = local?.calendar_event_summary ?: remote.calendarEventSummary,
+                updatedAt = maxOf(remote.updatedAt, local?.updated_at ?: 0L),
+                syncDirty = false
+            )
+            upsertRow(merged)
+        }
+    }
+
+    suspend fun applyRemoteTask(
+        remote: TaskItem,
+        policy: ConflictResolutionPolicy,
+        authoritativeSnapshot: Boolean = false
+    ) = withContext(Dispatchers.IO) {
+        applyRemoteTaskInTx(remote, policy, authoritativeSnapshot)
+    }
+
+    suspend fun markTaskSynced(taskId: String) = withContext(Dispatchers.IO) {
+        taskQueries.markTaskSynced(taskId)
+    }
+
+    private fun upsertRow(item: TaskItem) {
+        taskQueries.upsertTask(
+            id = item.id,
+            project_id = item.projectId,
+            section_id = item.sectionId,
+            title = item.title,
+            description = item.description,
+            priority = item.priority,
+            is_important = item.isImportant,
+            is_my_day = item.isMyDay,
+            due_date = item.dueDate,
+            due_time = item.dueTime,
+            due_tz = item.dueTz,
+            start_date = item.startDate,
+            deadline = item.deadline,
+            reminder_at = item.reminderAt,
+            reminder_id = item.reminderId,
+            recurrence = item.recurrence,
+            assignee_id = item.assigneeId,
+            estimate_minutes = item.estimateMinutes,
+            position = item.position,
+            completed_at = item.completedAt,
+            completed_by = item.completedBy,
+            created_at = item.createdAt,
+            updated_at = item.updatedAt,
+            deleted_at = item.deletedAt,
+            sync_dirty = item.syncDirty,
+            my_day_date = item.myDayDate,
+            calendar_event_uid = item.calendarEventUid,
+            calendar_subscription_id = item.calendarSubscriptionId,
+            calendar_event_summary = item.calendarEventSummary
+        )
+    }
+
+    private fun enqueueTaskCreateOps(item: TaskItem, ts: Long) {
+        syncQueueRepository.enqueueInTransaction("task", item.id, "title", JsonPrimitive(item.title).toString(), "CRDT_OP", ts)
+        if (item.description.isNotEmpty()) {
+            syncQueueRepository.enqueueInTransaction("task", item.id, "description", JsonPrimitive(item.description).toString(), "CRDT_OP", ts)
+        }
+        val projectJson = item.projectId?.let { JsonPrimitive(it) } ?: JsonNull
+        syncQueueRepository.enqueueInTransaction("task", item.id, "project_id", projectJson.toString(), "CRDT_OP", ts)
+        syncQueueRepository.enqueueInTransaction("task", item.id, "priority", JsonPrimitive(item.priority).toString(), "CRDT_OP", ts)
+        syncQueueRepository.enqueueInTransaction("task", item.id, "position", JsonPrimitive(item.position).toString(), "CRDT_OP", ts)
+        syncQueueRepository.enqueueInTransaction("task", item.id, "created_at", JsonPrimitive(item.createdAt).toString(), "CRDT_OP", ts)
+        if (item.dueDate != null) {
+            syncQueueRepository.enqueueInTransaction("task", item.id, "due", encodeDueJson(item.dueDate, item.dueTime, item.dueTz), "CRDT_OP", ts)
+        }
+        if (item.recurrence != null) {
+            syncQueueRepository.enqueueInTransaction("task", item.id, "recurrence", JsonPrimitive(item.recurrence).toString(), "CRDT_OP", ts)
+        }
+        if (item.estimateMinutes != null) {
+            syncQueueRepository.enqueueInTransaction("task", item.id, "estimate_minutes", JsonPrimitive(item.estimateMinutes).toString(), "CRDT_OP", ts)
+        }
+        if (item.reminderAt != null && item.reminderId != null) {
+            enqueueReminderOps(item.reminderId, item.id, item.reminderAt, ts)
+        }
+    }
+
+    private fun enqueueReminderOps(reminderId: String, taskId: String, fireAtMillis: Long, ts: Long) {
+        syncQueueRepository.enqueueInTransaction("reminder", reminderId, "task_id", JsonPrimitive(taskId).toString(), "CRDT_OP", ts)
+        syncQueueRepository.enqueueInTransaction("reminder", reminderId, "kind", JsonPrimitive("absolute").toString(), "CRDT_OP", ts)
+        syncQueueRepository.enqueueInTransaction("reminder", reminderId, "fire_at", JsonPrimitive(fireAtMillis).toString(), "CRDT_OP", ts)
+        syncQueueRepository.enqueueInTransaction("reminder", reminderId, "created_at", JsonPrimitive(ts).toString(), "CRDT_OP", ts)
+    }
+
+    private fun encodeDueJson(date: String?, time: String?, tz: String?): String {
+        if (date == null) return JsonNull.toString()
+        val obj = buildJsonObject {
+            put("date", date)
+            if (time != null) {
+                put("time", time)
+                put("tz", tz ?: currentTimeZoneId())
+            }
+        }
+        return Json.encodeToString(obj)
+    }
+
+    private fun Tasks.toDomain(
+        subtasks: List<SubtaskItem> = emptyList(),
+        labels: List<LabelItem> = emptyList(),
+        projectName: String? = null,
+        projectColorHex: String? = null
+    ): TaskItem {
+        return TaskItem(
+            id = id,
+            projectId = project_id,
+            sectionId = section_id,
+            title = title,
+            description = description,
+            priority = priority,
+            isImportant = is_important,
+            isMyDay = is_my_day,
+            myDayDate = my_day_date,
+            dueDate = due_date,
+            dueTime = due_time,
+            dueTz = due_tz,
+            startDate = start_date,
+            deadline = deadline,
+            reminderAt = reminder_at,
+            reminderId = reminder_id,
+            recurrence = recurrence,
+            assigneeId = assignee_id,
+            estimateMinutes = estimate_minutes,
+            calendarEventUid = calendar_event_uid,
+            calendarSubscriptionId = calendar_subscription_id,
+            calendarEventSummary = calendar_event_summary,
+            position = position,
+            completedAt = completed_at,
+            completedBy = completed_by,
+            createdAt = created_at,
+            updatedAt = updated_at,
+            deletedAt = deleted_at,
+            syncDirty = sync_dirty,
+            subtasks = subtasks,
+            labels = labels,
+            projectName = projectName,
+            projectColorHex = projectColorHex
+        )
+    }
+}

@@ -1,0 +1,91 @@
+import kotlin.Boolean;
+
+CREATE TABLE Projects (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    color_hex TEXT NOT NULL DEFAULT '#2564CF',
+    icon_name TEXT NOT NULL DEFAULT 'list',
+    position REAL NOT NULL DEFAULT 0.0,
+    archived INTEGER AS Boolean NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'active',
+    parent_id TEXT,
+    workspace_id TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX idx_projects_active_position ON Projects(deleted_at, archived, position);
+
+selectAllActive:
+SELECT *
+FROM Projects
+WHERE deleted_at IS NULL AND archived = 0
+ORDER BY position ASC, created_at ASC;
+
+selectActiveWithCounts:
+SELECT
+    p.id,
+    p.name,
+    p.description,
+    p.color_hex,
+    p.icon_name,
+    p.position,
+    p.archived,
+    p.status,
+    p.parent_id,
+    p.workspace_id,
+    p.created_at,
+    p.updated_at,
+    p.deleted_at,
+    (
+        SELECT COUNT(*)
+        FROM Tasks t
+        WHERE t.project_id = p.id
+          AND t.deleted_at IS NULL
+          AND t.completed_at IS NULL
+    ) AS active_task_count
+FROM Projects p
+WHERE p.deleted_at IS NULL AND p.archived = 0
+ORDER BY p.position ASC, p.created_at ASC;
+
+selectById:
+SELECT *
+FROM Projects
+WHERE id = ? AND deleted_at IS NULL;
+
+upsertProject:
+INSERT OR REPLACE INTO Projects(
+    id,
+    name,
+    description,
+    color_hex,
+    icon_name,
+    position,
+    archived,
+    status,
+    parent_id,
+    workspace_id,
+    created_at,
+    updated_at,
+    deleted_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateProjectMeta:
+UPDATE Projects
+SET name = ?, color_hex = ?, icon_name = ?, updated_at = ?
+WHERE id = ?;
+
+updateProjectPosition:
+UPDATE Projects
+SET position = ?, updated_at = ?
+WHERE id = ?;
+
+softDeleteProject:
+UPDATE Projects
+SET deleted_at = ?, updated_at = ?
+WHERE id = ?;
+
+hardDeleteAllProjects:
+DELETE FROM Projects;

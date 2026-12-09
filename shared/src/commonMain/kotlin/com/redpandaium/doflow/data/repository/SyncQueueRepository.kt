@@ -1,0 +1,108 @@
+package com.redpandaium.doflow.data.repository
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToOne
+import com.redpandaium.doflow.db.DoFlowDatabase
+import com.redpandaium.doflow.db.SyncQueue
+import com.redpandaium.doflow.util.UuidGenerator
+import com.redpandaium.doflow.util.currentEpochMillis
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlin.math.min
+
+class SyncQueueRepository(
+    private val database: DoFlowDatabase
+) {
+    private val queries = database.syncQueueQueries
+
+    fun observePendingCount(): Flow<Int> {
+        return queries.selectPendingCount()
+            .asFlow()
+            .mapToOne(Dispatchers.IO)
+            .map { it.toInt() }
+    }
+
+    suspend fun getPendingMutations(nowMillis: Long = currentEpochMillis()): List<SyncQueue> =
+        withContext(Dispatchers.IO) {
+            queries.selectPendingMutations(nowMillis).executeAsList()
+        }
+
+    suspend fun getAllQueued(): List<SyncQueue> = withContext(Dispatchers.IO) {
+        queries.selectAllQueued().executeAsList()
+    }
+
+    /** Must be called inside or outside an existing transaction. */
+    fun enqueueInTransaction(
+        entityType: String,
+        entityId: String,
+        fieldName: String,
+        payloadJson: String,
+        operationKind: String,
+        timestampMillis: Long = currentEpochMillis()
+    ) {
+        if (operationKind == "CRDT_OP") {
+            queries.deletePendingByKey(entityType, entityId, fieldName, operationKind)
+        }
+        val queueId = "$entityType:$entityId:$fieldName:${UuidGenerator.nextUuid().take(8)}"
+        val opId = UuidGenerator.nextUuid()
+        queries.enqueueMutation(
+            id = queueId,
+            op_id = opId,
+            entity_type = entityType,
+            entity_id = entityId,
+            field_name = fieldName,
+            payload_json = payloadJson,
+            operation_kind = operationKind,
+            client_timestamp = timestampMillis,
+            retry_count = 0,
+            max_retries = DEFAULT_MAX_RETRIES,
+            last_error = null,
+            status = "PENDING",
+            next_attempt_at = 0L
+        )
+    }
+
+    suspend fun enqueue(
+        entityType: String,
+        entityId: String,
+        fieldName: String,
+        payloadJson: String,
+        operationKind: String,
+        timestampMillis: Long = currentEpochMillis()
+    ) = withContext(Dispatchers.IO) {
+        enqueueInTransaction(entityType, entityId, fieldName, payloadJson, operationKind, timestampMillis)
+    }
+
+    suspend fun markInFlight(id: String) = withContext(Dispatchers.IO) {
+        queries.markInFlight(id)
+    }
+
+    suspend fun markSucceeded(id: String) = withContext(Dispatchers.IO) {
+        queries.deleteQueuedById(id)
+    }
+
+    suspend fun incrementRetry(id: String, currentRetryCount: Int, errorMessage: String) =
+        withContext(Dispatchers.IO) {
+            val backoffSeconds = min(300L, (1L shl min(currentRetryCount, 8)) * 5L)
+            val nextAttempt = currentEpochMillis() + backoffSeconds * 1000L
+            queries.incrementRetry(
+                last_error = errorMessage.take(500),
+                next_attempt_at = nextAttempt,
+                id = id
+            )
+        }
+
+    suspend fun resetInFlightMutations() = withContext(Dispatchers.IO) {
+        queries.resetInFlightMutations()
+    }
+
+    suspend fun clearAll() = withContext(Dispatchers.IO) {
+        queries.clearSyncQueue()
+    }
+
+    companion object {
+        const val DEFAULT_MAX_RETRIES = 6
+    }
+}

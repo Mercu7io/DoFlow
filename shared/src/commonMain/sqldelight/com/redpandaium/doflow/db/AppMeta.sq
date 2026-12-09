@@ -1,0 +1,46 @@
+CREATE TABLE SyncState (
+    key TEXT NOT NULL PRIMARY KEY,
+    value_text TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE DebugLogs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    level TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    message TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+
+selectSyncValue:
+SELECT value_text
+FROM SyncState
+WHERE key = ?;
+
+selectAllSyncState:
+SELECT *
+FROM SyncState;
+
+upsertSyncValue:
+INSERT OR REPLACE INTO SyncState(key, value_text, updated_at)
+VALUES (?, ?, ?);
+
+deleteSyncValue:
+DELETE FROM SyncState
+WHERE key = ?;
+
+clearSyncState:
+DELETE FROM SyncState;
+
+insertLog:
+INSERT INTO DebugLogs(level, tag, message, created_at)
+VALUES (?, ?, ?, ?);
+
+selectRecentLogs:
+SELECT *
+FROM DebugLogs
+ORDER BY id DESC
+LIMIT 250;
+
+clearDebugLogs:
+DELETE FROM DebugLogs;

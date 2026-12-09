@@ -1,0 +1,73 @@
+<#
+.SYNOPSIS
+    Packages DoFlow Windows Desktop into a Microsoft Store ready .msix bundle using icon.jpeg/logo.jpeg assets.
+#>
+param(
+    [string]$Version = "1.0.0",
+    [string]$PfxPath = "",
+    [string]$PfxPassword = ""
+)
+
+$ErrorActionPreference = "Stop"
+$RepoRoot = Resolve-Path "$PSScriptRoot\..\..\.."
+$MsixRoot = $PSScriptRoot
+$StagingDir = Join-Path $MsixRoot "staging"
+$OutDir = Join-Path $MsixRoot "out"
+
+Write-Host "1. Generating Windows .ico and MSIX Store PNG assets from logo.jpeg / icon.jpeg..."
+python "$RepoRoot\scripts\generate_assets.py"
+
+Write-Host "2. Building Compose Desktop Windows distributable..."
+if (-not $env:JAVA_HOME) {
+    $detectedJdk = Get-ChildItem "$env:USERPROFILE\.gradle\jdks" -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -like "*-21-*" } |
+        Select-Object -First 1 -ExpandProperty FullName
+    if ($detectedJdk) { $env:JAVA_HOME = $detectedJdk }
+}
+Push-Location $RepoRoot
+try {
+    & "$RepoRoot\gradlew.bat" :desktopApp:createDistributable --no-daemon
+    if ($LASTEXITCODE -ne 0) { throw "Gradle createDistributable failed" }
+} finally {
+    Pop-Location
+}
+
+$AppDistDir = Join-Path $RepoRoot "desktopApp\build\compose\binaries\main\app\DoFlow"
+if (-not (Test-Path $AppDistDir)) {
+    throw "Expected distributable folder not found at $AppDistDir"
+}
+
+Write-Host "3. Staging MSIX layout..."
+if (Test-Path $StagingDir) { Remove-Item $StagingDir -Recurse -Force }
+New-Item -ItemType Directory -Path $StagingDir | Out-Null
+New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+
+Copy-Item "$AppDistDir\*" $StagingDir -Recurse -Force
+Copy-Item "$MsixRoot\AppxManifest.xml" (Join-Path $StagingDir "AppxManifest.xml") -Force
+Copy-Item "$MsixRoot\Assets" (Join-Path $StagingDir "Assets") -Recurse -Force
+
+$MakeAppx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "makeappx.exe" -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -like "*\x64\*" } |
+    Sort-Object FullName -Descending |
+    Select-Object -First 1 -ExpandProperty FullName
+
+if (-not $MakeAppx) {
+    Write-Warning "Windows SDK makeappx.exe was not found. Staged MSIX files are ready at: $StagingDir"
+    exit 0
+}
+
+$MsixOutput = Join-Path $OutDir "DoFlow-$Version-x64.msix"
+& $MakeAppx pack /o /d $StagingDir /p $MsixOutput
+if ($LASTEXITCODE -ne 0) { throw "makeappx pack failed" }
+
+if ($PfxPath -and (Test-Path $PfxPath)) {
+    $SignTool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -like "*\x64\*" } |
+        Sort-Object FullName -Descending |
+        Select-Object -First 1 -ExpandProperty FullName
+    if ($SignTool) {
+        & $SignTool sign /fd SHA256 /f $PfxPath /p $PfxPassword $MsixOutput
+    }
+}
+
+Write-Host "MSIX package created: $MsixOutput"

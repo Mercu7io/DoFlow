@@ -1,0 +1,205 @@
+package com.redpandaium.doflow.data.repository
+
+import com.redpandaium.doflow.data.remote.OpenTodoApiClient
+import com.redpandaium.doflow.data.remote.OpenTodoApiException
+import com.redpandaium.doflow.data.security.SecureCredentialStore
+import com.redpandaium.doflow.data.security.StoredCredentialsPayload
+import com.redpandaium.doflow.domain.model.AuthMode
+import com.redpandaium.doflow.domain.model.AuthSession
+import com.redpandaium.doflow.domain.model.ConnectionHealthResult
+import com.redpandaium.doflow.domain.model.UserProfile
+import com.redpandaium.doflow.domain.validation.InputValidators
+import com.redpandaium.doflow.domain.validation.ValidationError
+import com.redpandaium.doflow.domain.validation.ValidationResult
+import com.redpandaium.doflow.util.currentEpochMillis
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+sealed interface AuthActionResult {
+    data class Success(val session: AuthSession) : AuthActionResult
+    data class ValidationFailed(val errors: List<ValidationError>) : AuthActionResult
+    data class RemoteError(val code: String, val message: String) : AuthActionResult
+}
+
+class AuthRepository(
+    private val apiClient: OpenTodoApiClient,
+    private val credentialStore: SecureCredentialStore,
+    private val settingsRepository: SettingsRepository,
+    private val debugLogRepository: DebugLogRepository
+) {
+    private val _session = MutableStateFlow<AuthSession?>(null)
+    val session: StateFlow<AuthSession?> = _session.asStateFlow()
+
+    private val refreshMutex = Mutex()
+
+    suspend fun initialize() {
+        val stored = credentialStore.loadCredentials() ?: return
+        val cachedUser = settingsRepository.getCachedUserProfile()
+        val deviceId = settingsRepository.getOrCreateDeviceId()
+        _session.value = AuthSession(
+            serverUrl = stored.serverUrl,
+            authMode = stored.authMode,
+            bearerToken = stored.bearerToken,
+            user = cachedUser,
+            deviceId = deviceId,
+            authenticatedAt = stored.authenticatedAt
+        )
+    }
+
+    suspend fun loginWithCredentials(
+        serverUrl: String,
+        emailOrUsername: String,
+        password: String
+    ): AuthActionResult {
+        val validated = InputValidators.validateCredentialsAuth(serverUrl, emailOrUsername, password)
+        if (validated is ValidationResult.Invalid) {
+            return AuthActionResult.ValidationFailed(validated.errors)
+        }
+        val input = (validated as ValidationResult.Valid).value
+        return try {
+            val deviceId = settingsRepository.getOrCreateDeviceId()
+            val result = apiClient.loginWithCredentials(
+                serverUrl = input.serverUrl,
+                emailOrUsername = input.emailOrUsername,
+                password = input.password,
+                deviceTokenName = "DoFlow@$deviceId"
+            )
+            val userDto = result.user ?: runCatching {
+                apiClient.getMe(input.serverUrl, result.bearerToken).user
+            }.getOrNull()
+            val profile = userDto?.let {
+                UserProfile(id = it.id, name = it.name.ifBlank { input.emailOrUsername }, email = it.email.ifBlank { input.emailOrUsername }, role = it.role)
+            } ?: UserProfile(id = "", name = input.emailOrUsername, email = input.emailOrUsername)
+
+            val now = currentEpochMillis()
+            credentialStore.saveCredentials(
+                StoredCredentialsPayload(
+                    serverUrl = input.serverUrl,
+                    authMode = AuthMode.CREDENTIALS,
+                    bearerToken = result.bearerToken,
+                    usernameOrEmail = input.emailOrUsername,
+                    password = input.password,
+                    authenticatedAt = now
+                )
+            )
+            settingsRepository.saveUserProfile(profile)
+            val newSession = AuthSession(
+                serverUrl = input.serverUrl,
+                authMode = AuthMode.CREDENTIALS,
+                bearerToken = result.bearerToken,
+                user = profile,
+                deviceId = deviceId,
+                authenticatedAt = now
+            )
+            _session.value = newSession
+            debugLogRepository.log("INFO", "Auth", "Authenticated via credentials as ${profile.email}")
+            AuthActionResult.Success(newSession)
+        } catch (e: OpenTodoApiException) {
+            debugLogRepository.log("ERROR", "Auth", "Credentials login failed (${e.errorCode}): ${e.message}")
+            AuthActionResult.RemoteError(e.errorCode, e.message)
+        } catch (e: Exception) {
+            debugLogRepository.log("ERROR", "Auth", "Credentials login error: ${e.message}")
+            AuthActionResult.RemoteError("network_error", e.message ?: "Connection failed")
+        }
+    }
+
+    suspend fun loginWithPat(
+        serverUrl: String,
+        token: String
+    ): AuthActionResult {
+        val validated = InputValidators.validatePatAuth(serverUrl, token)
+        if (validated is ValidationResult.Invalid) {
+            return AuthActionResult.ValidationFailed(validated.errors)
+        }
+        val input = (validated as ValidationResult.Valid).value
+        return try {
+            val deviceId = settingsRepository.getOrCreateDeviceId()
+            val me = apiClient.getMe(input.serverUrl, input.token)
+            val userDto = me.user
+            val profile = userDto?.let {
+                UserProfile(id = it.id, name = it.name.ifBlank { it.email }, email = it.email, role = it.role)
+            }
+            val now = currentEpochMillis()
+            credentialStore.saveCredentials(
+                StoredCredentialsPayload(
+                    serverUrl = input.serverUrl,
+                    authMode = AuthMode.PERSONAL_ACCESS_TOKEN,
+                    bearerToken = input.token,
+                    usernameOrEmail = profile?.email,
+                    password = null,
+                    authenticatedAt = now
+                )
+            )
+            settingsRepository.saveUserProfile(profile)
+            val newSession = AuthSession(
+                serverUrl = input.serverUrl,
+                authMode = AuthMode.PERSONAL_ACCESS_TOKEN,
+                bearerToken = input.token,
+                user = profile,
+                deviceId = deviceId,
+                authenticatedAt = now
+            )
+            _session.value = newSession
+            debugLogRepository.log("INFO", "Auth", "Authenticated via PAT (${profile?.email ?: "token"})")
+            AuthActionResult.Success(newSession)
+        } catch (e: OpenTodoApiException) {
+            debugLogRepository.log("ERROR", "Auth", "PAT login failed (${e.errorCode}): ${e.message}")
+            AuthActionResult.RemoteError(e.errorCode, e.message)
+        } catch (e: Exception) {
+            debugLogRepository.log("ERROR", "Auth", "PAT login error: ${e.message}")
+            AuthActionResult.RemoteError("network_error", e.message ?: "Connection failed")
+        }
+    }
+
+    suspend fun refreshTokenIfPossible(): AuthSession? = refreshMutex.withLock {
+        val stored = credentialStore.loadCredentials() ?: return@withLock null
+        if (stored.authMode != AuthMode.CREDENTIALS ||
+            stored.usernameOrEmail.isNullOrBlank() ||
+            stored.password.isNullOrBlank()
+        ) {
+            return@withLock null
+        }
+        val result = loginWithCredentials(stored.serverUrl, stored.usernameOrEmail, stored.password)
+        return@withLock if (result is AuthActionResult.Success) {
+            debugLogRepository.log("INFO", "Auth", "Automatically refreshed OpenTodo session token")
+            result.session
+        } else {
+            null
+        }
+    }
+
+    suspend fun testConnection(serverUrl: String): ConnectionHealthResult {
+        val cleanUrl = InputValidators.normalizeServerUrl(serverUrl)
+        if (cleanUrl.isBlank()) {
+            return ConnectionHealthResult(healthy = false, message = "Invalid server URL")
+        }
+        return try {
+            val health = apiClient.getHealth(cleanUrl)
+            val activeSession = _session.value
+            val userEmail = if (activeSession != null && activeSession.serverUrl == cleanUrl) {
+                runCatching { apiClient.getMe(cleanUrl, activeSession.bearerToken).user?.email }.getOrNull()
+            } else null
+            ConnectionHealthResult(
+                healthy = health.status.equals("ok", ignoreCase = true) || health.version.isNotBlank(),
+                serverVersion = health.version,
+                authenticatedUserEmail = userEmail,
+                message = "OK (${health.version})"
+            )
+        } catch (e: Exception) {
+            ConnectionHealthResult(
+                healthy = false,
+                message = e.message ?: "Unable to reach server"
+            )
+        }
+    }
+
+    suspend fun logout() {
+        credentialStore.clearCredentials()
+        settingsRepository.saveUserProfile(null)
+        _session.value = null
+        debugLogRepository.log("INFO", "Auth", "Signed out and cleared encrypted credentials")
+    }
+}

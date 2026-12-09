@@ -1,0 +1,61 @@
+import kotlin.Boolean;
+import kotlin.Int;
+
+CREATE TABLE PomodoroSessions (
+    id TEXT NOT NULL PRIMARY KEY,
+    task_id TEXT,
+    project_id TEXT,
+    mode TEXT NOT NULL,
+    planned_minutes INTEGER AS Int NOT NULL,
+    actual_seconds INTEGER AS Int NOT NULL DEFAULT 0,
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER,
+    completed INTEGER AS Boolean NOT NULL DEFAULT 0,
+    remote_time_entry_id TEXT,
+    note TEXT NOT NULL DEFAULT '',
+    synced INTEGER AS Boolean NOT NULL DEFAULT 0
+);
+
+CREATE INDEX idx_pomodoro_task ON PomodoroSessions(task_id, started_at);
+CREATE INDEX idx_pomodoro_started ON PomodoroSessions(started_at);
+
+selectRecentSessions:
+SELECT *
+FROM PomodoroSessions
+ORDER BY started_at DESC
+LIMIT 50;
+
+selectSessionsForTask:
+SELECT *
+FROM PomodoroSessions
+WHERE task_id = ?
+ORDER BY started_at DESC;
+
+selectTodayFocusSeconds:
+SELECT COALESCE(SUM(actual_seconds), 0) AS total_seconds
+FROM PomodoroSessions
+WHERE mode = 'FOCUS' AND started_at >= :dayStartMillis;
+
+upsertSession:
+INSERT OR REPLACE INTO PomodoroSessions(
+    id,
+    task_id,
+    project_id,
+    mode,
+    planned_minutes,
+    actual_seconds,
+    started_at,
+    ended_at,
+    completed,
+    remote_time_entry_id,
+    note,
+    synced
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+markSessionSynced:
+UPDATE PomodoroSessions
+SET remote_time_entry_id = ?, synced = 1
+WHERE id = ?;
+
+hardDeleteAllPomodoroSessions:
+DELETE FROM PomodoroSessions;

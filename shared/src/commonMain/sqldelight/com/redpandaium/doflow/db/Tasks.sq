@@ -1,0 +1,177 @@
+import kotlin.Boolean;
+import kotlin.Int;
+
+CREATE TABLE Tasks (
+    id TEXT NOT NULL PRIMARY KEY,
+    project_id TEXT,
+    section_id TEXT,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    priority INTEGER AS Int NOT NULL DEFAULT 4,
+    is_important INTEGER AS Boolean NOT NULL DEFAULT 0,
+    is_my_day INTEGER AS Boolean NOT NULL DEFAULT 0,
+    due_date TEXT,
+    due_time TEXT,
+    due_tz TEXT,
+    start_date TEXT,
+    deadline TEXT,
+    reminder_at INTEGER,
+    reminder_id TEXT,
+    recurrence TEXT,
+    assignee_id TEXT,
+    estimate_minutes INTEGER AS Int,
+    position REAL NOT NULL DEFAULT 0.0,
+    completed_at INTEGER,
+    completed_by TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    sync_dirty INTEGER AS Boolean NOT NULL DEFAULT 0,
+    my_day_date TEXT,
+    calendar_event_uid TEXT,
+    calendar_subscription_id TEXT,
+    calendar_event_summary TEXT
+);
+
+CREATE INDEX idx_tasks_project ON Tasks(project_id, deleted_at, completed_at);
+CREATE INDEX idx_tasks_due ON Tasks(due_date, deleted_at);
+CREATE INDEX idx_tasks_important ON Tasks(is_important, deleted_at);
+CREATE INDEX IF NOT EXISTS idx_tasks_my_day ON Tasks(is_my_day, my_day_date, deleted_at);
+
+selectAllActive:
+SELECT *
+FROM Tasks
+WHERE deleted_at IS NULL
+ORDER BY completed_at IS NOT NULL ASC, position ASC, created_at DESC;
+
+selectById:
+SELECT *
+FROM Tasks
+WHERE id = ? AND deleted_at IS NULL;
+
+selectByIdIncludeDeleted:
+SELECT *
+FROM Tasks
+WHERE id = ?;
+
+selectByProject:
+SELECT *
+FROM Tasks
+WHERE project_id = ? AND deleted_at IS NULL
+ORDER BY completed_at IS NOT NULL ASC, position ASC, created_at DESC;
+
+selectInboxTasks:
+SELECT *
+FROM Tasks
+WHERE project_id IS NULL AND deleted_at IS NULL
+ORDER BY completed_at IS NOT NULL ASC, position ASC, created_at DESC;
+
+selectMyDayTasks:
+SELECT *
+FROM Tasks
+WHERE deleted_at IS NULL
+  AND ((is_my_day = 1 AND (my_day_date IS NULL OR my_day_date = :todayDate)) OR due_date = :todayDate)
+ORDER BY completed_at IS NOT NULL ASC, position ASC, created_at DESC;
+
+selectImportantTasks:
+SELECT *
+FROM Tasks
+WHERE deleted_at IS NULL
+  AND (is_important = 1 OR priority <= 2)
+ORDER BY completed_at IS NOT NULL ASC, priority ASC, position ASC, created_at DESC;
+
+selectPlannedTasks:
+SELECT *
+FROM Tasks
+WHERE deleted_at IS NULL
+  AND due_date IS NOT NULL
+ORDER BY completed_at IS NOT NULL ASC, due_date ASC, due_time ASC, position ASC;
+
+selectAssignedToMeTasks:
+SELECT *
+FROM Tasks
+WHERE deleted_at IS NULL
+  AND assignee_id = :userId
+ORDER BY completed_at IS NOT NULL ASC, position ASC, created_at DESC;
+
+searchTasks:
+SELECT *
+FROM Tasks
+WHERE deleted_at IS NULL
+  AND (title LIKE '%' || :query || '%' OR description LIKE '%' || :query || '%')
+ORDER BY completed_at IS NOT NULL ASC, updated_at DESC;
+
+upsertTask:
+INSERT OR REPLACE INTO Tasks(
+    id,
+    project_id,
+    section_id,
+    title,
+    description,
+    priority,
+    is_important,
+    is_my_day,
+    due_date,
+    due_time,
+    due_tz,
+    start_date,
+    deadline,
+    reminder_at,
+    reminder_id,
+    recurrence,
+    assignee_id,
+    estimate_minutes,
+    position,
+    completed_at,
+    completed_by,
+    created_at,
+    updated_at,
+    deleted_at,
+    sync_dirty,
+    my_day_date,
+    calendar_event_uid,
+    calendar_subscription_id,
+    calendar_event_summary
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+toggleTaskCompletion:
+UPDATE Tasks
+SET completed_at = ?, completed_by = ?, updated_at = ?, sync_dirty = 1
+WHERE id = ?;
+
+toggleTaskImportant:
+UPDATE Tasks
+SET is_important = ?, priority = ?, updated_at = ?, sync_dirty = 1
+WHERE id = ?;
+
+toggleTaskMyDay:
+UPDATE Tasks
+SET is_my_day = ?, my_day_date = ?, updated_at = ?, sync_dirty = 1
+WHERE id = ?;
+
+updateTaskPosition:
+UPDATE Tasks
+SET position = ?, updated_at = ?, sync_dirty = 1
+WHERE id = ?;
+
+linkCalendarEvent:
+UPDATE Tasks
+SET calendar_event_uid = ?, calendar_subscription_id = ?, calendar_event_summary = ?, updated_at = ?, sync_dirty = 1
+WHERE id = ?;
+
+softDeleteTask:
+UPDATE Tasks
+SET deleted_at = ?, updated_at = ?, sync_dirty = 1
+WHERE id = ?;
+
+markTaskSynced:
+UPDATE Tasks
+SET sync_dirty = 0
+WHERE id = ?;
+
+deleteTaskRow:
+DELETE FROM Tasks
+WHERE id = ?;
+
+hardDeleteAllTasks:
+DELETE FROM Tasks;

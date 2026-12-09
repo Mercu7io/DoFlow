@@ -1,0 +1,29 @@
+# DoFlow Update Tracking
+
+- Initialized update tracking log for the DoFlow KMP application.
+
+- Generated Gradle KMP project skeleton (root, shared, androidApp, desktopApp), Gradle wrapper, and Android/Desktop/MSIX icon assets from icon.jpeg.
+
+- Defined SQLDelight schemas (Projects, Tasks, Subtasks, Labels, PomodoroSessions, SyncQueue, SyncState, DebugLogs), v1->v2 migration 1.sqm, typed input validation schemas, and OpenTodo recurrence engine, and verified migration compilation.
+
+- Implemented SQLDelight-backed repository layer (ProjectRepository, TaskRepository, SubtaskRepository, LabelRepository, PomodoroRepository, SyncQueueRepository, SettingsRepository, DebugLogRepository, CacheMaintenanceRepository).
+
+- Implemented Ktor OpenTodo REST/Sync API DTOs, HttpClientFactory, and OpenTodoApiClient covering health, login/token minting, sync, tasks, projects, labels, reminders, time-entries, and calendar events.
+
+- Implemented hardware-backed AndroidKeyStore and Windows Credential Manager / DPAPI secure credential stores, dual AuthRepository with automatic token refresh, and DeltaSyncEngine CRDT/REST background sync.
+
+- Added complete 10-language Compose Multiplatform string resources (en, es, zh, fr, de, pt, ja, ar, hi, it) with runtime locale switching and full RTL layout support.
+
+- Implemented all ViewModels, Koin DI modules, responsive MS To Do Compose UI (sidebar, task canvas, 340dp sliding detail panel, Pomodoro card, dual auth dialog, and Simple/Advanced Settings).
+
+- Implemented Android Glance Home Screen Widget (WidgetConfigureActivity, DoFlowGlanceWidget, DoFlowWidgetReceiver), Windows Compact Overlay floating mini-window with edge docking and System Tray, and Windows MSIX packaging config.
+
+- Added unit tests (InputValidatorsTest, RecurrenceEngineTest, OpenTodoApiClientTest, RepositoriesAndSyncTest, LocaleParityTest, PomodoroAndSecurityTest), fixed failed-mutation retry tracking in DeltaSyncEngine, and verified all 16 desktop tests, 9 Android unit tests, SQLDelight migration verification, Android debug APK, and Windows Desktop build pass.
+
+- Verified full Windows MSIX packaging script build-msix.ps1 producing DoFlow-1.0.0-x64.msix cleanly from generated Store assets.
+
+- Fixed Windows second-launch SQLite migration crash (`PRAGMA user_version` stamping and v0 auto-repair), subtask partial delta-sync merging/cascades/inline editing/reordering, `DeltaSyncEngine` `collectLatest` cancellation bug, `AuthViewModel` singleton/shutdown lifecycle, and added regression tests.
+
+- Added authoritative snapshot reconciliation (`sync_repair_v3_done` + `wasZeroCursor` post-sync reconcile) to restore task titles and urgent/high priorities, mapped OpenTodo's Lucide project icon catalog + dot icons and sub-project hierarchy, added `"icon"` CRDT sync ops, enhanced Urgent/High task badges, and added regression tests.
+
+- Batched `bootstrapSnapshot` and `applyIncomingSyncOps` SQLite writes inside a single `runInWriteTransaction` per sync batch, cutting 1,000+ entity snapshot ingestion from ~30s to milliseconds so startup repair completes immediately.

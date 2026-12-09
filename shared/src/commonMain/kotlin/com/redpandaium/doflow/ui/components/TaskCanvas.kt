@@ -1,0 +1,695 @@
+package com.redpandaium.doflow.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.redpandaium.doflow.domain.model.ProjectItem
+import com.redpandaium.doflow.domain.model.SmartListType
+import com.redpandaium.doflow.domain.model.TaskListSelection
+import com.redpandaium.doflow.domain.model.TaskSortOption
+import com.redpandaium.doflow.domain.validation.ValidationError
+import com.redpandaium.doflow.resources.Res
+import com.redpandaium.doflow.resources.add_task_button
+import com.redpandaium.doflow.resources.add_task_placeholder
+import com.redpandaium.doflow.resources.completed_section
+import com.redpandaium.doflow.resources.due_clear
+import com.redpandaium.doflow.resources.due_today
+import com.redpandaium.doflow.resources.due_tomorrow
+import com.redpandaium.doflow.resources.empty_list_subtitle
+import com.redpandaium.doflow.resources.empty_list_title
+import com.redpandaium.doflow.resources.filter_hide_completed
+import com.redpandaium.doflow.resources.filter_show_completed
+import com.redpandaium.doflow.resources.group_later
+import com.redpandaium.doflow.resources.group_overdue
+import com.redpandaium.doflow.resources.group_this_week
+import com.redpandaium.doflow.resources.group_today
+import com.redpandaium.doflow.resources.group_tomorrow
+import com.redpandaium.doflow.resources.nav_menu
+import com.redpandaium.doflow.resources.nav_pin_mini_widget
+import com.redpandaium.doflow.resources.priority_high
+import com.redpandaium.doflow.resources.priority_medium
+import com.redpandaium.doflow.resources.priority_normal
+import com.redpandaium.doflow.resources.priority_urgent
+import com.redpandaium.doflow.resources.search_empty
+import com.redpandaium.doflow.resources.search_results_title
+import com.redpandaium.doflow.resources.smart_assigned
+import com.redpandaium.doflow.resources.smart_important
+import com.redpandaium.doflow.resources.smart_my_day
+import com.redpandaium.doflow.resources.smart_planned
+import com.redpandaium.doflow.resources.smart_tasks
+import com.redpandaium.doflow.resources.sort_alphabetical
+import com.redpandaium.doflow.resources.sort_by
+import com.redpandaium.doflow.resources.sort_created
+import com.redpandaium.doflow.resources.sort_due_date
+import com.redpandaium.doflow.resources.sort_manual
+import com.redpandaium.doflow.resources.sort_priority
+import com.redpandaium.doflow.resources.detail_reminder_clear
+import com.redpandaium.doflow.resources.detail_reminder_in_1h
+import com.redpandaium.doflow.resources.detail_reminder_tonight
+import com.redpandaium.doflow.resources.detail_reminder_tomorrow_morning
+import com.redpandaium.doflow.ui.i18n.toStringResource
+import com.redpandaium.doflow.ui.theme.DoFlowColors
+import com.redpandaium.doflow.ui.theme.isColorLight
+import com.redpandaium.doflow.ui.theme.parseColorHex
+import com.redpandaium.doflow.ui.viewmodel.PlannedGroupKey
+import com.redpandaium.doflow.ui.viewmodel.TaskCanvasState
+import com.redpandaium.doflow.util.DateHelpers
+import com.redpandaium.doflow.util.currentEpochMillis
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+fun TaskCanvas(
+    selection: TaskListSelection,
+    projects: List<ProjectItem>,
+    canvasState: TaskCanvasState,
+    selectedTaskId: String?,
+    quickAddError: ValidationError?,
+    focusQuickAddNonce: Int,
+    showDrawerButton: Boolean,
+    showPinMiniWidgetButton: Boolean,
+    onOpenDrawer: () -> Unit,
+    onPinMiniWidget: () -> Unit,
+    onSortChange: (TaskSortOption) -> Unit,
+    onToggleShowCompleted: () -> Unit,
+    onToggleCompletedSection: () -> Unit,
+    onSelectTask: (String) -> Unit,
+    onToggleTaskComplete: (String) -> Unit,
+    onToggleTaskImportant: (String) -> Unit,
+    onQuickAdd: (title: String, projectId: String?, dueDate: String?, reminderAt: Long?, priority: Int, clear: () -> Unit) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activeProject = (selection as? TaskListSelection.CustomProject)?.let { sel ->
+        projects.firstOrNull { it.id == sel.projectId }
+    }
+
+    val accentColor = when (selection) {
+        is TaskListSelection.Smart -> parseColorHex(selection.type.accentHex)
+        is TaskListSelection.CustomProject -> parseColorHex(activeProject?.colorHex)
+        is TaskListSelection.Search -> DoFlowColors.Cobalt
+    }
+    val headerForeground = if (isColorLight(accentColor)) Color(0xFF1B1C1E) else Color.White
+
+    val headerTitle = when (selection) {
+        is TaskListSelection.Smart -> when (selection.type) {
+            SmartListType.MY_DAY -> stringResource(Res.string.smart_my_day)
+            SmartListType.IMPORTANT -> stringResource(Res.string.smart_important)
+            SmartListType.PLANNED -> stringResource(Res.string.smart_planned)
+            SmartListType.ASSIGNED_TO_ME -> stringResource(Res.string.smart_assigned)
+            SmartListType.TASKS -> stringResource(Res.string.smart_tasks)
+        }
+        is TaskListSelection.CustomProject -> activeProject?.name ?: stringResource(Res.string.smart_tasks)
+        is TaskListSelection.Search -> stringResource(Res.string.search_results_title)
+    }
+
+    val headerSubtitle = if (selection == TaskListSelection.Smart(SmartListType.MY_DAY)) {
+        DateHelpers.todayIso()
+    } else if (selection is TaskListSelection.Search) {
+        "\"${selection.query}\""
+    } else null
+
+    val showListBadges = selection !is TaskListSelection.CustomProject
+    var sortMenuOpen by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Colored / Gradient Header Banner
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = 0.92f),
+                            accentColor.copy(alpha = 0.72f)
+                        )
+                    )
+                )
+                .padding(horizontal = 18.dp, vertical = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showDrawerButton) {
+                    IconButton(onClick = onOpenDrawer) {
+                        Icon(
+                            imageVector = Icons.Rounded.Menu,
+                            contentDescription = stringResource(Res.string.nav_menu),
+                            tint = headerForeground
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = headerTitle,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = headerForeground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!headerSubtitle.isNullOrBlank()) {
+                        Text(
+                            text = headerSubtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = headerForeground.copy(alpha = 0.85f)
+                        )
+                    }
+                }
+
+                if (showPinMiniWidgetButton) {
+                    TextButton(onClick = onPinMiniWidget) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            tint = headerForeground,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(Res.string.nav_pin_mini_widget),
+                            color = headerForeground,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+
+                Box {
+                    IconButton(onClick = { sortMenuOpen = true }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Sort,
+                            contentDescription = stringResource(Res.string.sort_by),
+                            tint = headerForeground
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = sortMenuOpen,
+                        onDismissRequest = { sortMenuOpen = false }
+                    ) {
+                        SortMenuOption(
+                            label = stringResource(Res.string.sort_manual),
+                            selected = canvasState.sortOption == TaskSortOption.MANUAL
+                        ) {
+                            onSortChange(TaskSortOption.MANUAL)
+                            sortMenuOpen = false
+                        }
+                        SortMenuOption(
+                            label = stringResource(Res.string.sort_due_date),
+                            selected = canvasState.sortOption == TaskSortOption.DUE_DATE
+                        ) {
+                            onSortChange(TaskSortOption.DUE_DATE)
+                            sortMenuOpen = false
+                        }
+                        SortMenuOption(
+                            label = stringResource(Res.string.sort_priority),
+                            selected = canvasState.sortOption == TaskSortOption.PRIORITY
+                        ) {
+                            onSortChange(TaskSortOption.PRIORITY)
+                            sortMenuOpen = false
+                        }
+                        SortMenuOption(
+                            label = stringResource(Res.string.sort_alphabetical),
+                            selected = canvasState.sortOption == TaskSortOption.ALPHABETICAL
+                        ) {
+                            onSortChange(TaskSortOption.ALPHABETICAL)
+                            sortMenuOpen = false
+                        }
+                        SortMenuOption(
+                            label = stringResource(Res.string.sort_created),
+                            selected = canvasState.sortOption == TaskSortOption.CREATED_DATE
+                        ) {
+                            onSortChange(TaskSortOption.CREATED_DATE)
+                            sortMenuOpen = false
+                        }
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = if (canvasState.showCompleted) {
+                                        stringResource(Res.string.filter_hide_completed)
+                                    } else {
+                                        stringResource(Res.string.filter_show_completed)
+                                    }
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (canvasState.showCompleted) {
+                                        Icons.Rounded.VisibilityOff
+                                    } else {
+                                        Icons.Rounded.Visibility
+                                    },
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                onToggleShowCompleted()
+                                sortMenuOpen = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Task List Content
+        val isEmpty = canvasState.openTasks.isEmpty() &&
+            (!canvasState.showCompleted || canvasState.completedTasks.isEmpty())
+
+        if (isEmpty) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = if (selection is TaskListSelection.Search) {
+                            Icons.Rounded.Search
+                        } else {
+                            Icons.Rounded.FolderOpen
+                        },
+                        contentDescription = null,
+                        tint = accentColor.copy(alpha = 0.5f),
+                        modifier = Modifier.size(56.dp)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = if (selection is TaskListSelection.Search) {
+                            stringResource(Res.string.search_empty)
+                        } else {
+                            stringResource(Res.string.empty_list_title)
+                        },
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    if (selection !is TaskListSelection.Search) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(Res.string.empty_list_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (selection == TaskListSelection.Smart(SmartListType.PLANNED)) {
+                    canvasState.plannedGroups.forEach { (group, groupTasks) ->
+                        item(key = "header_${group.name}") {
+                            val groupTitle = when (group) {
+                                PlannedGroupKey.OVERDUE -> stringResource(Res.string.group_overdue)
+                                PlannedGroupKey.TODAY -> stringResource(Res.string.group_today)
+                                PlannedGroupKey.TOMORROW -> stringResource(Res.string.group_tomorrow)
+                                PlannedGroupKey.THIS_WEEK -> stringResource(Res.string.group_this_week)
+                                PlannedGroupKey.LATER -> stringResource(Res.string.group_later)
+                            }
+                            Text(
+                                text = "$groupTitle (${groupTasks.size})",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (group == PlannedGroupKey.OVERDUE) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    accentColor
+                                },
+                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp, start = 4.dp)
+                            )
+                        }
+                        items(groupTasks, key = { it.id }) { task ->
+                            TaskRowItem(
+                                task = task,
+                                accentColor = accentColor,
+                                isSelected = task.id == selectedTaskId,
+                                showListBadge = true,
+                                onToggleComplete = { onToggleTaskComplete(task.id) },
+                                onToggleImportant = { onToggleTaskImportant(task.id) },
+                                onClick = { onSelectTask(task.id) }
+                            )
+                        }
+                    }
+                } else {
+                    items(canvasState.openTasks, key = { it.id }) { task ->
+                        TaskRowItem(
+                            task = task,
+                            accentColor = accentColor,
+                            isSelected = task.id == selectedTaskId,
+                            showListBadge = showListBadges,
+                            onToggleComplete = { onToggleTaskComplete(task.id) },
+                            onToggleImportant = { onToggleTaskImportant(task.id) },
+                            onClick = { onSelectTask(task.id) }
+                        )
+                    }
+                }
+
+                if (canvasState.showCompleted && canvasState.completedTasks.isNotEmpty()) {
+                    item(key = "completed_header") {
+                        Row(
+                            modifier = Modifier
+                                .padding(top = 8.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onToggleCompletedSection)
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (canvasState.completedSectionExpanded) {
+                                    Icons.Rounded.ExpandMore
+                                } else {
+                                    Icons.Rounded.ExpandLess
+                                },
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(Res.string.completed_section, canvasState.completedTasks.size),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (canvasState.completedSectionExpanded) {
+                        items(canvasState.completedTasks, key = { "done_${it.id}" }) { task ->
+                            TaskRowItem(
+                                task = task,
+                                accentColor = accentColor,
+                                isSelected = task.id == selectedTaskId,
+                                showListBadge = showListBadges,
+                                onToggleComplete = { onToggleTaskComplete(task.id) },
+                                onToggleImportant = { onToggleTaskImportant(task.id) },
+                                onClick = { onSelectTask(task.id) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fixed Quick-Add Bottom Bar (hidden only during Search)
+        if (selection !is TaskListSelection.Search) {
+            QuickAddBar(
+                accentColor = accentColor,
+                projects = projects,
+                activeProject = activeProject,
+                quickAddError = quickAddError,
+                focusNonce = focusQuickAddNonce,
+                onSubmit = onQuickAdd
+            )
+        }
+    }
+}
+
+@Composable
+private fun SortMenuOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = label,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            )
+        },
+        onClick = onClick
+    )
+}
+
+@Composable
+private fun QuickAddBar(
+    accentColor: Color,
+    projects: List<ProjectItem>,
+    activeProject: ProjectItem?,
+    quickAddError: ValidationError?,
+    focusNonce: Int,
+    onSubmit: (title: String, projectId: String?, dueDate: String?, reminderAt: Long?, priority: Int, clear: () -> Unit) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var chosenDueDate by remember { mutableStateOf<String?>(null) }
+    var chosenReminderAt by remember { mutableStateOf<Long?>(null) }
+    var chosenPriority by remember { mutableStateOf(4) }
+    var chosenProjectId by remember(activeProject?.id) { mutableStateOf(activeProject?.id) }
+
+    var showDueMenu by remember { mutableStateOf(false) }
+    var showReminderMenu by remember { mutableStateOf(false) }
+    var showPriorityMenu by remember { mutableStateOf(false) }
+    var showListMenu by remember { mutableStateOf(false) }
+
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(focusNonce) {
+        if (focusNonce > 0) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 2.dp,
+        shadowElevation = 2.dp
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    placeholder = {
+                        Text(
+                            text = stringResource(Res.string.add_task_placeholder),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            onSubmit(title, chosenProjectId, chosenDueDate, chosenReminderAt, chosenPriority) {
+                                title = ""
+                                chosenDueDate = null
+                                chosenReminderAt = null
+                                chosenPriority = 4
+                            }
+                        }
+                    ),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent
+                    ),
+                    modifier = Modifier.weight(1f).focusRequester(focusRequester)
+                )
+
+                TextButton(
+                    onClick = {
+                        onSubmit(title, chosenProjectId, chosenDueDate, chosenReminderAt, chosenPriority) {
+                            title = ""
+                            chosenDueDate = null
+                            chosenReminderAt = null
+                            chosenPriority = 4
+                        }
+                    }
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = accentColor)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(Res.string.add_task_button), color = accentColor)
+                }
+            }
+
+            AnimatedVisibility(visible = title.isNotBlank() || chosenDueDate != null || chosenReminderAt != null || chosenPriority != 4) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp, start = 4.dp, end = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Due Date Quick Trigger
+                    Box {
+                        FilterChip(
+                            selected = chosenDueDate != null,
+                            onClick = { showDueMenu = true },
+                            leadingIcon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                            label = {
+                                Text(chosenDueDate ?: stringResource(Res.string.due_today), style = MaterialTheme.typography.labelSmall)
+                            }
+                        )
+                        DropdownMenu(expanded = showDueMenu, onDismissRequest = { showDueMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.due_today)) },
+                                onClick = { chosenDueDate = DateHelpers.todayIso(); showDueMenu = false }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.due_tomorrow)) },
+                                onClick = { chosenDueDate = DateHelpers.tomorrowIso(); showDueMenu = false }
+                            )
+                            if (chosenDueDate != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.due_clear)) },
+                                    onClick = { chosenDueDate = null; showDueMenu = false }
+                                )
+                            }
+                        }
+                    }
+
+                    // Reminder Quick Trigger
+                    Box {
+                        FilterChip(
+                            selected = chosenReminderAt != null,
+                            onClick = { showReminderMenu = true },
+                            leadingIcon = { Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                            label = { Text("1h", style = MaterialTheme.typography.labelSmall) }
+                        )
+                        DropdownMenu(expanded = showReminderMenu, onDismissRequest = { showReminderMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.detail_reminder_in_1h)) },
+                                onClick = {
+                                    chosenReminderAt = currentEpochMillis() + 3_600_000L
+                                    showReminderMenu = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.detail_reminder_tonight)) },
+                                onClick = {
+                                    chosenReminderAt = DateHelpers.dayStartMillis() + 18 * 3_600_000L
+                                    showReminderMenu = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.detail_reminder_tomorrow_morning)) },
+                                onClick = {
+                                    chosenReminderAt = DateHelpers.dayStartMillis() + (24 + 9) * 3_600_000L
+                                    showReminderMenu = false
+                                }
+                            )
+                            if (chosenReminderAt != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.detail_reminder_clear)) },
+                                    onClick = { chosenReminderAt = null; showReminderMenu = false }
+                                )
+                            }
+                        }
+                    }
+
+                    // Priority Trigger
+                    Box {
+                        FilterChip(
+                            selected = chosenPriority <= 2,
+                            onClick = { showPriorityMenu = true },
+                            leadingIcon = { Icon(Icons.Rounded.Flag, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                            label = { Text("P$chosenPriority", style = MaterialTheme.typography.labelSmall) }
+                        )
+                        DropdownMenu(expanded = showPriorityMenu, onDismissRequest = { showPriorityMenu = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(Res.string.priority_urgent)) }, onClick = { chosenPriority = 1; showPriorityMenu = false })
+                            DropdownMenuItem(text = { Text(stringResource(Res.string.priority_high)) }, onClick = { chosenPriority = 2; showPriorityMenu = false })
+                            DropdownMenuItem(text = { Text(stringResource(Res.string.priority_medium)) }, onClick = { chosenPriority = 3; showPriorityMenu = false })
+                            DropdownMenuItem(text = { Text(stringResource(Res.string.priority_normal)) }, onClick = { chosenPriority = 4; showPriorityMenu = false })
+                        }
+                    }
+
+                    // List Picker (when in Smart Lists)
+                    if (activeProject == null && projects.isNotEmpty()) {
+                        Box {
+                            val selectedProjectName = projects.firstOrNull { it.id == chosenProjectId }?.name
+                                ?: stringResource(Res.string.smart_tasks)
+                            FilterChip(
+                                selected = chosenProjectId != null,
+                                onClick = { showListMenu = true },
+                                label = { Text(selectedProjectName, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                            )
+                            DropdownMenu(expanded = showListMenu, onDismissRequest = { showListMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.smart_tasks)) },
+                                    onClick = { chosenProjectId = null; showListMenu = false }
+                                )
+                                projects.forEach { p ->
+                                    DropdownMenuItem(
+                                        text = { Text(p.name) },
+                                        onClick = { chosenProjectId = p.id; showListMenu = false }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (quickAddError != null) {
+                Text(
+                    text = stringResource(quickAddError.toStringResource()),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,136 @@
+package com.redpandaium.doflow.ui.viewmodel
+
+import com.redpandaium.doflow.data.repository.CacheMaintenanceRepository
+import com.redpandaium.doflow.data.repository.DebugLogRepository
+import com.redpandaium.doflow.data.repository.SettingsRepository
+import com.redpandaium.doflow.data.sync.DeltaSyncEngine
+import com.redpandaium.doflow.domain.model.AppLanguage
+import com.redpandaium.doflow.domain.model.AppSettings
+import com.redpandaium.doflow.domain.model.AppThemeMode
+import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
+import com.redpandaium.doflow.domain.model.ModuleFlags
+import com.redpandaium.doflow.domain.model.PomodoroConfig
+import com.redpandaium.doflow.domain.model.SmartListVisibility
+import com.redpandaium.doflow.domain.model.SyncStrategy
+import com.redpandaium.doflow.domain.validation.ValidationError
+import com.redpandaium.doflow.domain.validation.ValidationResult
+import com.redpandaium.doflow.platform.ExternalBrowserLauncher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class SettingsViewModel(
+    private val settingsRepository: SettingsRepository,
+    private val cacheMaintenanceRepository: CacheMaintenanceRepository,
+    private val debugLogRepository: DebugLogRepository,
+    private val syncEngine: DeltaSyncEngine,
+    private val browserLauncher: ExternalBrowserLauncher
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    val settings: StateFlow<AppSettings> = settingsRepository.observeSettings()
+        .stateIn(scope, SharingStarted.Eagerly, AppSettings())
+
+    private val _exportedLogText = MutableStateFlow<String?>(null)
+    val exportedLogText: StateFlow<String?> = _exportedLogText.asStateFlow()
+
+    private val _settingsError = MutableStateFlow<ValidationError?>(null)
+    val settingsError: StateFlow<ValidationError?> = _settingsError.asStateFlow()
+
+    private val _cacheClearedFlag = MutableStateFlow(false)
+    val cacheClearedFlag: StateFlow<Boolean> = _cacheClearedFlag.asStateFlow()
+
+    fun setDefaultListId(listId: String) {
+        scope.launch { settingsRepository.updateDefaultListId(listId) }
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        scope.launch { settingsRepository.updateThemeMode(mode) }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        scope.launch { settingsRepository.updateLanguage(language) }
+    }
+
+    fun setSmartListVisibility(visibility: SmartListVisibility) {
+        scope.launch { settingsRepository.updateSmartListVisibility(visibility) }
+    }
+
+    fun setCompletionSound(enabled: Boolean) {
+        scope.launch { settingsRepository.updateCompletionSound(enabled) }
+    }
+
+    fun setSyncStrategy(strategy: SyncStrategy) {
+        scope.launch { settingsRepository.updateSyncStrategy(strategy) }
+    }
+
+    fun setPeriodicIntervalMinutes(minutes: Int) {
+        scope.launch {
+            when (val res = settingsRepository.updatePeriodicIntervalMinutes(minutes)) {
+                is ValidationResult.Valid -> _settingsError.value = null
+                is ValidationResult.Invalid -> _settingsError.value = res.errors.firstOrNull()
+            }
+        }
+    }
+
+    fun setConflictPolicy(policy: ConflictResolutionPolicy) {
+        scope.launch { settingsRepository.updateConflictPolicy(policy) }
+    }
+
+    fun setPomodoroConfig(config: PomodoroConfig) {
+        scope.launch {
+            when (val res = settingsRepository.updatePomodoroConfig(config)) {
+                is ValidationResult.Valid -> _settingsError.value = null
+                is ValidationResult.Invalid -> _settingsError.value = res.errors.firstOrNull()
+            }
+        }
+    }
+
+    fun setModuleFlags(flags: ModuleFlags) {
+        scope.launch { settingsRepository.updateModuleFlags(flags) }
+    }
+
+    fun forceFullResync() {
+        scope.launch { syncEngine.syncNow(forceFullResync = true) }
+    }
+
+    fun clearLocalCache() {
+        scope.launch {
+            cacheMaintenanceRepository.clearLocalCache()
+            _cacheClearedFlag.value = true
+        }
+    }
+
+    fun dismissCacheClearedNotice() {
+        _cacheClearedFlag.value = false
+    }
+
+    fun exportDebugLogs() {
+        scope.launch {
+            _exportedLogText.value = debugLogRepository.exportLogsText()
+        }
+    }
+
+    fun dismissExportedLogs() {
+        _exportedLogText.value = null
+    }
+
+    fun openDonateUrl() {
+        browserLauncher.openUrl(DONATE_URL)
+    }
+
+    fun clear() {
+        scope.cancel()
+    }
+
+    companion object {
+        const val DONATE_URL = "https://www.redpandaium.com/donate.html"
+    }
+}

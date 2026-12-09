@@ -1,0 +1,6 @@
+ALTER TABLE Tasks ADD COLUMN my_day_date TEXT;
+ALTER TABLE Tasks ADD COLUMN calendar_event_uid TEXT;
+ALTER TABLE Tasks ADD COLUMN calendar_subscription_id TEXT;
+ALTER TABLE Tasks ADD COLUMN calendar_event_summary TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_tasks_my_day ON Tasks(is_my_day, my_day_date, deleted_at);

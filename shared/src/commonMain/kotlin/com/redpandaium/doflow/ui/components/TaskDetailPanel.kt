@@ -1,0 +1,869 @@
+package com.redpandaium.doflow.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.EventNote
+import androidx.compose.material.icons.automirrored.rounded.Label
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.redpandaium.doflow.domain.model.CalendarEventItem
+import com.redpandaium.doflow.domain.model.LabelItem
+import com.redpandaium.doflow.domain.model.ModuleFlags
+import com.redpandaium.doflow.domain.model.PomodoroMode
+import com.redpandaium.doflow.domain.model.PomodoroTimerState
+import com.redpandaium.doflow.domain.model.ProjectItem
+import com.redpandaium.doflow.domain.model.TaskItem
+import com.redpandaium.doflow.domain.recurrence.RecurrencePreset
+import com.redpandaium.doflow.domain.validation.ValidationError
+import com.redpandaium.doflow.resources.Res
+import com.redpandaium.doflow.resources.detail_add_due_date
+import com.redpandaium.doflow.resources.detail_add_step_placeholder
+import com.redpandaium.doflow.resources.detail_add_to_my_day
+import com.redpandaium.doflow.resources.detail_added_to_my_day
+import com.redpandaium.doflow.resources.detail_calendar_linked
+import com.redpandaium.doflow.resources.detail_calendar_none
+import com.redpandaium.doflow.resources.detail_calendar_unlink
+import com.redpandaium.doflow.resources.detail_close
+import com.redpandaium.doflow.resources.detail_create_label
+import com.redpandaium.doflow.resources.detail_created_fmt
+import com.redpandaium.doflow.resources.detail_delete_step
+import com.redpandaium.doflow.resources.detail_delete_task
+import com.redpandaium.doflow.resources.detail_labels
+import com.redpandaium.doflow.resources.detail_link_calendar
+import com.redpandaium.doflow.resources.detail_move_list
+import com.redpandaium.doflow.resources.detail_notes_label
+import com.redpandaium.doflow.resources.detail_notes_placeholder
+import com.redpandaium.doflow.resources.detail_promote_step
+import com.redpandaium.doflow.resources.detail_remind_me
+import com.redpandaium.doflow.resources.detail_reminder_clear
+import com.redpandaium.doflow.resources.detail_reminder_in_1h
+import com.redpandaium.doflow.resources.detail_reminder_set
+import com.redpandaium.doflow.resources.detail_reminder_tomorrow_morning
+import com.redpandaium.doflow.resources.detail_reminder_tonight
+import com.redpandaium.doflow.resources.detail_repeat
+import com.redpandaium.doflow.resources.detail_repeat_custom
+import com.redpandaium.doflow.resources.detail_repeat_daily
+import com.redpandaium.doflow.resources.detail_repeat_monthly
+import com.redpandaium.doflow.resources.detail_repeat_none
+import com.redpandaium.doflow.resources.detail_repeat_weekdays
+import com.redpandaium.doflow.resources.detail_repeat_weekly
+import com.redpandaium.doflow.resources.detail_repeat_yearly
+import com.redpandaium.doflow.resources.detail_steps_title
+import com.redpandaium.doflow.resources.dialog_save
+import com.redpandaium.doflow.resources.due_clear
+import com.redpandaium.doflow.resources.due_pick_date
+import com.redpandaium.doflow.resources.due_today
+import com.redpandaium.doflow.resources.due_tomorrow
+import com.redpandaium.doflow.resources.priority_high
+import com.redpandaium.doflow.resources.priority_label
+import com.redpandaium.doflow.resources.priority_medium
+import com.redpandaium.doflow.resources.priority_normal
+import com.redpandaium.doflow.resources.priority_urgent
+import com.redpandaium.doflow.resources.smart_tasks
+import com.redpandaium.doflow.ui.i18n.toStringResource
+import com.redpandaium.doflow.ui.theme.DoFlowColors
+import com.redpandaium.doflow.ui.theme.parseColorHex
+import com.redpandaium.doflow.util.DateHelpers
+import com.redpandaium.doflow.util.currentEpochMillis
+import com.redpandaium.doflow.util.formatLocalDateTimeShort
+import org.jetbrains.compose.resources.stringResource
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TaskDetailPanel(
+    task: TaskItem,
+    projects: List<ProjectItem>,
+    allLabels: List<LabelItem>,
+    calendarEvents: List<CalendarEventItem>,
+    modules: ModuleFlags,
+    pomodoroState: PomodoroTimerState,
+    detailError: ValidationError?,
+    onClose: () -> Unit,
+    onToggleComplete: () -> Unit,
+    onToggleImportant: () -> Unit,
+    onSaveTitleAndNotes: (String, String) -> Unit,
+    onAddStep: (String, () -> Unit) -> Unit,
+    onToggleStep: (String) -> Unit,
+    onUpdateStepTitle: (String, String, () -> Unit) -> Unit,
+    onMoveStep: (String, Int) -> Unit,
+    onDeleteStep: (String) -> Unit,
+    onPromoteStep: (String) -> Unit,
+    onToggleMyDay: () -> Unit,
+    onSetReminder: (Long?) -> Unit,
+    onSetDueDate: (String?, String?) -> Unit,
+    onSetRecurrence: (String?) -> Unit,
+    onSetPriority: (Int) -> Unit,
+    onMoveToProject: (String?) -> Unit,
+    onToggleLabel: (String, Boolean) -> Unit,
+    onCreateLabel: (String, String) -> Unit,
+    onLoadCalendarEvents: () -> Unit,
+    onLinkCalendarEvent: (CalendarEventItem?) -> Unit,
+    onPomodoroMode: (PomodoroMode) -> Unit,
+    onPomodoroStart: () -> Unit,
+    onPomodoroPause: () -> Unit,
+    onPomodoroReset: () -> Unit,
+    onPomodoroFinish: () -> Unit,
+    onDeleteTask: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var titleDraft by remember(task.id, task.title) { mutableStateOf(task.title) }
+    var notesDraft by remember(task.id, task.description) { mutableStateOf(task.description) }
+    var newStepTitle by remember(task.id) { mutableStateOf("") }
+    var newLabelName by remember { mutableStateOf("") }
+
+    var showReminderMenu by remember { mutableStateOf(false) }
+    var showDueMenu by remember { mutableStateOf(false) }
+    var customDueText by remember(task.id, task.dueDate) { mutableStateOf(task.dueDate.orEmpty()) }
+    var showRepeatMenu by remember { mutableStateOf(false) }
+    var customRuleText by remember(task.id, task.recurrence) { mutableStateOf(task.recurrence.orEmpty()) }
+    var showPriorityMenu by remember { mutableStateOf(false) }
+    var showMoveMenu by remember { mutableStateOf(false) }
+    var showLabelsEditor by remember { mutableStateOf(false) }
+    var showCalendarEditor by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showCalendarEditor) {
+        if (showCalendarEditor) onLoadCalendarEvents()
+    }
+
+    LaunchedEffect(task.id, titleDraft, notesDraft) {
+        if (titleDraft != task.title || notesDraft != task.description) {
+            kotlinx.coroutines.delay(800L)
+            if (titleDraft.isNotBlank()) {
+                onSaveTitleAndNotes(titleDraft, notesDraft)
+            }
+        }
+    }
+
+    Surface(
+        modifier = modifier.fillMaxHeight(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 2.dp
+    ) {
+        Column(modifier = Modifier.fillMaxHeight()) {
+            // Top Close bar
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                TextButton(onClick = {
+                    if (titleDraft != task.title || notesDraft != task.description) {
+                        onSaveTitleAndNotes(titleDraft, notesDraft)
+                    }
+                    onClose()
+                }) {
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.detail_close))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(Res.string.detail_close))
+                }
+
+                if (titleDraft != task.title || notesDraft != task.description) {
+                    Button(onClick = { onSaveTitleAndNotes(titleDraft, notesDraft) }) {
+                        Text(stringResource(Res.string.dialog_save))
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (detailError != null) {
+                    Text(
+                        text = stringResource(detailError.toStringResource()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                // Editable Title + Checkbox + Star + Steps card
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = task.isCompleted,
+                                onCheckedChange = { onToggleComplete() }
+                            )
+                            OutlinedTextField(
+                                value = titleDraft,
+                                onValueChange = { titleDraft = it },
+                                modifier = Modifier.weight(1f),
+                                textStyle = MaterialTheme.typography.titleMedium,
+                                singleLine = false,
+                                maxLines = 3
+                            )
+                            IconButton(onClick = onToggleImportant) {
+                                val imp = task.isImportant || task.priority <= 2
+                                Icon(
+                                    imageVector = if (imp) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                    contentDescription = null,
+                                    tint = if (imp) DoFlowColors.Crimson else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val stepsHeader = if (task.totalSteps > 0) {
+                            "${stringResource(Res.string.detail_steps_title)} (${task.completedSteps}/${task.totalSteps})"
+                        } else {
+                            stringResource(Res.string.detail_steps_title)
+                        }
+                        Text(
+                            text = stepsHeader,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        task.subtasks.forEachIndexed { idx, step ->
+                            var isEditingStep by remember(step.id) { mutableStateOf(false) }
+                            var stepDraft by remember(step.id, step.title) { mutableStateOf(step.title) }
+                            var stepMenuOpen by remember(step.id) { mutableStateOf(false) }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = { onToggleStep(step.id) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (step.isCompleted) {
+                                            Icons.Rounded.CheckCircle
+                                        } else {
+                                            Icons.Rounded.RadioButtonUnchecked
+                                        },
+                                        contentDescription = null,
+                                        tint = if (step.isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                if (isEditingStep) {
+                                    OutlinedTextField(
+                                        value = stepDraft,
+                                        onValueChange = { stepDraft = it },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                        keyboardActions = KeyboardActions(
+                                            onDone = {
+                                                onUpdateStepTitle(step.id, stepDraft) { isEditingStep = false }
+                                            }
+                                        ),
+                                        modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            onUpdateStepTitle(step.id, stepDraft) { isEditingStep = false }
+                                        },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            stepDraft = step.title
+                                            isEditingStep = false
+                                        },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    }
+                                } else {
+                                    Text(
+                                        text = step.title,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            textDecoration = if (step.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                                        ),
+                                        color = if (step.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable { isEditingStep = true }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    )
+                                    Box {
+                                        IconButton(
+                                            onClick = { stepMenuOpen = true },
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        }
+                                        DropdownMenu(expanded = stepMenuOpen, onDismissRequest = { stepMenuOpen = false }) {
+                                            DropdownMenuItem(
+                                                text = { Text(step.title.take(24)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                                onClick = { isEditingStep = true; stepMenuOpen = false }
+                                            )
+                                            if (idx > 0) {
+                                                DropdownMenuItem(
+                                                    text = { Text("↑") },
+                                                    leadingIcon = { Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                                    onClick = { onMoveStep(step.id, -1); stepMenuOpen = false }
+                                                )
+                                            }
+                                            if (idx < task.subtasks.lastIndex) {
+                                                DropdownMenuItem(
+                                                    text = { Text("↓") },
+                                                    leadingIcon = { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                                    onClick = { onMoveStep(step.id, +1); stepMenuOpen = false }
+                                                )
+                                            }
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(Res.string.detail_promote_step)) },
+                                                leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                                onClick = { onPromoteStep(step.id); stepMenuOpen = false }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(Res.string.detail_delete_step), color = MaterialTheme.colorScheme.error) },
+                                                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp)) },
+                                                onClick = { onDeleteStep(step.id); stepMenuOpen = false }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = newStepTitle,
+                                onValueChange = { newStepTitle = it },
+                                placeholder = { Text(stringResource(Res.string.detail_add_step_placeholder), style = MaterialTheme.typography.bodyMedium) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        onAddStep(newStepTitle) { newStepTitle = "" }
+                                    }
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { onAddStep(newStepTitle) { newStepTitle = "" } }) {
+                                Icon(Icons.Rounded.Add, contentDescription = null)
+                            }
+                        }
+                    }
+                }
+
+                // Add to My Day toggle
+                DetailActionRow(
+                    icon = Icons.Rounded.WbSunny,
+                    label = if (task.isMyDay) {
+                        stringResource(Res.string.detail_added_to_my_day)
+                    } else {
+                        stringResource(Res.string.detail_add_to_my_day)
+                    },
+                    highlighted = task.isMyDay,
+                    accentColor = DoFlowColors.Cobalt,
+                    onClick = onToggleMyDay
+                )
+
+                // Reminder / Due / Repeat / Priority / Move / Calendar card
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // Remind me
+                        Box {
+                            DetailActionRow(
+                                icon = Icons.Rounded.NotificationsActive,
+                                label = if (task.reminderAt != null) {
+                                    stringResource(Res.string.detail_reminder_set, formatLocalDateTimeShort(task.reminderAt))
+                                } else {
+                                    stringResource(Res.string.detail_remind_me)
+                                },
+                                highlighted = task.reminderAt != null,
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                onClick = { showReminderMenu = true },
+                                embedded = true
+                            )
+                            DropdownMenu(expanded = showReminderMenu, onDismissRequest = { showReminderMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.detail_reminder_in_1h)) },
+                                    onClick = {
+                                        onSetReminder(currentEpochMillis() + 3_600_000L)
+                                        showReminderMenu = false
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.detail_reminder_tonight)) },
+                                    onClick = {
+                                        onSetReminder(DateHelpers.dayStartMillis() + 18 * 3_600_000L)
+                                        showReminderMenu = false
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.detail_reminder_tomorrow_morning)) },
+                                    onClick = {
+                                        onSetReminder(DateHelpers.dayStartMillis() + (24 + 9) * 3_600_000L)
+                                        showReminderMenu = false
+                                    }
+                                )
+                                if (task.reminderAt != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.detail_reminder_clear)) },
+                                        onClick = { onSetReminder(null); showReminderMenu = false }
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        // Due date
+                        Box {
+                            DetailActionRow(
+                                icon = Icons.Rounded.CalendarMonth,
+                                label = task.dueDate ?: stringResource(Res.string.detail_add_due_date),
+                                highlighted = !task.dueDate.isNullOrBlank(),
+                                accentColor = DoFlowColors.Teal,
+                                onClick = { showDueMenu = true },
+                                embedded = true
+                            )
+                            DropdownMenu(expanded = showDueMenu, onDismissRequest = { showDueMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.due_today)) },
+                                    onClick = { onSetDueDate(DateHelpers.todayIso(), task.dueTime); showDueMenu = false }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.due_tomorrow)) },
+                                    onClick = { onSetDueDate(DateHelpers.tomorrowIso(), task.dueTime); showDueMenu = false }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(stringResource(Res.string.due_pick_date), style = MaterialTheme.typography.labelMedium)
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                OutlinedTextField(
+                                                    value = customDueText,
+                                                    onValueChange = { customDueText = it },
+                                                    placeholder = { Text("YYYY-MM-DD") },
+                                                    singleLine = true,
+                                                    modifier = Modifier.width(150.dp)
+                                                )
+                                                IconButton(onClick = {
+                                                    onSetDueDate(customDueText, task.dueTime)
+                                                    showDueMenu = false
+                                                }) {
+                                                    Icon(Icons.Rounded.Add, contentDescription = null)
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onClick = {}
+                                )
+                                if (!task.dueDate.isNullOrBlank()) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.due_clear)) },
+                                        onClick = { onSetDueDate(null, null); showDueMenu = false }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Recurrence (optional module)
+                        if (modules.recurrenceEnabled) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Box {
+                                DetailActionRow(
+                                    icon = Icons.Rounded.Repeat,
+                                    label = task.recurrence ?: stringResource(Res.string.detail_repeat),
+                                    highlighted = !task.recurrence.isNullOrBlank(),
+                                    accentColor = DoFlowColors.Violet,
+                                    onClick = { showRepeatMenu = true },
+                                    embedded = true
+                                )
+                                DropdownMenu(expanded = showRepeatMenu, onDismissRequest = { showRepeatMenu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.detail_repeat_none)) },
+                                        onClick = { onSetRecurrence(null); showRepeatMenu = false }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.detail_repeat_daily)) },
+                                        onClick = { onSetRecurrence(RecurrencePreset.DAILY.rule); showRepeatMenu = false }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.detail_repeat_weekdays)) },
+                                        onClick = { onSetRecurrence(RecurrencePreset.WEEKDAYS.rule); showRepeatMenu = false }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.detail_repeat_weekly)) },
+                                        onClick = { onSetRecurrence(RecurrencePreset.WEEKLY.rule); showRepeatMenu = false }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.detail_repeat_monthly)) },
+                                        onClick = { onSetRecurrence(RecurrencePreset.MONTHLY.rule); showRepeatMenu = false }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.detail_repeat_yearly)) },
+                                        onClick = { onSetRecurrence(RecurrencePreset.YEARLY.rule); showRepeatMenu = false }
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(stringResource(Res.string.detail_repeat_custom), style = MaterialTheme.typography.labelMedium)
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    OutlinedTextField(
+                                                        value = customRuleText,
+                                                        onValueChange = { customRuleText = it },
+                                                        placeholder = { Text("every 3 days") },
+                                                        singleLine = true,
+                                                        modifier = Modifier.width(160.dp)
+                                                    )
+                                                    IconButton(onClick = {
+                                                        onSetRecurrence(customRuleText)
+                                                        showRepeatMenu = false
+                                                    }) {
+                                                        Icon(Icons.Rounded.Add, contentDescription = null)
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onClick = {}
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        // Priority
+                        Box {
+                            val priorityText = when (task.priority) {
+                                1 -> stringResource(Res.string.priority_urgent)
+                                2 -> stringResource(Res.string.priority_high)
+                                3 -> stringResource(Res.string.priority_medium)
+                                else -> stringResource(Res.string.priority_normal)
+                            }
+                            DetailActionRow(
+                                icon = Icons.Rounded.Flag,
+                                label = "${stringResource(Res.string.priority_label)}: $priorityText",
+                                highlighted = task.priority <= 2,
+                                accentColor = DoFlowColors.Crimson,
+                                onClick = { showPriorityMenu = true },
+                                embedded = true
+                            )
+                            DropdownMenu(expanded = showPriorityMenu, onDismissRequest = { showPriorityMenu = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(Res.string.priority_urgent)) }, onClick = { onSetPriority(1); showPriorityMenu = false })
+                                DropdownMenuItem(text = { Text(stringResource(Res.string.priority_high)) }, onClick = { onSetPriority(2); showPriorityMenu = false })
+                                DropdownMenuItem(text = { Text(stringResource(Res.string.priority_medium)) }, onClick = { onSetPriority(3); showPriorityMenu = false })
+                                DropdownMenuItem(text = { Text(stringResource(Res.string.priority_normal)) }, onClick = { onSetPriority(4); showPriorityMenu = false })
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        // Move to List
+                        Box {
+                            val currentListName = projects.firstOrNull { it.id == task.projectId }?.name
+                                ?: stringResource(Res.string.smart_tasks)
+                            DetailActionRow(
+                                icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+                                label = "${stringResource(Res.string.detail_move_list)}: $currentListName",
+                                highlighted = false,
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                onClick = { showMoveMenu = true },
+                                embedded = true
+                            )
+                            DropdownMenu(expanded = showMoveMenu, onDismissRequest = { showMoveMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.smart_tasks)) },
+                                    onClick = { onMoveToProject(null); showMoveMenu = false }
+                                )
+                                projects.forEach { p ->
+                                    DropdownMenuItem(
+                                        text = { Text(p.name) },
+                                        onClick = { onMoveToProject(p.id); showMoveMenu = false }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Labels picker
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        DetailActionRow(
+                            icon = Icons.AutoMirrored.Rounded.Label,
+                            label = stringResource(Res.string.detail_labels),
+                            highlighted = task.labels.isNotEmpty(),
+                            accentColor = DoFlowColors.Amber,
+                            onClick = { showLabelsEditor = !showLabelsEditor },
+                            embedded = true
+                        )
+                        if (showLabelsEditor) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    allLabels.forEach { label ->
+                                        val attached = task.labels.any { it.id == label.id }
+                                        FilterChip(
+                                            selected = attached,
+                                            onClick = { onToggleLabel(label.id, attached) },
+                                            label = { Text(label.name, style = MaterialTheme.typography.labelSmall) }
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(
+                                        value = newLabelName,
+                                        onValueChange = { newLabelName = it },
+                                        placeholder = { Text(stringResource(Res.string.detail_create_label), style = MaterialTheme.typography.labelMedium) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(onClick = {
+                                        onCreateLabel(newLabelName, DoFlowColors.PresetListSwatches.first())
+                                        newLabelName = ""
+                                    }) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Calendar Link (optional module)
+                        if (modules.calendarLinkingEnabled) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            DetailActionRow(
+                                icon = Icons.AutoMirrored.Rounded.EventNote,
+                                label = if (!task.calendarEventSummary.isNullOrBlank()) {
+                                    stringResource(Res.string.detail_calendar_linked, task.calendarEventSummary)
+                                } else {
+                                    stringResource(Res.string.detail_link_calendar)
+                                },
+                                highlighted = !task.calendarEventUid.isNullOrBlank(),
+                                accentColor = DoFlowColors.Teal,
+                                onClick = { showCalendarEditor = !showCalendarEditor },
+                                embedded = true
+                            )
+                            if (showCalendarEditor) {
+                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                    if (!task.calendarEventUid.isNullOrBlank()) {
+                                        TextButton(onClick = { onLinkCalendarEvent(null); showCalendarEditor = false }) {
+                                            Text(stringResource(Res.string.detail_calendar_unlink))
+                                        }
+                                    }
+                                    if (calendarEvents.isEmpty()) {
+                                        Text(
+                                            text = stringResource(Res.string.detail_calendar_none),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        calendarEvents.take(6).forEach { ev ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        onLinkCalendarEvent(ev)
+                                                        showCalendarEditor = false
+                                                    }
+                                                    .padding(vertical = 6.dp, horizontal = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "${ev.startDate} • ${ev.summary}",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Embedded Pomodoro Timer Card (optional module)
+                if (modules.pomodoroEnabled) {
+                    PomodoroTimerCard(
+                        state = pomodoroState,
+                        onSwitchMode = onPomodoroMode,
+                        onStartOrResume = onPomodoroStart,
+                        onPause = onPomodoroPause,
+                        onReset = onPomodoroReset,
+                        onFinishAndLog = onPomodoroFinish
+                    )
+                }
+
+                // Rich Notes Editor
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = stringResource(Res.string.detail_notes_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = notesDraft,
+                            onValueChange = { notesDraft = it },
+                            placeholder = { Text(stringResource(Res.string.detail_notes_placeholder)) },
+                            minLines = 4,
+                            maxLines = 10,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // Footer with creation timestamp and Delete Task
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(Res.string.detail_created_fmt, formatLocalDateTimeShort(task.createdAt)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDeleteTask) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = stringResource(Res.string.detail_delete_task),
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailActionRow(
+    icon: ImageVector,
+    label: String,
+    highlighted: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit,
+    embedded: Boolean = false
+) {
+    val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (highlighted) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal
+                ),
+                color = if (highlighted) accentColor else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+
+    if (embedded) {
+        content()
+    } else {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            content()
+        }
+    }
+}

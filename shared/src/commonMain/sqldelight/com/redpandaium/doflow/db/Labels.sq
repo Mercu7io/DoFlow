@@ -1,0 +1,77 @@
+CREATE TABLE Labels (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    color_hex TEXT NOT NULL DEFAULT '#64748B',
+    position REAL NOT NULL DEFAULT 0.0,
+    workspace_id TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE TABLE TaskLabels (
+    task_id TEXT NOT NULL,
+    label_id TEXT NOT NULL,
+    PRIMARY KEY (task_id, label_id)
+);
+
+CREATE INDEX idx_task_labels_label ON TaskLabels(label_id);
+
+selectAllActiveLabels:
+SELECT *
+FROM Labels
+WHERE deleted_at IS NULL
+ORDER BY position ASC, name ASC;
+
+selectLabelById:
+SELECT *
+FROM Labels
+WHERE id = ? AND deleted_at IS NULL;
+
+selectLabelsForTask:
+SELECT l.*
+FROM Labels l
+INNER JOIN TaskLabels tl ON tl.label_id = l.id
+WHERE tl.task_id = ? AND l.deleted_at IS NULL
+ORDER BY l.position ASC, l.name ASC;
+
+selectAllTaskLabelLinks:
+SELECT tl.task_id, tl.label_id, l.name AS label_name, l.color_hex AS label_color
+FROM TaskLabels tl
+INNER JOIN Labels l ON l.id = tl.label_id
+WHERE l.deleted_at IS NULL;
+
+upsertLabel:
+INSERT OR REPLACE INTO Labels(
+    id,
+    name,
+    color_hex,
+    position,
+    workspace_id,
+    created_at,
+    updated_at,
+    deleted_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+softDeleteLabel:
+UPDATE Labels
+SET deleted_at = ?, updated_at = ?
+WHERE id = ?;
+
+attachLabelToTask:
+INSERT OR IGNORE INTO TaskLabels(task_id, label_id)
+VALUES (?, ?);
+
+detachLabelFromTask:
+DELETE FROM TaskLabels
+WHERE task_id = ? AND label_id = ?;
+
+clearLabelsForTask:
+DELETE FROM TaskLabels
+WHERE task_id = ?;
+
+hardDeleteAllLabels:
+DELETE FROM Labels;
+
+hardDeleteAllTaskLabels:
+DELETE FROM TaskLabels;

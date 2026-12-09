@@ -1,0 +1,77 @@
+import kotlin.Boolean;
+
+CREATE TABLE Subtasks (
+    id TEXT NOT NULL PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    is_completed INTEGER AS Boolean NOT NULL DEFAULT 0,
+    completed_at INTEGER,
+    position REAL NOT NULL DEFAULT 0.0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX idx_subtasks_task ON Subtasks(task_id, deleted_at, position);
+
+selectAllActive:
+SELECT *
+FROM Subtasks
+WHERE deleted_at IS NULL
+ORDER BY task_id ASC, position ASC, created_at ASC;
+
+selectByIdIncludeDeleted:
+SELECT *
+FROM Subtasks
+WHERE id = ?;
+
+selectByTaskId:
+SELECT *
+FROM Subtasks
+WHERE task_id = ? AND deleted_at IS NULL
+ORDER BY position ASC, created_at ASC;
+
+selectById:
+SELECT *
+FROM Subtasks
+WHERE id = ? AND deleted_at IS NULL;
+
+upsertSubtask:
+INSERT OR REPLACE INTO Subtasks(
+    id,
+    task_id,
+    title,
+    is_completed,
+    completed_at,
+    position,
+    created_at,
+    updated_at,
+    deleted_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+toggleSubtaskCompletion:
+UPDATE Subtasks
+SET is_completed = ?, completed_at = ?, updated_at = ?
+WHERE id = ?;
+
+updateSubtaskTitle:
+UPDATE Subtasks
+SET title = ?, updated_at = ?
+WHERE id = ?;
+
+updateSubtaskPosition:
+UPDATE Subtasks
+SET position = ?, updated_at = ?
+WHERE id = ?;
+
+softDeleteSubtask:
+UPDATE Subtasks
+SET deleted_at = ?, updated_at = ?
+WHERE id = ?;
+
+deleteSubtaskRow:
+DELETE FROM Subtasks
+WHERE id = ?;
+
+hardDeleteAllSubtasks:
+DELETE FROM Subtasks;

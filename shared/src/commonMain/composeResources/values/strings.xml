@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DoFlow</string>
+    <string name="search_placeholder">Search tasks, notes, labels…</string>
+    <string name="search_results_title">Search Results</string>
+    <string name="search_empty">No matching tasks found</string>
+
+    <!-- Smart Lists -->
+    <string name="smart_my_day">My Day</string>
+    <string name="smart_important">Important</string>
+    <string name="smart_planned">Planned</string>
+    <string name="smart_assigned">Assigned to me</string>
+    <string name="smart_tasks">Tasks</string>
+
+    <!-- Navigation & Lists -->
+    <string name="nav_custom_lists">Lists</string>
+    <string name="nav_new_list">+ New list</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_sync_now">Sync now</string>
+    <string name="nav_sign_in">Sign in to OpenTodo</string>
+    <string name="nav_account_connected">Connected: %1$s</string>
+    <string name="nav_pin_mini_widget">Pin Mini-Widget</string>
+    <string name="nav_menu">Menu</string>
+
+    <!-- Connection & Sync Status -->
+    <string name="status_connected">Synced</string>
+    <string name="status_syncing">Syncing…</string>
+    <string name="status_offline">Offline (%1$d pending)</string>
+    <string name="status_disconnected">Local mode</string>
+    <string name="status_error">Sync error</string>
+    <string name="status_pending_badge">%1$d pending</string>
+    <string name="last_synced_fmt">Last synced: %1$s</string>
+    <string name="never_synced">Not synced yet</string>
+
+    <!-- Task Canvas & Quick Add -->
+    <string name="add_task_placeholder">+ Add a task</string>
+    <string name="add_task_button">Add</string>
+    <string name="completed_section">Completed (%1$d)</string>
+    <string name="empty_list_title">All caught up</string>
+    <string name="empty_list_subtitle">Add a task below to get your day flowing.</string>
+    <string name="sort_by">Sort</string>
+    <string name="sort_manual">Default order</string>
+    <string name="sort_due_date">Due date</string>
+    <string name="sort_priority">Importance &amp; priority</string>
+    <string name="sort_alphabetical">Alphabetically</string>
+    <string name="sort_created">Creation date</string>
+    <string name="filter_hide_completed">Hide completed</string>
+    <string name="filter_show_completed">Show completed</string>
+
+    <!-- Planned Groups & Dates -->
+    <string name="group_overdue">Overdue</string>
+    <string name="group_today">Today</string>
+    <string name="group_tomorrow">Tomorrow</string>
+    <string name="group_this_week">This week</string>
+    <string name="group_later">Later</string>
+    <string name="due_today">Today</string>
+    <string name="due_tomorrow">Tomorrow</string>
+    <string name="due_pick_date">Pick due date</string>
+    <string name="due_clear">Clear due date</string>
+    <string name="steps_progress_fmt">%1$d/%2$d</string>
+
+    <!-- Priorities -->
+    <string name="priority_label">Priority</string>
+    <string name="priority_urgent">Urgent (P1)</string>
+    <string name="priority_high">High (P2)</string>
+    <string name="priority_medium">Medium (P3)</string>
+    <string name="priority_normal">Normal (P4)</string>
+
+    <!-- Task Detail Panel -->
+    <string name="detail_close">Close</string>
+    <string name="detail_steps_title">Steps</string>
+    <string name="detail_add_step_placeholder">+ Next step</string>
+    <string name="detail_promote_step">Promote to task</string>
+    <string name="detail_delete_step">Remove step</string>
+    <string name="detail_add_to_my_day">Add to My Day</string>
+    <string name="detail_added_to_my_day">Added to My Day</string>
+    <string name="detail_remind_me">Remind me</string>
+    <string name="detail_reminder_set">Reminder: %1$s</string>
+    <string name="detail_reminder_in_1h">In 1 hour</string>
+    <string name="detail_reminder_tonight">Tonight (18:00)</string>
+    <string name="detail_reminder_tomorrow_morning">Tomorrow morning (09:00)</string>
+    <string name="detail_reminder_clear">Clear reminder</string>
+    <string name="detail_add_due_date">Add due date</string>
+    <string name="detail_repeat">Repeat</string>
+    <string name="detail_repeat_none">Does not repeat</string>
+    <string name="detail_repeat_daily">Daily</string>
+    <string name="detail_repeat_weekdays">Weekdays</string>
+    <string name="detail_repeat_weekly">Weekly</string>
+    <string name="detail_repeat_monthly">Monthly</string>
+    <string name="detail_repeat_yearly">Yearly</string>
+    <string name="detail_repeat_custom">Custom rule…</string>
+    <string name="detail_labels">Pick a category</string>
+    <string name="detail_create_label">New label</string>
+    <string name="detail_link_calendar">Link to Calendar</string>
+    <string name="detail_calendar_linked">Calendar: %1$s</string>
+    <string name="detail_calendar_none">No calendar events loaded</string>
+    <string name="detail_calendar_unlink">Unlink event</string>
+    <string name="detail_move_list">Move to list</string>
+    <string name="detail_notes_label">Notes</string>
+    <string name="detail_notes_placeholder">Add note…</string>
+    <string name="detail_created_fmt">Created %1$s</string>
+    <string name="detail_delete_task">Delete task</string>
+
+    <!-- Pomodoro Timer -->
+    <string name="pomodoro_title">Pomodoro Focus</string>
+    <string name="pomodoro_mode_focus">Focus</string>
+    <string name="pomodoro_mode_short_break">Short Break</string>
+    <string name="pomodoro_mode_long_break">Long Break</string>
+    <string name="pomodoro_start">Start</string>
+    <string name="pomodoro_pause">Pause</string>
+    <string name="pomodoro_resume">Resume</string>
+    <string name="pomodoro_reset">Reset</string>
+    <string name="pomodoro_complete_log">Finish &amp; Log</string>
+    <string name="pomodoro_today_fmt">Today: %1$d min</string>
+    <string name="pomodoro_sessions_fmt">Completed cycles: %1$d</string>
+
+    <!-- New / Edit List Dialog -->
+    <string name="dialog_new_list_title">Create new list</string>
+    <string name="dialog_edit_list_title">Edit list</string>
+    <string name="dialog_list_name_hint">List name</string>
+    <string name="dialog_list_color">Theme color</string>
+    <string name="dialog_list_icon">Icon</string>
+    <string name="dialog_save">Save</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="dialog_delete">Delete</string>
+    <string name="dialog_confirm">Confirm</string>
+
+    <!-- Auth / Login -->
+    <string name="auth_title">Connect to OpenTodo</string>
+    <string name="auth_subtitle">Sync your lists and tasks across Android and Windows Desktop.</string>
+    <string name="auth_mode_credentials">Account Login</string>
+    <string name="auth_mode_pat">Personal Access Token</string>
+    <string name="auth_server_url">Server URL (e.g. https://todo.example.com)</string>
+    <string name="auth_email">Username or Email</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_pat_token">Personal Access Token (ot_…)</string>
+    <string name="auth_sign_in_btn">Sign in</string>
+    <string name="auth_sign_out_btn">Sign out</string>
+    <string name="auth_test_connection">Test Connection</string>
+    <string name="auth_continue_offline">Continue offline</string>
+    <string name="auth_health_ok">Server reachable: OpenTodo %1$s</string>
+    <string name="auth_health_fail">Connection failed: %1$s</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_tab_simple">Simple</string>
+    <string name="settings_tab_advanced">Advanced</string>
+    <string name="settings_default_list">Default list for new tasks</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_smart_lists">Smart Lists visibility</string>
+    <string name="settings_completion_sound">Play completion chime</string>
+    <string name="settings_donate_title">Support DoFlow</string>
+    <string name="settings_donate_desc">DoFlow is free and open-hearted. Support RedPandaium development.</string>
+    <string name="settings_donate_button">Donate / Support</string>
+
+    <!-- Advanced Settings -->
+    <string name="settings_connection_section">OpenTodo Server &amp; Authentication</string>
+    <string name="settings_sync_strategy">Sync strategy</string>
+    <string name="settings_sync_realtime">Real-time push &amp; pull</string>
+    <string name="settings_sync_periodic">Periodic interval</string>
+    <string name="settings_sync_manual">Manual only</string>
+    <string name="settings_sync_interval_fmt">Interval: every %1$d min</string>
+    <string name="settings_conflict_policy">Conflict resolution</string>
+    <string name="settings_conflict_lww">Last-Write-Wins</string>
+    <string name="settings_conflict_server">Server Wins</string>
+    <string name="settings_conflict_client">Client Wins</string>
+    <string name="settings_pomodoro_section">Pomodoro Intervals</string>
+    <string name="settings_pomo_work">Focus duration (min)</string>
+    <string name="settings_pomo_short">Short break (min)</string>
+    <string name="settings_pomo_long">Long break (min)</string>
+    <string name="settings_pomo_interval">Long break every N sessions</string>
+    <string name="settings_modules_section">Optional Modules</string>
+    <string name="settings_module_pomodoro">Enable Pomodoro Timer UI</string>
+    <string name="settings_module_calendar">Enable Calendar event linking</string>
+    <string name="settings_module_recurrence">Enable Task recurrence</string>
+    <string name="settings_db_section">Database &amp; Diagnostics</string>
+    <string name="settings_force_resync">Force full resync</string>
+    <string name="settings_clear_cache">Clear local cache</string>
+    <string name="settings_export_logs">Export debug logs</string>
+    <string name="settings_logs_exported">Debug logs copied / saved</string>
+    <string name="settings_cache_cleared">Local cache cleared</string>
+
+    <!-- Widgets & Desktop Overlay -->
+    <string name="widget_config_title">Choose List for Widget</string>
+    <string name="widget_config_save">Save Widget</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_quick_add">Quick add task</string>
+    <string name="widget_empty">No open tasks in this list</string>
+    <string name="overlay_title">DoFlow Mini</string>
+    <string name="overlay_dock_left">Dock Left</string>
+    <string name="overlay_dock_right">Dock Right</string>
+    <string name="overlay_unpin">Close Mini-Widget</string>
+    <string name="tray_show_main">Open DoFlow</string>
+    <string name="tray_toggle_overlay">Toggle Floating Mini-Widget</string>
+    <string name="tray_sync_now">Sync Now</string>
+    <string name="tray_exit">Exit DoFlow</string>
+
+    <!-- Validation Messages -->
+    <string name="err_task_title_blank">Please enter a task title.</string>
+    <string name="err_task_title_long">Task title cannot exceed 500 characters.</string>
+    <string name="err_subtask_title_blank">Please enter a step title.</string>
+    <string name="err_project_name_blank">Please enter a list name.</string>
+    <string name="err_invalid_url">Enter a valid http:// or https:// server URL.</string>
+    <string name="err_invalid_email">Enter a valid username or email.</string>
+    <string name="err_password_blank">Password cannot be empty.</string>
+    <string name="err_password_long">Password exceeds 1024 bytes limit.</string>
+    <string name="err_pat_blank">Personal Access Token cannot be empty.</string>
+    <string name="err_invalid_date">Use YYYY-MM-DD date format.</string>
+    <string name="err_invalid_recurrence">Unsupported recurrence rule (e.g. every weekday).</string>
+    <string name="err_invalid_pomodoro">Enter valid Pomodoro minutes.</string>
+</resources>
