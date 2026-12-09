@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -15,8 +16,8 @@ val keystoreProperties = Properties().apply {
 }
 
 fun signingProp(propKey: String, envKey: String): String? =
-    keystoreProperties.getProperty(propKey)?.takeIf { it.isNotBlank() }
-        ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
+    keystoreProperties.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
 
 val releaseStoreFile = signingProp("storeFile", "DOFLOW_KEYSTORE_PATH")
 val releaseStorePassword = signingProp("storePassword", "DOFLOW_KEYSTORE_PASSWORD")
@@ -42,7 +43,9 @@ android {
     if (hasReleaseSigning) {
         signingConfigs {
             create("release") {
-                storeFile = rootProject.file(releaseStoreFile!!)
+                val rawStorePath = releaseStoreFile!!
+                val candidate = File(rawStorePath)
+                storeFile = if (candidate.isAbsolute) candidate else rootProject.file(rawStorePath)
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
