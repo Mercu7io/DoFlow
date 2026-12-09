@@ -39,4 +39,10 @@ fun ValidationError.toStringResource(): StringResource = when (code) {
     ValidationErrorCode.INVALID_ESTIMATE_MINUTES,
     ValidationErrorCode.INVALID_PRIORITY,
     ValidationErrorCode.INVALID_SYNC_INTERVAL -> Res.string.err_invalid_pomodoro
+    ValidationErrorCode.SECTION_NAME_BLANK,
+    ValidationErrorCode.SECTION_NAME_TOO_LONG,
+    ValidationErrorCode.VIEW_NAME_BLANK -> Res.string.err_project_name_blank
+    ValidationErrorCode.COMMENT_BODY_BLANK,
+    ValidationErrorCode.COMMENT_BODY_TOO_LONG -> Res.string.err_task_title_blank
+    ValidationErrorCode.INVALID_ATTACHMENT_LINK -> Res.string.err_invalid_url
 }

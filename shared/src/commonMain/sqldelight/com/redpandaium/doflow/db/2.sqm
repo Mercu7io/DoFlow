@@ -1,0 +1,70 @@
+CREATE TABLE Sections (
+    id TEXT NOT NULL PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    icon_name TEXT,
+    color_hex TEXT,
+    aisle TEXT,
+    flow_mode TEXT NOT NULL DEFAULT '',
+    position REAL NOT NULL DEFAULT 0.0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX idx_sections_project_pos ON Sections(project_id, deleted_at, position);
+
+CREATE TABLE SavedViews (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    query TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'list',
+    icon_name TEXT,
+    color_hex TEXT NOT NULL DEFAULT '#2564CF',
+    layout TEXT NOT NULL DEFAULT 'list',
+    group_by TEXT NOT NULL DEFAULT 'none',
+    sort_by TEXT NOT NULL DEFAULT 'default',
+    sort_dir TEXT NOT NULL DEFAULT 'asc',
+    show_completed INTEGER NOT NULL DEFAULT 0,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    position REAL NOT NULL DEFAULT 0.0,
+    workspace_id TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX idx_saved_views_pos ON SavedViews(deleted_at, pinned, position);
+
+CREATE TABLE TaskComments (
+    id TEXT NOT NULL PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    author_id TEXT NOT NULL DEFAULT '',
+    parent_id TEXT,
+    body TEXT NOT NULL,
+    edited_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX idx_comments_task_created ON TaskComments(task_id, deleted_at, created_at);
+
+CREATE TABLE TaskAttachments (
+    id TEXT NOT NULL PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'file',
+    mime TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL DEFAULT '',
+    size INTEGER NOT NULL DEFAULT 0,
+    sha256 TEXT NOT NULL DEFAULT '',
+    uploaded INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX idx_attachments_task_created ON TaskAttachments(task_id, deleted_at, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_section ON Tasks(project_id, section_id, deleted_at);

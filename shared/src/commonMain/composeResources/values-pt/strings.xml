@@ -198,4 +198,38 @@
     <string name="err_invalid_date">Use o formato de data AAAA-MM-DD.</string>
     <string name="err_invalid_recurrence">Regra de repetição inválida (ex. every weekday).</string>
     <string name="err_invalid_pomodoro">Insira minutos Pomodoro válidos.</string>
+
+    <!-- E2EE, Sections, Views, Comments, Attachments & Hotkeys -->
+    <string name="nav_saved_views">Visualizações salvas</string>
+    <string name="nav_new_view">+ Nova visualização</string>
+    <string name="section_add">+ Adicionar seção</string>
+    <string name="section_new_title">Nova seção</string>
+    <string name="section_name_label">Nome da seção</string>
+    <string name="section_unsectioned">Sem seção</string>
+    <string name="view_new_title">Nova visualização salva</string>
+    <string name="view_name_label">Nome da visualização</string>
+    <string name="view_query_label">Consulta de filtro</string>
+    <string name="view_query_hint">ex. due:today priority:1 @trabalho</string>
+    <string name="detail_notes_preview">Pré-visualizar</string>
+    <string name="detail_notes_edit">Editar</string>
+    <string name="detail_comments">Comentários</string>
+    <string name="detail_add_comment_placeholder">Adicionar um comentário…</string>
+    <string name="detail_attachments">Anexos</string>
+    <string name="detail_add_link">Adicionar link</string>
+    <string name="detail_link_title_label">Nome do link (opcional)</string>
+    <string name="detail_link_url_label">URL (https://…)</string>
+    <string name="detail_section">Seção</string>
+    <string name="e2ee_title">Criptografia de ponta a ponta</string>
+    <string name="e2ee_locked_banner">Itens criptografados detectados. Insira sua frase secreta ou chave de recuperação.</string>
+    <string name="e2ee_unlock_button">Desbloquear</string>
+    <string name="e2ee_lock_button">Bloquear chaves</string>
+    <string name="e2ee_unlocked_status">Desbloqueado (AES-256-GCM ativo)</string>
+    <string name="e2ee_disabled_status">Não habilitado no servidor OpenTodo</string>
+    <string name="e2ee_passphrase_tab">Frase secreta</string>
+    <string name="e2ee_recovery_tab">Chave de recuperação</string>
+    <string name="e2ee_passphrase_label">Frase de criptografia</string>
+    <string name="e2ee_recovery_label">Chave de recuperação de 56 caracteres</string>
+    <string name="notif_reminder_title">Lembrete do DoFlow</string>
+    <string name="notif_reminder_channel">Lembretes de tarefas</string>
+    <string name="settings_desktop_hotkey">Atalho global do mini-widget no desktop: Ctrl+Shift+Space</string>
 </resources>

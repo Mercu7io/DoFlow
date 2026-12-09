@@ -49,6 +49,7 @@ import com.redpandaium.doflow.domain.model.AppLanguage
 import com.redpandaium.doflow.domain.model.AppThemeMode
 import com.redpandaium.doflow.domain.model.AuthSession
 import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
+import com.redpandaium.doflow.domain.model.E2eeState
 import com.redpandaium.doflow.domain.model.ProjectItem
 import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.SyncStatusState
@@ -58,6 +59,8 @@ import com.redpandaium.doflow.resources.auth_sign_in_btn
 import com.redpandaium.doflow.resources.detail_close
 import com.redpandaium.doflow.resources.dialog_save
 import com.redpandaium.doflow.resources.last_synced_fmt
+import com.redpandaium.doflow.resources.settings_desktop_hotkey
+import com.redpandaium.doflow.ui.components.E2eeSettingsCard
 import com.redpandaium.doflow.resources.nav_account_connected
 import com.redpandaium.doflow.resources.never_synced
 import com.redpandaium.doflow.resources.settings_cache_cleared
@@ -117,6 +120,10 @@ fun SettingsScreen(
     projects: List<ProjectItem>,
     authSession: AuthSession?,
     syncStatus: SyncStatusState,
+    e2eeState: E2eeState = E2eeState(),
+    onUnlockE2eePassphrase: (String, (Boolean) -> Unit) -> Unit = { _, _ -> },
+    onUnlockE2eeRecoveryKey: (String, (Boolean) -> Unit) -> Unit = { _, _ -> },
+    onLockE2ee: () -> Unit = {},
     onOpenAuth: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -362,6 +369,21 @@ fun SettingsScreen(
                         Text(stringResource(Res.string.auth_sign_in_btn))
                     }
                 }
+
+                // OpenTodo End-to-End Encryption Card
+                E2eeSettingsCard(
+                    e2eeState = e2eeState,
+                    onUnlockPassphrase = onUnlockE2eePassphrase,
+                    onUnlockRecoveryKey = onUnlockE2eeRecoveryKey,
+                    onLock = onLockE2ee
+                )
+
+                Text(
+                    text = stringResource(Res.string.settings_desktop_hotkey),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
 
                 // Sync Strategy & Conflict Policy
                 SettingsCard {

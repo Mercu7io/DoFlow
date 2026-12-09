@@ -46,6 +46,31 @@ data class ValidatedPatAuth(
     val token: String
 )
 
+data class ValidatedSectionInput(
+    val projectId: String,
+    val name: String
+)
+
+data class ValidatedSavedViewInput(
+    val name: String,
+    val query: String,
+    val colorHex: String,
+    val iconName: String?,
+    val pinned: Boolean
+)
+
+data class ValidatedCommentInput(
+    val taskId: String,
+    val body: String,
+    val parentId: String?
+)
+
+data class ValidatedAttachmentLinkInput(
+    val taskId: String,
+    val name: String,
+    val url: String
+)
+
 object InputValidators {
     private val HEX_COLOR_REGEX = Regex("^#[0-9A-Fa-f]{6}$")
     private val HTTP_URL_REGEX = Regex("^https?://[A-Za-z0-9.\\-:\\[\\]]+(?::\\d{1,5})?(?:/.*)?$")
@@ -257,6 +282,93 @@ object InputValidators {
             ValidationResult.Valid(minutes)
         } else {
             ValidationResult.Invalid(listOf(ValidationError("periodicSyncIntervalMinutes", ValidationErrorCode.INVALID_SYNC_INTERVAL)))
+        }
+    }
+
+    fun validateSection(projectId: String, name: String): ValidationResult<ValidatedSectionInput> {
+        val errors = mutableListOf<ValidationError>()
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) {
+            errors += ValidationError("name", ValidationErrorCode.SECTION_NAME_BLANK)
+        } else if (cleanName.length > 120) {
+            errors += ValidationError("name", ValidationErrorCode.SECTION_NAME_TOO_LONG)
+        }
+        return if (errors.isNotEmpty()) {
+            ValidationResult.Invalid(errors)
+        } else {
+            ValidationResult.Valid(ValidatedSectionInput(projectId = projectId.trim(), name = cleanName))
+        }
+    }
+
+    fun validateSavedView(
+        name: String,
+        query: String,
+        colorHex: String = "#2564CF",
+        iconName: String? = null,
+        pinned: Boolean = true
+    ): ValidationResult<ValidatedSavedViewInput> {
+        val errors = mutableListOf<ValidationError>()
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) {
+            errors += ValidationError("name", ValidationErrorCode.VIEW_NAME_BLANK)
+        }
+        val cleanColor = colorHex.trim().ifEmpty { "#2564CF" }
+        if (!HEX_COLOR_REGEX.matches(cleanColor)) {
+            errors += ValidationError("colorHex", ValidationErrorCode.INVALID_HEX_COLOR)
+        }
+        return if (errors.isNotEmpty()) {
+            ValidationResult.Invalid(errors)
+        } else {
+            ValidationResult.Valid(
+                ValidatedSavedViewInput(
+                    name = cleanName,
+                    query = query.trim(),
+                    colorHex = cleanColor.uppercase(),
+                    iconName = iconName?.trim()?.takeIf { it.isNotEmpty() },
+                    pinned = pinned
+                )
+            )
+        }
+    }
+
+    fun validateComment(taskId: String, body: String, parentId: String? = null): ValidationResult<ValidatedCommentInput> {
+        val errors = mutableListOf<ValidationError>()
+        val cleanBody = body.trim()
+        if (cleanBody.isEmpty()) {
+            errors += ValidationError("body", ValidationErrorCode.COMMENT_BODY_BLANK)
+        } else if (cleanBody.length > 4000) {
+            errors += ValidationError("body", ValidationErrorCode.COMMENT_BODY_TOO_LONG)
+        }
+        return if (errors.isNotEmpty()) {
+            ValidationResult.Invalid(errors)
+        } else {
+            ValidationResult.Valid(
+                ValidatedCommentInput(
+                    taskId = taskId.trim(),
+                    body = cleanBody,
+                    parentId = parentId?.trim()?.takeIf { it.isNotEmpty() }
+                )
+            )
+        }
+    }
+
+    fun validateAttachmentLink(taskId: String, name: String, url: String): ValidationResult<ValidatedAttachmentLinkInput> {
+        val errors = mutableListOf<ValidationError>()
+        val cleanUrl = url.trim()
+        if (!HTTP_URL_REGEX.matches(cleanUrl)) {
+            errors += ValidationError("url", ValidationErrorCode.INVALID_ATTACHMENT_LINK)
+        }
+        val cleanName = name.trim().ifEmpty { cleanUrl.substringAfterLast('/').ifBlank { cleanUrl } }
+        return if (errors.isNotEmpty()) {
+            ValidationResult.Invalid(errors)
+        } else {
+            ValidationResult.Valid(
+                ValidatedAttachmentLinkInput(
+                    taskId = taskId.trim(),
+                    name = cleanName.take(200),
+                    url = cleanUrl
+                )
+            )
         }
     }
 }

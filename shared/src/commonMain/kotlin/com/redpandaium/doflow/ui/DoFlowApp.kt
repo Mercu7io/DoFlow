@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.redpandaium.doflow.domain.model.ProjectItem
 import com.redpandaium.doflow.ui.components.NavigationSidebar
 import com.redpandaium.doflow.ui.components.ProjectEditorDialog
+import com.redpandaium.doflow.ui.components.SavedViewEditorDialog
 import com.redpandaium.doflow.ui.components.TaskCanvas
 import com.redpandaium.doflow.ui.components.TaskDetailPanel
 import com.redpandaium.doflow.ui.i18n.LocalAppLocale
@@ -63,6 +64,8 @@ fun DoFlowApp(
     val showSettings by shellVm.showSettings.collectAsState()
     val showAuthModal by shellVm.showAuthModal.collectAsState()
     val projects by shellVm.projects.collectAsState()
+    val savedViews by shellVm.savedViews.collectAsState()
+    val e2eeState by shellVm.e2eeState.collectAsState()
     val smartListCounts by shellVm.smartListCounts.collectAsState()
     val authSession by shellVm.authSession.collectAsState()
     val syncStatus by shellVm.syncStatus.collectAsState()
@@ -72,6 +75,9 @@ fun DoFlowApp(
     val canvasState by listVm.canvasState.collectAsState()
     val quickAddError by listVm.quickAddError.collectAsState()
     val selectedTask by detailVm.task.collectAsState()
+    val projectSections by detailVm.projectSections.collectAsState()
+    val taskComments by detailVm.comments.collectAsState()
+    val taskAttachments by detailVm.attachments.collectAsState()
     val allLabels by detailVm.allLabels.collectAsState()
     val calendarEvents by detailVm.calendarEvents.collectAsState()
     val detailError by detailVm.detailError.collectAsState()
@@ -90,6 +96,7 @@ fun DoFlowApp(
     }
 
     var showNewListDialog by remember { mutableStateOf(false) }
+    var showNewViewDialog by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<ProjectItem?>(null) }
 
     CompositionLocalProvider(*LocalAppLocale.provideValues(settings.language)) {
@@ -107,6 +114,7 @@ fun DoFlowApp(
                             smartListCounts = smartListCounts,
                             smartListVisibility = settings.smartListVisibility,
                             projects = projects,
+                            savedViews = savedViews,
                             authSession = authSession,
                             syncStatus = syncStatus,
                             onSearchChange = shellVm::updateSearchQuery,
@@ -119,6 +127,8 @@ fun DoFlowApp(
                                 editingProject = null
                                 showNewListDialog = true
                             },
+                            onOpenNewView = { showNewViewDialog = true },
+                            onDeleteSavedView = shellVm::deleteSavedView,
                             onEditProject = { proj ->
                                 shellVm.clearProjectDialogError()
                                 editingProject = proj
@@ -143,6 +153,9 @@ fun DoFlowApp(
                             TaskDetailPanel(
                                 task = task,
                                 projects = projects,
+                                sections = projectSections,
+                                comments = taskComments,
+                                attachments = taskAttachments,
                                 allLabels = allLabels,
                                 calendarEvents = calendarEvents,
                                 modules = settings.modules,
@@ -164,10 +177,15 @@ fun DoFlowApp(
                                 onSetRecurrence = detailVm::setRecurrence,
                                 onSetPriority = detailVm::setPriority,
                                 onMoveToProject = detailVm::moveToProject,
+                                onSetSection = detailVm::setSection,
                                 onToggleLabel = detailVm::toggleLabel,
                                 onCreateLabel = detailVm::createAndAttachLabel,
                                 onLoadCalendarEvents = detailVm::loadCalendarEvents,
                                 onLinkCalendarEvent = detailVm::linkCalendarEvent,
+                                onAddComment = detailVm::addComment,
+                                onDeleteComment = detailVm::deleteComment,
+                                onAddLinkAttachment = detailVm::addLinkAttachment,
+                                onDeleteAttachment = detailVm::deleteAttachment,
                                 onPomodoroMode = pomodoroVm::switchMode,
                                 onPomodoroStart = pomodoroVm::startOrResume,
                                 onPomodoroPause = pomodoroVm::pause,
@@ -198,6 +216,10 @@ fun DoFlowApp(
                                             projects = projects,
                                             authSession = authSession,
                                             syncStatus = syncStatus,
+                                            e2eeState = e2eeState,
+                                            onUnlockE2eePassphrase = shellVm::unlockE2eeWithPassphrase,
+                                            onUnlockE2eeRecoveryKey = shellVm::unlockE2eeWithRecoveryKey,
+                                            onLockE2ee = shellVm::lockE2ee,
                                             onOpenAuth = { shellVm.setShowAuthModal(true) },
                                             onClose = { shellVm.setShowSettings(false) }
                                         )
@@ -210,6 +232,8 @@ fun DoFlowApp(
                                     TaskCanvas(
                                         selection = selection,
                                         projects = projects,
+                                        savedViews = savedViews,
+                                        e2eeState = e2eeState,
                                         canvasState = canvasState,
                                         selectedTaskId = selectedTaskId,
                                         quickAddError = quickAddError,
@@ -218,12 +242,17 @@ fun DoFlowApp(
                                         showPinMiniWidgetButton = showPinMiniWidgetButton,
                                         onOpenDrawer = { scope.launch { drawerState.open() } },
                                         onPinMiniWidget = onPinMiniWidget,
+                                        onUnlockE2eePassphrase = shellVm::unlockE2eeWithPassphrase,
+                                        onUnlockE2eeRecoveryKey = shellVm::unlockE2eeWithRecoveryKey,
                                         onSortChange = listVm::setSortOption,
                                         onToggleShowCompleted = listVm::toggleShowCompleted,
                                         onToggleCompletedSection = listVm::toggleCompletedSectionExpanded,
                                         onSelectTask = shellVm::selectTask,
                                         onToggleTaskComplete = listVm::toggleTaskCompletion,
                                         onToggleTaskImportant = listVm::toggleImportant,
+                                        onMoveTask = listVm::moveTask,
+                                        onCreateSection = listVm::createSection,
+                                        onDeleteSection = listVm::deleteSection,
                                         onQuickAdd = { title, projId, due, rem, prio, clear ->
                                             listVm.quickAddTask(title, selection, projId, due, rem, prio, clear)
                                         },
@@ -245,6 +274,10 @@ fun DoFlowApp(
                                         projects = projects,
                                         authSession = authSession,
                                         syncStatus = syncStatus,
+                                        e2eeState = e2eeState,
+                                        onUnlockE2eePassphrase = shellVm::unlockE2eeWithPassphrase,
+                                        onUnlockE2eeRecoveryKey = shellVm::unlockE2eeWithRecoveryKey,
+                                        onLockE2ee = shellVm::lockE2ee,
                                         onOpenAuth = { shellVm.setShowAuthModal(true) },
                                         onClose = { shellVm.setShowSettings(false) }
                                     )
@@ -253,6 +286,8 @@ fun DoFlowApp(
                                 TaskCanvas(
                                     selection = selection,
                                     projects = projects,
+                                    savedViews = savedViews,
+                                    e2eeState = e2eeState,
                                     canvasState = canvasState,
                                     selectedTaskId = selectedTaskId,
                                     quickAddError = quickAddError,
@@ -261,12 +296,17 @@ fun DoFlowApp(
                                     showPinMiniWidgetButton = showPinMiniWidgetButton,
                                     onOpenDrawer = {},
                                     onPinMiniWidget = onPinMiniWidget,
+                                    onUnlockE2eePassphrase = shellVm::unlockE2eeWithPassphrase,
+                                    onUnlockE2eeRecoveryKey = shellVm::unlockE2eeWithRecoveryKey,
                                     onSortChange = listVm::setSortOption,
                                     onToggleShowCompleted = listVm::toggleShowCompleted,
                                     onToggleCompletedSection = listVm::toggleCompletedSectionExpanded,
                                     onSelectTask = shellVm::selectTask,
                                     onToggleTaskComplete = listVm::toggleTaskCompletion,
                                     onToggleTaskImportant = listVm::toggleImportant,
+                                    onMoveTask = listVm::moveTask,
+                                    onCreateSection = listVm::createSection,
+                                    onDeleteSection = listVm::deleteSection,
                                     onQuickAdd = { title, projId, due, rem, prio, clear ->
                                         listVm.quickAddTask(title, selection, projId, due, rem, prio, clear)
                                     },
@@ -317,6 +357,15 @@ fun DoFlowApp(
                         AuthDialog(
                             viewModel = authVm,
                             onDismiss = { shellVm.setShowAuthModal(false) }
+                        )
+                    }
+
+                    if (showNewViewDialog) {
+                        SavedViewEditorDialog(
+                            onDismiss = { showNewViewDialog = false },
+                            onCreate = { name, query, colorHex ->
+                                shellVm.createSavedView(name, query, colorHex)
+                            }
                         )
                     }
                 }

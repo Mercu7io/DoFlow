@@ -6,24 +6,32 @@ import com.redpandaium.doflow.data.remote.OpenTodoApiException
 import com.redpandaium.doflow.data.remote.dto.CreateTimeEntryRequestDto
 import com.redpandaium.doflow.data.remote.dto.LabelDto
 import com.redpandaium.doflow.data.remote.dto.ProjectDto
+import com.redpandaium.doflow.data.remote.dto.SavedViewDto
+import com.redpandaium.doflow.data.remote.dto.SectionDto
 import com.redpandaium.doflow.data.remote.dto.SyncOpDto
 import com.redpandaium.doflow.data.remote.dto.SyncRequestDto
 import com.redpandaium.doflow.data.remote.dto.TaskDto
 import com.redpandaium.doflow.data.repository.AuthRepository
 import com.redpandaium.doflow.data.repository.DebugLogRepository
+import com.redpandaium.doflow.data.repository.E2eeRepository
 import com.redpandaium.doflow.data.repository.LabelRepository
 import com.redpandaium.doflow.data.repository.PomodoroRepository
 import com.redpandaium.doflow.data.repository.ProjectRepository
+import com.redpandaium.doflow.data.repository.SavedViewRepository
+import com.redpandaium.doflow.data.repository.SectionRepository
 import com.redpandaium.doflow.data.repository.SettingsRepository
 import com.redpandaium.doflow.data.repository.SubtaskRepository
 import com.redpandaium.doflow.data.repository.SyncQueueRepository
 import com.redpandaium.doflow.data.repository.TaskRepository
+import com.redpandaium.doflow.data.security.OpenTodoE2eeCrypto
 import com.redpandaium.doflow.domain.model.AuthSession
 import com.redpandaium.doflow.domain.model.CalendarEventItem
 import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
 import com.redpandaium.doflow.domain.model.ConnectionStatus
 import com.redpandaium.doflow.domain.model.LabelItem
 import com.redpandaium.doflow.domain.model.ProjectItem
+import com.redpandaium.doflow.domain.model.SavedViewItem
+import com.redpandaium.doflow.domain.model.SectionItem
 import com.redpandaium.doflow.domain.model.SubtaskItem
 import com.redpandaium.doflow.domain.model.SyncStatusState
 import com.redpandaium.doflow.domain.model.SyncStrategy
@@ -37,6 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -66,7 +75,10 @@ class DeltaSyncEngine(
     private val pomodoroRepository: PomodoroRepository,
     private val syncQueueRepository: SyncQueueRepository,
     private val settingsRepository: SettingsRepository,
-    private val debugLogRepository: DebugLogRepository
+    private val debugLogRepository: DebugLogRepository,
+    private val sectionRepository: SectionRepository? = null,
+    private val savedViewRepository: SavedViewRepository? = null,
+    private val e2eeRepository: E2eeRepository? = null
 ) {
     private val _syncStatus = MutableStateFlow(SyncStatusState())
     val syncStatus: StateFlow<SyncStatusState> = _syncStatus.asStateFlow()
@@ -79,6 +91,7 @@ class DeltaSyncEngine(
         loopJob = scope.launch {
             syncQueueRepository.resetInFlightMutations()
             authRepository.initialize()
+            e2eeRepository?.initializeFromStore()
             _syncStatus.value = _syncStatus.value.copy(
                 connectionStatus = if (authRepository.session.value != null) ConnectionStatus.CONNECTED else ConnectionStatus.DISCONNECTED,
                 lastSyncedAt = settingsRepository.getLastSyncedAt(),
@@ -107,6 +120,44 @@ class DeltaSyncEngine(
                         if (loggedIn && strategy == SyncStrategy.REALTIME && pending > 0) {
                             delay(900L)
                             syncNow(forceFullResync = false)
+                        }
+                    }
+            }
+
+            // Real-time Server-Sent Events (/api/v1/sync/events) wake-up stream
+            launch {
+                combine(settingsRepository.observeSettings(), authRepository.session) { settings, session ->
+                    if (settings.syncStrategy == SyncStrategy.REALTIME) session else null
+                }
+                    .distinctUntilChanged()
+                    .collectLatest { activeSession ->
+                        if (activeSession == null) return@collectLatest
+                        var backoffMs = 2_000L
+                        while (true) {
+                            try {
+                                val deviceId = activeSession.deviceId.ifBlank { settingsRepository.getOrCreateDeviceId() }
+                                apiClient.streamSyncEvents(
+                                    serverUrl = activeSession.serverUrl,
+                                    bearerToken = activeSession.bearerToken,
+                                    deviceId = deviceId
+                                ) { remoteCursor ->
+                                    backoffMs = 2_000L
+                                    if (remoteCursor > settingsRepository.getSyncCursor()) {
+                                        syncNow(forceFullResync = false)
+                                    }
+                                }
+                                backoffMs = 2_000L
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: OpenTodoApiException) {
+                                if (e.statusCode == 401) {
+                                    authRepository.refreshTokenIfPossible()
+                                }
+                            } catch (_: Exception) {
+                                // Stream interrupted; fall back cleanly to backoff + periodic safety loop
+                            }
+                            delay(backoffMs)
+                            backoffMs = minOf(backoffMs * 2L, 30_000L)
                         }
                     }
             }
@@ -182,6 +233,8 @@ class DeltaSyncEngine(
             settingsRepository.resetSyncState()
         }
 
+        e2eeRepository?.refreshServerKeyRecord(session.serverUrl, session.bearerToken)
+
         val currentCursor = settingsRepository.getSyncCursor()
         val wasZeroCursor = forceFullResync || currentCursor == 0L
         val needsRepairV3 = !settingsRepository.isSyncRepairV3Done()
@@ -215,9 +268,15 @@ class DeltaSyncEngine(
         // 2. Push CRDT ops & pull remote delta ops via /api/v1/sync
         val crdtPending = pendingAll.filter { it.operation_kind == "CRDT_OP" }
         val opsToSend = crdtPending.map { row ->
-            val valueElement = runCatching {
+            val rawElement = runCatching {
                 HttpClientFactory.json.parseToJsonElement(row.payload_json)
             }.getOrDefault(JsonPrimitive(row.payload_json))
+            val valueElement = sealOutboundValueIfNeeded(
+                entity = row.entity_type,
+                entityId = row.entity_id,
+                field = row.field_name,
+                rawElement = rawElement
+            )
             SyncOpDto(
                 id = row.op_id,
                 entity = row.entity_type,
@@ -284,20 +343,33 @@ class DeltaSyncEngine(
         val projects = apiClient.fetchProjects(session.serverUrl, session.bearerToken).projects
         val labels = apiClient.fetchLabels(session.serverUrl, session.bearerToken).labels
         val tasks = apiClient.fetchTasks(session.serverUrl, session.bearerToken).tasks
+        val sections = if (sectionRepository != null) {
+            runCatching { apiClient.fetchSections(session.serverUrl, session.bearerToken).sections }.getOrDefault(emptyList())
+        } else emptyList()
+        val views = if (savedViewRepository != null) {
+            runCatching { apiClient.fetchViews(session.serverUrl, session.bearerToken).views }.getOrDefault(emptyList())
+        } else emptyList()
+
         val byId = tasks.associateBy { it.id }
         val rootTasks = tasks.filter { it.parentId == null }
         val subtasks = tasks.filter { it.parentId != null }
 
         taskRepository.runInWriteTransaction {
             for (p in projects) {
-                projectRepository.applyRemoteProjectInTx(p.toDomain(), policy, authoritativeSnapshot = true)
+                projectRepository.applyRemoteProjectInTx(p.toDecryptedDomain(), policy, authoritativeSnapshot = true)
             }
             for (l in labels) {
-                labelRepository.applyRemoteLabelInTx(l.toDomain())
+                labelRepository.applyRemoteLabelInTx(l.toDecryptedDomain())
+            }
+            for (sec in sections) {
+                sectionRepository?.applyRemoteSectionInTx(sec.toDecryptedDomain())
+            }
+            for (v in views) {
+                savedViewRepository?.applyRemoteViewInTx(v.toDecryptedDomain())
             }
             for (t in rootTasks) {
                 subtaskRepository.removeSubtaskRowInTx(t.id)
-                taskRepository.applyRemoteTaskInTx(t.toDomain(), policy, authoritativeSnapshot = true)
+                taskRepository.applyRemoteTaskInTx(t.toDecryptedDomain(), policy, authoritativeSnapshot = true)
                 labelRepository.replaceTaskLabelsFromRemoteInTx(t.id, t.labels)
             }
             for (s in subtasks) {
@@ -312,7 +384,7 @@ class DeltaSyncEngine(
                     SubtaskItem(
                         id = s.id,
                         taskId = rootParentId,
-                        title = s.title,
+                        title = decrypt("task", s.id, "title", s.title),
                         isCompleted = s.completedAt != null,
                         completedAt = s.completedAt,
                         position = s.position,
@@ -332,14 +404,18 @@ class DeltaSyncEngine(
             for ((key, entityOps) in grouped) {
                 val (entity, entityId) = key
                 val maxTs = entityOps.maxOf { it.ts }
-                val fields = entityOps.sortedBy { it.ts }.associate { it.field to it.value }
+                val opByField = entityOps.sortedBy { it.ts }.associateBy { it.field }
+                val fields = opByField.mapValues { it.value.value }
+                fun dec(field: String, raw: String): String =
+                    decrypt(entity, entityId, field, raw, opByField[field]?.ts)
+
                 when (entity) {
                     "project" -> {
                         val existing = projectRepository.getProjectByIdInTx(entityId)
                         val updated = ProjectItem(
                             id = entityId,
-                            name = fields["name"]?.asStr() ?: existing?.name ?: "Untitled List",
-                            description = fields["description"]?.asStr() ?: existing?.description ?: "",
+                            name = fields["name"]?.asStr()?.let { dec("name", it) } ?: existing?.name ?: "Untitled List",
+                            description = fields["description"]?.asStr()?.let { dec("description", it) } ?: existing?.description ?: "",
                             colorHex = fields["color"]?.asStr() ?: existing?.colorHex ?: "#2564CF",
                             iconName = if ("icon" in fields) {
                                 fields["icon"]?.asStrOrNull(null)?.takeIf { it.isNotBlank() } ?: "dot"
@@ -355,10 +431,52 @@ class DeltaSyncEngine(
                         )
                         projectRepository.applyRemoteProjectInTx(updated, policy)
                     }
+                    "section" -> {
+                        val repo = sectionRepository ?: continue
+                        val existing = repo.getSectionByIdIncludeDeletedInTx(entityId)
+                        val projectId = fields["project_id"]?.asStrOrNull(null) ?: existing?.projectId ?: continue
+                        val updated = SectionItem(
+                            id = entityId,
+                            projectId = projectId,
+                            name = fields["name"]?.asStr()?.let { dec("name", it) } ?: existing?.name ?: "Section",
+                            iconName = if ("icon" in fields) fields["icon"]?.asStrOrNull(null) else existing?.iconName,
+                            colorHex = if ("color" in fields) fields["color"]?.asStrOrNull(null) else existing?.colorHex,
+                            aisle = if ("aisle" in fields) fields["aisle"]?.asStrOrNull(null) else existing?.aisle,
+                            flowMode = fields["flow_mode"]?.asStr() ?: existing?.flowMode ?: "",
+                            position = fields["position"]?.asDouble() ?: existing?.position ?: maxTs.toDouble(),
+                            createdAt = fields["created_at"]?.asLong() ?: existing?.createdAt ?: maxTs,
+                            updatedAt = maxTs,
+                            deletedAt = if ("deleted_at" in fields) fields["deleted_at"]?.asLongOrNull(null) else existing?.deletedAt
+                        )
+                        repo.applyRemoteSectionInTx(updated)
+                    }
+                    "view" -> {
+                        val repo = savedViewRepository ?: continue
+                        val existing = repo.getViewByIdInTx(entityId)
+                        val updated = SavedViewItem(
+                            id = entityId,
+                            name = fields["name"]?.asStr()?.let { dec("name", it) } ?: existing?.name ?: "View",
+                            query = fields["query"]?.asStr()?.let { dec("query", it) } ?: existing?.query ?: "",
+                            kind = fields["kind"]?.asStr() ?: existing?.kind ?: "list",
+                            iconName = if ("icon" in fields) fields["icon"]?.asStrOrNull(null) else existing?.iconName,
+                            colorHex = fields["color"]?.asStr()?.takeIf { it.isNotBlank() } ?: existing?.colorHex ?: "#2564CF",
+                            layout = fields["layout"]?.asStr() ?: existing?.layout ?: "list",
+                            groupBy = fields["group_by"]?.asStr() ?: existing?.groupBy ?: "none",
+                            sortBy = fields["sort_by"]?.asStr() ?: existing?.sortBy ?: "default",
+                            sortDir = fields["sort_dir"]?.asStr() ?: existing?.sortDir ?: "asc",
+                            showCompleted = fields["show_completed"]?.asBool() ?: existing?.showCompleted ?: false,
+                            pinned = fields["pinned"]?.asBool() ?: existing?.pinned ?: false,
+                            position = fields["position"]?.asDouble() ?: existing?.position ?: maxTs.toDouble(),
+                            createdAt = fields["created_at"]?.asLong() ?: existing?.createdAt ?: maxTs,
+                            updatedAt = maxTs,
+                            deletedAt = if ("deleted_at" in fields) fields["deleted_at"]?.asLongOrNull(null) else existing?.deletedAt
+                        )
+                        repo.applyRemoteViewInTx(updated)
+                    }
                     "label" -> {
                         val label = LabelItem(
                             id = entityId,
-                            name = fields["name"]?.asStr() ?: "Label",
+                            name = fields["name"]?.asStr()?.let { dec("name", it) } ?: "Label",
                             colorHex = fields["color"]?.asStr() ?: "#64748B",
                             position = fields["position"]?.asDouble() ?: maxTs.toDouble(),
                             createdAt = fields["created_at"]?.asLong() ?: maxTs,
@@ -403,7 +521,7 @@ class DeltaSyncEngine(
                                 SubtaskItem(
                                     id = entityId,
                                     taskId = resolvedParentId,
-                                    title = fields["title"]?.asStr() ?: existingSubtask?.title ?: existingTask?.title ?: "Step",
+                                    title = fields["title"]?.asStr()?.let { dec("title", it) } ?: existingSubtask?.title ?: existingTask?.title ?: "Step",
                                     isCompleted = completedAt != null,
                                     completedAt = completedAt,
                                     position = fields["position"]?.asDouble() ?: existingSubtask?.position ?: existingTask?.position ?: maxTs.toDouble(),
@@ -449,8 +567,9 @@ class DeltaSyncEngine(
                             val task = TaskItem(
                                 id = entityId,
                                 projectId = if ("project_id" in fields) fields["project_id"]?.asStrOrNull(null) else existingTask?.projectId,
-                                title = fields["title"]?.asStr() ?: existingTask?.title ?: existingSubtask?.title ?: "Task",
-                                description = fields["description"]?.asStr() ?: existingTask?.description ?: "",
+                                sectionId = if ("section_id" in fields) fields["section_id"]?.asStrOrNull(null) else existingTask?.sectionId,
+                                title = fields["title"]?.asStr()?.let { dec("title", it) } ?: existingTask?.title ?: existingSubtask?.title ?: "Task",
+                                description = fields["description"]?.asStr()?.let { dec("description", it) } ?: existingTask?.description ?: "",
                                 priority = priority,
                                 isImportant = priority <= 2 || (existingTask?.isImportant == true && "priority" !in fields),
                                 dueDate = dueDate,
@@ -478,6 +597,40 @@ class DeltaSyncEngine(
                 }
             }
         }
+    }
+
+    private fun decrypt(
+        entity: String,
+        entityId: String,
+        field: String,
+        value: String,
+        opTimestamp: Long? = null
+    ): String {
+        val repo = e2eeRepository
+        if (repo != null) {
+            return repo.decryptField(entity, entityId, field, value, opTimestamp)
+        }
+        return if (OpenTodoE2eeCrypto.isCiphertext(value)) OpenTodoE2eeCrypto.PLACEHOLDER else value
+    }
+
+    private fun sealOutboundValueIfNeeded(
+        entity: String,
+        entityId: String,
+        field: String,
+        rawElement: JsonElement
+    ): JsonElement {
+        val repo = e2eeRepository ?: return rawElement
+        val prim = rawElement as? JsonPrimitive ?: return rawElement
+        if (!prim.isString) return rawElement
+        val rawStr = prim.contentOrNull ?: return rawElement
+        if (OpenTodoE2eeCrypto.isCiphertext(rawStr)) return rawElement
+        val isShared = if (entity == "project") {
+            projectRepository.getProjectByIdInTx(entityId)?.workspaceId != null
+        } else {
+            false
+        }
+        val sealed = repo.sealOutboundFieldIfNeeded(entity, entityId, field, rawStr, isShared)
+        return if (sealed == rawStr) rawElement else JsonPrimitive(sealed)
     }
 
     suspend fun fetchCalendarEvents(): List<CalendarEventItem> {
@@ -516,10 +669,10 @@ class DeltaSyncEngine(
         debugLogRepository.log("WARN", "Sync", "Sync deferred: $msg")
     }
 
-    private fun ProjectDto.toDomain() = ProjectItem(
+    private fun ProjectDto.toDecryptedDomain() = ProjectItem(
         id = id,
-        name = name,
-        description = description,
+        name = decrypt("project", id, "name", name),
+        description = decrypt("project", id, "description", description),
         colorHex = color.ifBlank { "#2564CF" },
         iconName = icon?.takeIf { it.isNotBlank() } ?: "dot",
         position = position,
@@ -532,9 +685,9 @@ class DeltaSyncEngine(
         deletedAt = deletedAt
     )
 
-    private fun LabelDto.toDomain() = LabelItem(
+    private fun LabelDto.toDecryptedDomain() = LabelItem(
         id = id,
-        name = name,
+        name = decrypt("label", id, "name", name),
         colorHex = color.ifBlank { "#64748B" },
         position = position,
         workspaceId = workspaceId,
@@ -543,12 +696,46 @@ class DeltaSyncEngine(
         deletedAt = deletedAt
     )
 
-    private fun TaskDto.toDomain() = TaskItem(
+    private fun SectionDto.toDecryptedDomain() = SectionItem(
+        id = id,
+        projectId = projectId,
+        name = decrypt("section", id, "name", name),
+        iconName = icon,
+        colorHex = color,
+        aisle = aisle,
+        flowMode = flowMode,
+        position = position,
+        createdAt = createdAt,
+        updatedAt = createdAt,
+        deletedAt = deletedAt
+    )
+
+    private fun SavedViewDto.toDecryptedDomain() = SavedViewItem(
+        id = id,
+        name = decrypt("view", id, "name", name),
+        query = decrypt("view", id, "query", query),
+        kind = kind,
+        iconName = icon,
+        colorHex = color.ifBlank { "#2564CF" },
+        layout = layout,
+        groupBy = groupBy,
+        sortBy = sortBy,
+        sortDir = sortDir,
+        showCompleted = showCompleted,
+        pinned = pinned,
+        position = position,
+        workspaceId = workspaceId,
+        createdAt = createdAt,
+        updatedAt = createdAt,
+        deletedAt = deletedAt
+    )
+
+    private fun TaskDto.toDecryptedDomain() = TaskItem(
         id = id,
         projectId = projectId,
         sectionId = sectionId,
-        title = title,
-        description = description,
+        title = decrypt("task", id, "title", title),
+        description = decrypt("task", id, "description", description),
         priority = priority,
         isImportant = priority <= 2,
         dueDate = due?.date,

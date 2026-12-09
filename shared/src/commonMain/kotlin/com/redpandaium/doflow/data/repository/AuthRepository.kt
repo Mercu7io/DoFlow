@@ -75,6 +75,7 @@ class AuthRepository(
             } ?: UserProfile(id = "", name = input.emailOrUsername, email = input.emailOrUsername)
 
             val now = currentEpochMillis()
+            val existingE2eeKey = credentialStore.loadCredentials()?.e2eeAccountKeyB64
             credentialStore.saveCredentials(
                 StoredCredentialsPayload(
                     serverUrl = input.serverUrl,
@@ -82,7 +83,8 @@ class AuthRepository(
                     bearerToken = result.bearerToken,
                     usernameOrEmail = input.emailOrUsername,
                     password = input.password,
-                    authenticatedAt = now
+                    authenticatedAt = now,
+                    e2eeAccountKeyB64 = existingE2eeKey
                 )
             )
             settingsRepository.saveUserProfile(profile)
@@ -123,6 +125,7 @@ class AuthRepository(
                 UserProfile(id = it.id, name = it.name.ifBlank { it.email }, email = it.email, role = it.role)
             }
             val now = currentEpochMillis()
+            val existingE2eeKey = credentialStore.loadCredentials()?.e2eeAccountKeyB64
             credentialStore.saveCredentials(
                 StoredCredentialsPayload(
                     serverUrl = input.serverUrl,
@@ -130,7 +133,8 @@ class AuthRepository(
                     bearerToken = input.token,
                     usernameOrEmail = profile?.email,
                     password = null,
-                    authenticatedAt = now
+                    authenticatedAt = now,
+                    e2eeAccountKeyB64 = existingE2eeKey
                 )
             )
             settingsRepository.saveUserProfile(profile)
@@ -194,6 +198,13 @@ class AuthRepository(
                 message = e.message ?: "Unable to reach server"
             )
         }
+    }
+
+    suspend fun getStoredE2eeKeyB64(): String? = credentialStore.loadCredentials()?.e2eeAccountKeyB64
+
+    suspend fun saveStoredE2eeKeyB64(keyB64: String?) {
+        val current = credentialStore.loadCredentials() ?: return
+        credentialStore.saveCredentials(current.copy(e2eeAccountKeyB64 = keyB64))
     }
 
     suspend fun logout() {

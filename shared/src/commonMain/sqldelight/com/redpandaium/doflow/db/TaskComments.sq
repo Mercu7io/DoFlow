@@ -1,0 +1,40 @@
+CREATE TABLE TaskComments (
+    id TEXT NOT NULL PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    author_id TEXT NOT NULL DEFAULT '',
+    parent_id TEXT,
+    body TEXT NOT NULL,
+    edited_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX idx_comments_task_created ON TaskComments(task_id, deleted_at, created_at);
+
+selectCommentsByTask:
+SELECT *
+FROM TaskComments
+WHERE task_id = ? AND deleted_at IS NULL
+ORDER BY created_at ASC;
+
+upsertTaskComment:
+INSERT OR REPLACE INTO TaskComments(
+    id,
+    task_id,
+    author_id,
+    parent_id,
+    body,
+    edited_at,
+    created_at,
+    updated_at,
+    deleted_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+softDeleteTaskComment:
+UPDATE TaskComments
+SET deleted_at = ?, updated_at = ?
+WHERE id = ?;
+
+hardDeleteAllTaskComments:
+DELETE FROM TaskComments;

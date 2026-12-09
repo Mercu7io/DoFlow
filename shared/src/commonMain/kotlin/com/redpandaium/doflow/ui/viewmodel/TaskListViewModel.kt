@@ -1,8 +1,10 @@
 package com.redpandaium.doflow.ui.viewmodel
 
 import com.redpandaium.doflow.data.repository.AuthRepository
+import com.redpandaium.doflow.data.repository.SectionRepository
 import com.redpandaium.doflow.data.repository.SettingsRepository
 import com.redpandaium.doflow.data.repository.TaskRepository
+import com.redpandaium.doflow.domain.model.SectionItem
 import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.TaskItem
 import com.redpandaium.doflow.domain.model.TaskListSelection
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -33,6 +36,7 @@ enum class PlannedGroupKey {
 data class TaskCanvasState(
     val openTasks: List<TaskItem> = emptyList(),
     val completedTasks: List<TaskItem> = emptyList(),
+    val sections: List<SectionItem> = emptyList(),
     val plannedGroups: Map<PlannedGroupKey, List<TaskItem>> = emptyMap(),
     val sortOption: TaskSortOption = TaskSortOption.MANUAL,
     val showCompleted: Boolean = true,
@@ -44,7 +48,8 @@ class TaskListViewModel(
     private val taskRepository: TaskRepository,
     private val settingsRepository: SettingsRepository,
     private val authRepository: AuthRepository,
-    private val soundEffects: SoundEffects
+    private val soundEffects: SoundEffects,
+    private val sectionRepository: SectionRepository
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -64,7 +69,15 @@ class TaskListViewModel(
     ) { sel, session, sort, showComp, compExpanded ->
         Params(sel, session?.user?.id, sort, showComp, compExpanded)
     }.flatMapLatest { p ->
-        taskRepository.observeTasksForSelection(p.selection, p.userId).map { tasks ->
+        val sectionsFlow = if (p.selection is TaskListSelection.CustomProject) {
+            sectionRepository.observeSectionsByProject(p.selection.projectId)
+        } else {
+            flowOf(emptyList())
+        }
+        combine(
+            taskRepository.observeTasksForSelection(p.selection, p.userId),
+            sectionsFlow
+        ) { tasks, sections ->
             val sortedOpen = sortTasks(tasks.filter { !it.isCompleted }, p.sortOption)
             val completed = tasks.filter { it.isCompleted }.sortedByDescending { it.completedAt ?: 0L }
             val plannedGroups = if (p.selection == TaskListSelection.Smart(SmartListType.PLANNED)) {
@@ -75,6 +88,7 @@ class TaskListViewModel(
             TaskCanvasState(
                 openTasks = sortedOpen,
                 completedTasks = completed,
+                sections = sections,
                 plannedGroups = plannedGroups,
                 sortOption = p.sortOption,
                 showCompleted = p.showCompleted,
@@ -171,6 +185,28 @@ class TaskListViewModel(
             ids.add(target, taskId)
             scope.launch { taskRepository.reorderTasks(ids) }
         }
+    }
+
+    fun reorderTasks(orderedTaskIds: List<String>) {
+        if (orderedTaskIds.isNotEmpty()) {
+            scope.launch { taskRepository.reorderTasks(orderedTaskIds) }
+        }
+    }
+
+    fun createSection(projectId: String, name: String) {
+        scope.launch { sectionRepository.createSection(projectId, name) }
+    }
+
+    fun renameSection(sectionId: String, name: String) {
+        scope.launch { sectionRepository.renameSection(sectionId, name) }
+    }
+
+    fun deleteSection(sectionId: String) {
+        scope.launch { sectionRepository.deleteSection(sectionId) }
+    }
+
+    fun moveTaskToSection(taskId: String, sectionId: String?) {
+        scope.launch { taskRepository.moveTaskToSection(taskId, sectionId) }
     }
 
     fun clearQuickAddError() {

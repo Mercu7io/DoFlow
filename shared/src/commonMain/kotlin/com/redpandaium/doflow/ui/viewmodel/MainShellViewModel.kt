@@ -1,14 +1,19 @@
 package com.redpandaium.doflow.ui.viewmodel
 
 import com.redpandaium.doflow.data.repository.AuthRepository
+import com.redpandaium.doflow.data.repository.E2eeRepository
 import com.redpandaium.doflow.data.repository.ProjectRepository
+import com.redpandaium.doflow.data.repository.SavedViewRepository
+import com.redpandaium.doflow.data.repository.SectionRepository
 import com.redpandaium.doflow.data.repository.SettingsRepository
 import com.redpandaium.doflow.data.repository.SmartListCounts
 import com.redpandaium.doflow.data.repository.TaskRepository
 import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.domain.model.AppSettings
 import com.redpandaium.doflow.domain.model.AuthSession
+import com.redpandaium.doflow.domain.model.E2eeState
 import com.redpandaium.doflow.domain.model.ProjectItem
+import com.redpandaium.doflow.domain.model.SavedViewItem
 import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.SyncStatusState
 import com.redpandaium.doflow.domain.model.TaskListSelection
@@ -34,7 +39,10 @@ class MainShellViewModel(
     private val taskRepository: TaskRepository,
     private val authRepository: AuthRepository,
     private val settingsRepository: SettingsRepository,
-    private val syncEngine: DeltaSyncEngine
+    private val syncEngine: DeltaSyncEngine,
+    private val sectionRepository: SectionRepository,
+    private val savedViewRepository: SavedViewRepository,
+    private val e2eeRepository: E2eeRepository
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -65,6 +73,11 @@ class MainShellViewModel(
     val projects: StateFlow<List<ProjectItem>> = projectRepository.observeActiveProjects()
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    val savedViews: StateFlow<List<SavedViewItem>> = savedViewRepository.observeActiveViews()
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    val e2eeState: StateFlow<E2eeState> = e2eeRepository.state
+
     val authSession: StateFlow<AuthSession?> = authRepository.session
 
     val syncStatus: StateFlow<SyncStatusState> = syncEngine.syncStatus
@@ -90,10 +103,12 @@ class MainShellViewModel(
 
     fun selectListById(stableOrProjectId: String) {
         val smart = SmartListType.fromStableId(stableOrProjectId)
-        if (smart != null) {
-            selectList(TaskListSelection.Smart(smart))
-        } else {
-            selectList(TaskListSelection.CustomProject(stableOrProjectId))
+        when {
+            smart != null -> selectList(TaskListSelection.Smart(smart))
+            stableOrProjectId.startsWith("view:") -> {
+                selectList(TaskListSelection.SavedView(stableOrProjectId.removePrefix("view:")))
+            }
+            else -> selectList(TaskListSelection.CustomProject(stableOrProjectId))
         }
     }
 
@@ -179,6 +194,60 @@ class MainShellViewModel(
             list.add(target, projectId)
             scope.launch { projectRepository.reorderProjects(list) }
         }
+    }
+
+    fun reorderProjects(orderedProjectIds: List<String>) {
+        if (orderedProjectIds.isNotEmpty()) {
+            scope.launch { projectRepository.reorderProjects(orderedProjectIds) }
+        }
+    }
+
+    fun createSavedView(name: String, query: String, colorHex: String = "#2564CF") {
+        scope.launch {
+            when (val res = savedViewRepository.createSavedView(name, query, colorHex)) {
+                is ValidationResult.Valid -> {
+                    _projectDialogError.value = null
+                    selectList(TaskListSelection.SavedView(res.value.id))
+                }
+                is ValidationResult.Invalid -> {
+                    _projectDialogError.value = res.errors.firstOrNull()
+                }
+            }
+        }
+    }
+
+    fun deleteSavedView(viewId: String) {
+        scope.launch {
+            savedViewRepository.deleteSavedView(viewId)
+            val current = _selection.value
+            if (current is TaskListSelection.SavedView && current.viewId == viewId) {
+                _selection.value = TaskListSelection.Smart(SmartListType.MY_DAY)
+            }
+        }
+    }
+
+    fun unlockE2eeWithPassphrase(passphrase: String, onResult: (Boolean) -> Unit = {}) {
+        scope.launch {
+            val ok = e2eeRepository.unlockWithPassphrase(passphrase)
+            if (ok) {
+                syncEngine.syncNow(forceFullResync = true)
+            }
+            onResult(ok)
+        }
+    }
+
+    fun unlockE2eeWithRecoveryKey(recoveryKeyText: String, onResult: (Boolean) -> Unit = {}) {
+        scope.launch {
+            val ok = e2eeRepository.unlockWithRecoveryKey(recoveryKeyText)
+            if (ok) {
+                syncEngine.syncNow(forceFullResync = true)
+            }
+            onResult(ok)
+        }
+    }
+
+    fun lockE2ee() {
+        scope.launch { e2eeRepository.lock() }
     }
 
     fun clearProjectDialogError() {

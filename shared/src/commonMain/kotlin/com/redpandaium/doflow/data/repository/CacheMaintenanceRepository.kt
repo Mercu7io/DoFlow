@@ -12,8 +12,12 @@ class CacheMaintenanceRepository(
         database.transaction {
             database.labelsQueries.hardDeleteAllTaskLabels()
             database.labelsQueries.hardDeleteAllLabels()
+            database.taskCommentsQueries.hardDeleteAllTaskComments()
+            database.taskAttachmentsQueries.hardDeleteAllTaskAttachments()
             database.subtasksQueries.hardDeleteAllSubtasks()
             database.tasksQueries.hardDeleteAllTasks()
+            database.sectionsQueries.hardDeleteAllSections()
+            database.savedViewsQueries.hardDeleteAllSavedViews()
             database.projectsQueries.hardDeleteAllProjects()
             database.pomodoroSessionsQueries.hardDeleteAllPomodoroSessions()
             database.syncQueueQueries.clearSyncQueue()

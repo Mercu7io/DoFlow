@@ -37,6 +37,7 @@ CREATE INDEX idx_tasks_project ON Tasks(project_id, deleted_at, completed_at);
 CREATE INDEX idx_tasks_due ON Tasks(due_date, deleted_at);
 CREATE INDEX idx_tasks_important ON Tasks(is_important, deleted_at);
 CREATE INDEX IF NOT EXISTS idx_tasks_my_day ON Tasks(is_my_day, my_day_date, deleted_at);
+CREATE INDEX IF NOT EXISTS idx_tasks_section ON Tasks(project_id, section_id, deleted_at);
 
 selectAllActive:
 SELECT *
@@ -153,6 +154,17 @@ updateTaskPosition:
 UPDATE Tasks
 SET position = ?, updated_at = ?, sync_dirty = 1
 WHERE id = ?;
+
+updateTaskSection:
+UPDATE Tasks
+SET section_id = ?, updated_at = ?, sync_dirty = 1
+WHERE id = ?;
+
+selectTasksWithDueReminders:
+SELECT *
+FROM Tasks
+WHERE deleted_at IS NULL AND completed_at IS NULL AND reminder_at IS NOT NULL
+ORDER BY reminder_at ASC;
 
 linkCalendarEvent:
 UPDATE Tasks

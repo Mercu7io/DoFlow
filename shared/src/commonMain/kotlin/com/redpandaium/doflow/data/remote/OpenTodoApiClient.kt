@@ -1,9 +1,12 @@
 package com.redpandaium.doflow.data.remote
 
 import com.redpandaium.doflow.data.remote.dto.CalendarEventsResponseDto
+import com.redpandaium.doflow.data.remote.dto.CreateCommentRequestDto
+import com.redpandaium.doflow.data.remote.dto.CreateLinkAttachmentRequestDto
 import com.redpandaium.doflow.data.remote.dto.CreateTimeEntryRequestDto
 import com.redpandaium.doflow.data.remote.dto.CreateTokenRequestDto
 import com.redpandaium.doflow.data.remote.dto.CreateTokenResponseDto
+import com.redpandaium.doflow.data.remote.dto.EncryptionKeysResponseDto
 import com.redpandaium.doflow.data.remote.dto.HealthResponseDto
 import com.redpandaium.doflow.data.remote.dto.LabelsListResponseDto
 import com.redpandaium.doflow.data.remote.dto.LoginRequestDto
@@ -12,23 +15,41 @@ import com.redpandaium.doflow.data.remote.dto.MeResponseDto
 import com.redpandaium.doflow.data.remote.dto.OpenTodoErrorEnvelope
 import com.redpandaium.doflow.data.remote.dto.ProjectsListResponseDto
 import com.redpandaium.doflow.data.remote.dto.RemindersListResponseDto
+import com.redpandaium.doflow.data.remote.dto.SavedViewsListResponseDto
+import com.redpandaium.doflow.data.remote.dto.SectionsListResponseDto
+import com.redpandaium.doflow.data.remote.dto.SyncEventCursorPayload
 import com.redpandaium.doflow.data.remote.dto.SyncRequestDto
 import com.redpandaium.doflow.data.remote.dto.SyncResponseDto
+import com.redpandaium.doflow.data.remote.dto.TaskAttachmentDto
+import com.redpandaium.doflow.data.remote.dto.TaskAttachmentsResponseDto
+import com.redpandaium.doflow.data.remote.dto.TaskCommentDto
+import com.redpandaium.doflow.data.remote.dto.TaskCommentsResponseDto
 import com.redpandaium.doflow.data.remote.dto.TasksListResponseDto
 import com.redpandaium.doflow.data.remote.dto.TimeEntryDto
 import com.redpandaium.doflow.data.remote.dto.UserDto
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpTimeoutConfig
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.delete
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.readUTF8Line
 
 class OpenTodoApiException(
     val statusCode: Int,
@@ -178,6 +199,184 @@ class OpenTodoApiClient(
             setBody(request)
         }
         return parseOrThrow(response)
+    }
+
+    suspend fun getEncryptionKeys(serverUrl: String, bearerToken: String): EncryptionKeysResponseDto {
+        val response = httpClient.get("${baseApiUrl(serverUrl)}/encryption/keys") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+        }
+        return parseOrThrow(response)
+    }
+
+    suspend fun fetchSections(serverUrl: String, bearerToken: String): SectionsListResponseDto {
+        val response = httpClient.get("${baseApiUrl(serverUrl)}/sections") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+        }
+        return parseOrThrow(response)
+    }
+
+    suspend fun fetchViews(serverUrl: String, bearerToken: String): SavedViewsListResponseDto {
+        val response = httpClient.get("${baseApiUrl(serverUrl)}/views") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+        }
+        return parseOrThrow(response)
+    }
+
+    suspend fun fetchTaskComments(
+        serverUrl: String,
+        bearerToken: String,
+        taskId: String
+    ): TaskCommentsResponseDto {
+        val response = httpClient.get("${baseApiUrl(serverUrl)}/tasks/$taskId/comments") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+        }
+        return parseOrThrow(response)
+    }
+
+    suspend fun createTaskComment(
+        serverUrl: String,
+        bearerToken: String,
+        taskId: String,
+        request: CreateCommentRequestDto
+    ): TaskCommentDto {
+        val response = httpClient.post("${baseApiUrl(serverUrl)}/tasks/$taskId/comments") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        return parseOrThrow(response)
+    }
+
+    suspend fun deleteComment(serverUrl: String, bearerToken: String, commentId: String) {
+        val response = httpClient.delete("${baseApiUrl(serverUrl)}/comments/$commentId") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+        }
+        if (!response.status.isSuccess()) {
+            parseOrThrow<Unit>(response)
+        }
+    }
+
+    suspend fun fetchTaskAttachments(
+        serverUrl: String,
+        bearerToken: String,
+        taskId: String
+    ): TaskAttachmentsResponseDto {
+        val response = httpClient.get("${baseApiUrl(serverUrl)}/tasks/$taskId/attachments") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+        }
+        return parseOrThrow(response)
+    }
+
+    suspend fun createLinkAttachment(
+        serverUrl: String,
+        bearerToken: String,
+        taskId: String,
+        request: CreateLinkAttachmentRequestDto
+    ): TaskAttachmentDto {
+        val response = httpClient.post("${baseApiUrl(serverUrl)}/tasks/$taskId/attachments") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        return parseOrThrow(response)
+    }
+
+    suspend fun uploadFileAttachment(
+        serverUrl: String,
+        bearerToken: String,
+        taskId: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray
+    ): TaskAttachmentDto {
+        val response = httpClient.post("${baseApiUrl(serverUrl)}/tasks/$taskId/attachments") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+            setBody(
+                MultiPartFormDataContent(
+                    formData {
+                        append(
+                            key = "file",
+                            value = bytes,
+                            headers = Headers.build {
+                                append(HttpHeaders.ContentDisposition, "filename=\"$fileName\"")
+                                append(HttpHeaders.ContentType, mimeType.ifBlank { "application/octet-stream" })
+                            }
+                        )
+                    }
+                )
+            )
+        }
+        return parseOrThrow(response)
+    }
+
+    suspend fun downloadAttachmentContent(
+        serverUrl: String,
+        bearerToken: String,
+        attachmentId: String
+    ): ByteArray {
+        val response = httpClient.get("${baseApiUrl(serverUrl)}/attachments/$attachmentId/content") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+        }
+        if (!response.status.isSuccess()) {
+            parseOrThrow<Unit>(response)
+        }
+        return response.bodyAsBytes()
+    }
+
+    suspend fun deleteAttachment(serverUrl: String, bearerToken: String, attachmentId: String) {
+        val response = httpClient.delete("${baseApiUrl(serverUrl)}/attachments/$attachmentId") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+        }
+        if (!response.status.isSuccess()) {
+            parseOrThrow<Unit>(response)
+        }
+    }
+
+    /**
+     * Connects to OpenTodo's SSE stream (`GET /api/v1/sync/events?device=<id>`).
+     * Emits remote cursor updates from `event: ops` / `data: {"cursor":...}` lines until disconnected.
+     */
+    suspend fun streamSyncEvents(
+        serverUrl: String,
+        bearerToken: String,
+        deviceId: String,
+        onCursorEvent: suspend (Long) -> Unit
+    ) {
+        httpClient.prepareGet("${baseApiUrl(serverUrl)}/sync/events") {
+            parameter("device", deviceId)
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+            header(HttpHeaders.Accept, "text/event-stream")
+            header(HttpHeaders.CacheControl, "no-cache")
+            timeout {
+                requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+                socketTimeoutMillis = 60_000L
+            }
+        }.execute { response ->
+            if (!response.status.isSuccess()) {
+                parseOrThrow<Unit>(response)
+            }
+            val channel = response.bodyAsChannel()
+            var currentEvent = ""
+            while (true) {
+                val line = channel.readUTF8Line() ?: break
+                when {
+                    line.isEmpty() -> currentEvent = ""
+                    line.startsWith(":") -> Unit // server ping heartbeat every ~25s
+                    line.startsWith("event:") -> currentEvent = line.removePrefix("event:").trim()
+                    line.startsWith("data:") -> {
+                        val payload = line.removePrefix("data:").trim()
+                        if (currentEvent.isEmpty() || currentEvent == "ops") {
+                            val parsed = runCatching {
+                                HttpClientFactory.json.decodeFromString<SyncEventCursorPayload>(payload)
+                            }.getOrNull()
+                            if (parsed != null && parsed.cursor > 0L) {
+                                onCursorEvent(parsed.cursor)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private suspend inline fun <reified T> parseOrThrow(response: HttpResponse): T {

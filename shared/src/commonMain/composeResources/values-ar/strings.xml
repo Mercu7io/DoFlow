@@ -198,4 +198,38 @@
     <string name="err_invalid_date">استخدم صيغة التاريخ YYYY-MM-DD.</string>
     <string name="err_invalid_recurrence">قاعدة تكرار غير صالحة (مثل every weekday).</string>
     <string name="err_invalid_pomodoro">أدخل دقائق بومودورو صالحة.</string>
+
+    <!-- E2EE, Sections, Views, Comments, Attachments & Hotkeys -->
+    <string name="nav_saved_views">طرق العرض المحفوظة</string>
+    <string name="nav_new_view">+ عرض جديد</string>
+    <string name="section_add">+ إضافة قسم</string>
+    <string name="section_new_title">قسم جديد</string>
+    <string name="section_name_label">اسم القسم</string>
+    <string name="section_unsectioned">بدون قسم</string>
+    <string name="view_new_title">عرض محفوظ جديد</string>
+    <string name="view_name_label">اسم العرض</string>
+    <string name="view_query_label">استعلام التصفية</string>
+    <string name="view_query_hint">مثال: due:today priority:1 @work</string>
+    <string name="detail_notes_preview">معاينة</string>
+    <string name="detail_notes_edit">تعديل</string>
+    <string name="detail_comments">التعليقات</string>
+    <string name="detail_add_comment_placeholder">إضافة تعليق…</string>
+    <string name="detail_attachments">المرفقات</string>
+    <string name="detail_add_link">إضافة رابط</string>
+    <string name="detail_link_title_label">اسم الرابط (اختياري)</string>
+    <string name="detail_link_url_label">الرابط (https://…)</string>
+    <string name="detail_section">القسم</string>
+    <string name="e2ee_title">التشفير التام بين الطرفين</string>
+    <string name="e2ee_locked_banner">تم اكتشاف عناصر مشفرة. أدخل عبارة المرور أو مفتاح الاسترداد لفك التشفير.</string>
+    <string name="e2ee_unlock_button">فتح القفل</string>
+    <string name="e2ee_lock_button">قفل المفاتيح</string>
+    <string name="e2ee_unlocked_status">مفتوح (AES-256-GCM نشط)</string>
+    <string name="e2ee_disabled_status">غير مفعل على خادم OpenTodo</string>
+    <string name="e2ee_passphrase_tab">عبارة المرور</string>
+    <string name="e2ee_recovery_tab">مفتاح الاسترداد</string>
+    <string name="e2ee_passphrase_label">عبارة مرور التشفير</string>
+    <string name="e2ee_recovery_label">مفتاح الاسترداد المكون من 56 حرفاً</string>
+    <string name="notif_reminder_title">تذكير DoFlow</string>
+    <string name="notif_reminder_channel">تذكيرات المهام</string>
+    <string name="settings_desktop_hotkey">اختصار الأداة المصغرة على سطح المكتب: Ctrl+Shift+Space</string>
 </resources>

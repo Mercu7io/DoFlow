@@ -77,6 +77,9 @@ import com.redpandaium.doflow.domain.model.ModuleFlags
 import com.redpandaium.doflow.domain.model.PomodoroMode
 import com.redpandaium.doflow.domain.model.PomodoroTimerState
 import com.redpandaium.doflow.domain.model.ProjectItem
+import com.redpandaium.doflow.domain.model.SectionItem
+import com.redpandaium.doflow.domain.model.TaskAttachmentItem
+import com.redpandaium.doflow.domain.model.TaskCommentItem
 import com.redpandaium.doflow.domain.model.TaskItem
 import com.redpandaium.doflow.domain.recurrence.RecurrencePreset
 import com.redpandaium.doflow.domain.validation.ValidationError
@@ -103,6 +106,8 @@ import com.redpandaium.doflow.resources.detail_remind_me
 import com.redpandaium.doflow.resources.detail_reminder_clear
 import com.redpandaium.doflow.resources.detail_reminder_in_1h
 import com.redpandaium.doflow.resources.detail_reminder_set
+import com.redpandaium.doflow.resources.detail_section
+import com.redpandaium.doflow.resources.section_unsectioned
 import com.redpandaium.doflow.resources.detail_reminder_tomorrow_morning
 import com.redpandaium.doflow.resources.detail_reminder_tonight
 import com.redpandaium.doflow.resources.detail_repeat
@@ -138,6 +143,9 @@ import org.jetbrains.compose.resources.stringResource
 fun TaskDetailPanel(
     task: TaskItem,
     projects: List<ProjectItem>,
+    sections: List<SectionItem> = emptyList(),
+    comments: List<TaskCommentItem> = emptyList(),
+    attachments: List<TaskAttachmentItem> = emptyList(),
     allLabels: List<LabelItem>,
     calendarEvents: List<CalendarEventItem>,
     modules: ModuleFlags,
@@ -159,10 +167,15 @@ fun TaskDetailPanel(
     onSetRecurrence: (String?) -> Unit,
     onSetPriority: (Int) -> Unit,
     onMoveToProject: (String?) -> Unit,
+    onSetSection: (String?) -> Unit = {},
     onToggleLabel: (String, Boolean) -> Unit,
     onCreateLabel: (String, String) -> Unit,
     onLoadCalendarEvents: () -> Unit,
     onLinkCalendarEvent: (CalendarEventItem?) -> Unit,
+    onAddComment: (String) -> Unit = {},
+    onDeleteComment: (String) -> Unit = {},
+    onAddLinkAttachment: (String, String) -> Unit = { _, _ -> },
+    onDeleteAttachment: (String) -> Unit = {},
     onPomodoroMode: (PomodoroMode) -> Unit,
     onPomodoroStart: () -> Unit,
     onPomodoroPause: () -> Unit,
@@ -295,6 +308,14 @@ fun TaskDetailPanel(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                if (task.subtasks.size > 1) {
+                                    DragReorderHandle(
+                                        index = idx,
+                                        itemCount = task.subtasks.size,
+                                        onMoveStep = { dir -> onMoveStep(step.id, dir) }
+                                    )
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                }
                                 IconButton(
                                     onClick = { onToggleStep(step.id) },
                                     modifier = Modifier.size(28.dp)
@@ -656,6 +677,35 @@ fun TaskDetailPanel(
                             }
                         }
 
+                        if (sections.isNotEmpty()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            var showSectionMenu by remember { mutableStateOf(false) }
+                            val currentSectionName = sections.firstOrNull { it.id == task.sectionId }?.name
+                                ?: stringResource(Res.string.section_unsectioned)
+                            Box {
+                                DetailActionRow(
+                                    icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+                                    label = "${stringResource(Res.string.detail_section)}: $currentSectionName",
+                                    highlighted = task.sectionId != null,
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    onClick = { showSectionMenu = true },
+                                    embedded = true
+                                )
+                                DropdownMenu(expanded = showSectionMenu, onDismissRequest = { showSectionMenu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.section_unsectioned)) },
+                                        onClick = { onSetSection(null); showSectionMenu = false }
+                                    )
+                                    sections.forEach { sec ->
+                                        DropdownMenuItem(
+                                            text = { Text(sec.name) },
+                                            onClick = { onSetSection(sec.id); showSectionMenu = false }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         // Labels picker
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         DetailActionRow(
@@ -768,28 +818,30 @@ fun TaskDetailPanel(
                     )
                 }
 
-                // Rich Notes Editor
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = stringResource(Res.string.detail_notes_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        OutlinedTextField(
-                            value = notesDraft,
-                            onValueChange = { notesDraft = it },
-                            placeholder = { Text(stringResource(Res.string.detail_notes_placeholder)) },
-                            minLines = 4,
-                            maxLines = 10,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                // Rich Markdown Notes Editor & Preview
+                MarkdownNotesCard(
+                    notesDraft = notesDraft,
+                    onNotesChange = { notesDraft = it },
+                    onNotesSave = {
+                        if (titleDraft.isNotBlank()) {
+                            onSaveTitleAndNotes(titleDraft, notesDraft)
+                        }
                     }
-                }
+                )
+
+                // Attachments (Links & Files)
+                TaskAttachmentsSection(
+                    attachments = attachments,
+                    onAddLink = onAddLinkAttachment,
+                    onDeleteAttachment = onDeleteAttachment
+                )
+
+                // Task Comments
+                TaskCommentsSection(
+                    comments = comments,
+                    onAddComment = onAddComment,
+                    onDeleteComment = onDeleteComment
+                )
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

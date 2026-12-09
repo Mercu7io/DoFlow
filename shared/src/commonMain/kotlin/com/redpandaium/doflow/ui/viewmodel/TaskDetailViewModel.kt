@@ -1,13 +1,19 @@
 package com.redpandaium.doflow.ui.viewmodel
 
+import com.redpandaium.doflow.data.repository.AttachmentRepository
 import com.redpandaium.doflow.data.repository.AuthRepository
+import com.redpandaium.doflow.data.repository.CommentRepository
 import com.redpandaium.doflow.data.repository.LabelRepository
+import com.redpandaium.doflow.data.repository.SectionRepository
 import com.redpandaium.doflow.data.repository.SettingsRepository
 import com.redpandaium.doflow.data.repository.SubtaskRepository
 import com.redpandaium.doflow.data.repository.TaskRepository
 import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.domain.model.CalendarEventItem
 import com.redpandaium.doflow.domain.model.LabelItem
+import com.redpandaium.doflow.domain.model.SectionItem
+import com.redpandaium.doflow.domain.model.TaskAttachmentItem
+import com.redpandaium.doflow.domain.model.TaskCommentItem
 import com.redpandaium.doflow.domain.model.TaskItem
 import com.redpandaium.doflow.domain.validation.ValidationError
 import com.redpandaium.doflow.domain.validation.ValidationResult
@@ -34,7 +40,10 @@ class TaskDetailViewModel(
     private val syncEngine: DeltaSyncEngine,
     private val settingsRepository: SettingsRepository,
     private val authRepository: AuthRepository,
-    private val soundEffects: SoundEffects
+    private val soundEffects: SoundEffects,
+    private val commentRepository: CommentRepository,
+    private val attachmentRepository: AttachmentRepository,
+    private val sectionRepository: SectionRepository
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -47,6 +56,21 @@ class TaskDetailViewModel(
     val allLabels: StateFlow<List<LabelItem>> = labelRepository.observeActiveLabels()
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    val comments: StateFlow<List<TaskCommentItem>> = selectedTaskId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else commentRepository.observeCommentsForTask(id) }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    val attachments: StateFlow<List<TaskAttachmentItem>> = selectedTaskId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else attachmentRepository.observeAttachmentsForTask(id) }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    val projectSections: StateFlow<List<SectionItem>> = task
+        .flatMapLatest { t ->
+            val pid = t?.projectId
+            if (pid == null) flowOf(emptyList()) else sectionRepository.observeSectionsByProject(pid)
+        }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
     private val _calendarEvents = MutableStateFlow<List<CalendarEventItem>>(emptyList())
     val calendarEvents: StateFlow<List<CalendarEventItem>> = _calendarEvents.asStateFlow()
 
@@ -56,6 +80,10 @@ class TaskDetailViewModel(
     fun bindTaskId(taskId: String?) {
         selectedTaskId.value = taskId
         _detailError.value = null
+        if (taskId != null) {
+            scope.launch { commentRepository.refreshComments(taskId) }
+            scope.launch { attachmentRepository.refreshAttachments(taskId) }
+        }
     }
 
     fun updateTitleAndNotes(newTitle: String, newNotes: String) {
@@ -260,6 +288,45 @@ class TaskDetailViewModel(
 
     fun promoteStepToTask(subtaskId: String) {
         scope.launch { subtaskRepository.promoteSubtaskToTask(subtaskId) }
+    }
+
+    fun reorderSteps(orderedStepIds: List<String>) {
+        if (orderedStepIds.isNotEmpty()) {
+            scope.launch { subtaskRepository.reorderSubtasks(orderedStepIds) }
+        }
+    }
+
+    fun setSection(sectionId: String?) {
+        val t = task.value ?: return
+        scope.launch { taskRepository.moveTaskToSection(t.id, sectionId) }
+    }
+
+    fun addComment(body: String) {
+        val t = task.value ?: return
+        scope.launch {
+            when (val res = commentRepository.addComment(t.id, body)) {
+                is ValidationResult.Valid -> _detailError.value = null
+                is ValidationResult.Invalid -> _detailError.value = res.errors.firstOrNull()
+            }
+        }
+    }
+
+    fun deleteComment(commentId: String) {
+        scope.launch { commentRepository.deleteComment(commentId) }
+    }
+
+    fun addLinkAttachment(name: String, url: String) {
+        val t = task.value ?: return
+        scope.launch {
+            when (val res = attachmentRepository.addLinkAttachment(t.id, name, url)) {
+                is ValidationResult.Valid -> _detailError.value = null
+                is ValidationResult.Invalid -> _detailError.value = res.errors.firstOrNull()
+            }
+        }
+    }
+
+    fun deleteAttachment(attachmentId: String) {
+        scope.launch { attachmentRepository.deleteAttachment(attachmentId) }
     }
 
     fun toggleLabel(labelId: String, currentlyAttached: Boolean) {

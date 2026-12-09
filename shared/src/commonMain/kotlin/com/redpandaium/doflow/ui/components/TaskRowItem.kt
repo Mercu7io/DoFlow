@@ -70,6 +70,9 @@ fun TaskRowItem(
     onToggleComplete: () -> Unit,
     onToggleImportant: () -> Unit,
     onClick: () -> Unit,
+    dragIndex: Int? = null,
+    dragTotalCount: Int = 0,
+    onDragMoveStep: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isCompleted = task.isCompleted
@@ -98,6 +101,14 @@ fun TaskRowItem(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (dragIndex != null && onDragMoveStep != null && dragTotalCount > 1) {
+                DragReorderHandle(
+                    index = dragIndex,
+                    itemCount = dragTotalCount,
+                    onMoveStep = onDragMoveStep
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
             // Circular MS To Do completion checkbox
             val checkFill by animateColorAsState(
                 if (isCompleted) accentColor else Color.Transparent

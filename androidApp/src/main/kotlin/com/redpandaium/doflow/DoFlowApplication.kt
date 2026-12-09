@@ -12,6 +12,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.di.initDoFlowKoin
+import com.redpandaium.doflow.notifications.TaskReminderWorker
+import com.redpandaium.doflow.util.currentEpochMillis
 import com.redpandaium.doflow.widget.DoFlowGlanceWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +31,7 @@ class DoFlowApplication : Application() {
         super.onCreate()
         ensureKoinStarted(this)
         scheduleBackgroundSync()
+        TaskReminderWorker.schedulePeriodicCheck(this)
         observeTasksForWidgetRefresh()
     }
 
@@ -38,6 +41,18 @@ class DoFlowApplication : Application() {
         appScope.launch {
             taskRepo.observeAnyChangeSignal().debounce(400L).collect {
                 runCatching { DoFlowGlanceWidget().updateAll(this@DoFlowApplication) }
+                val upcoming = runCatching {
+                    taskRepo.getTasksWithPendingReminders()
+                        .mapNotNull { it.reminderAt }
+                        .filter { it >= currentEpochMillis() - 60_000L }
+                        .minOrNull()
+                }.getOrNull()
+                if (upcoming != null) {
+                    TaskReminderWorker.scheduleNextReminder(
+                        this@DoFlowApplication,
+                        (upcoming - currentEpochMillis()).coerceAtLeast(1_000L)
+                    )
+                }
             }
         }
     }

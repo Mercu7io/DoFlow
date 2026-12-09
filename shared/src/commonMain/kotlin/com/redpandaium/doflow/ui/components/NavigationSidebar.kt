@@ -21,11 +21,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -57,6 +59,7 @@ import com.redpandaium.doflow.data.repository.SmartListCounts
 import com.redpandaium.doflow.domain.model.AuthSession
 import com.redpandaium.doflow.domain.model.ConnectionStatus
 import com.redpandaium.doflow.domain.model.ProjectItem
+import com.redpandaium.doflow.domain.model.SavedViewItem
 import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.SmartListVisibility
 import com.redpandaium.doflow.domain.model.SyncStatusState
@@ -67,6 +70,8 @@ import com.redpandaium.doflow.resources.doflow_logo
 import com.redpandaium.doflow.resources.nav_account_connected
 import com.redpandaium.doflow.resources.nav_custom_lists
 import com.redpandaium.doflow.resources.nav_new_list
+import com.redpandaium.doflow.resources.nav_new_view
+import com.redpandaium.doflow.resources.nav_saved_views
 import com.redpandaium.doflow.resources.nav_settings
 import com.redpandaium.doflow.resources.nav_sign_in
 import com.redpandaium.doflow.resources.nav_sync_now
@@ -94,11 +99,14 @@ fun NavigationSidebar(
     smartListCounts: SmartListCounts,
     smartListVisibility: SmartListVisibility,
     projects: List<ProjectItem>,
+    savedViews: List<SavedViewItem> = emptyList(),
     authSession: AuthSession?,
     syncStatus: SyncStatusState,
     onSearchChange: (String) -> Unit,
     onSelectList: (TaskListSelection) -> Unit,
     onOpenNewList: () -> Unit,
+    onOpenNewView: () -> Unit = {},
+    onDeleteSavedView: (String) -> Unit = {},
     onEditProject: (ProjectItem) -> Unit,
     onMoveProject: (String, Int) -> Unit,
     onOpenSettings: () -> Unit,
@@ -314,17 +322,84 @@ fun NavigationSidebar(
                     }
                 }
 
-                items(orderedTree, key = { (p, _) -> p.id }) { (project, isSubProject) ->
+                items(orderedTree.size, key = { idx -> orderedTree[idx].first.id }) { idx ->
+                    val (project, isSubProject) = orderedTree[idx]
                     val isSelected = selection == TaskListSelection.CustomProject(project.id)
                     CustomListRow(
                         project = project,
                         isSubProject = isSubProject,
                         selected = isSelected,
+                        index = idx,
+                        totalCount = orderedTree.size,
                         onClick = { onSelectList(TaskListSelection.CustomProject(project.id)) },
                         onEdit = { onEditProject(project) },
                         onMoveUp = { onMoveProject(project.id, -1) },
                         onMoveDown = { onMoveProject(project.id, +1) }
                     )
+                }
+
+                item(key = "saved_views_header") {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.nav_saved_views),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        IconButton(onClick = onOpenNewView, modifier = Modifier.size(24.dp)) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(Res.string.nav_new_view),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                items(savedViews, key = { "view_${it.id}" }) { view ->
+                    val isSelected = selection == TaskListSelection.SavedView(view.id)
+                    val accent = parseColorHex(view.colorHex)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else Color.Transparent)
+                            .clickable { onSelectList(TaskListSelection.SavedView(view.id)) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = resolveListIconOrNull(view.iconName) ?: Icons.Rounded.Bookmarks,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = view.name,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isSelected) {
+                            IconButton(
+                                onClick = { onDeleteSavedView(view.id) },
+                                modifier = Modifier.size(22.dp)
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
                 }
             }
 
@@ -422,6 +497,8 @@ private fun CustomListRow(
     project: ProjectItem,
     isSubProject: Boolean = false,
     selected: Boolean,
+    index: Int,
+    totalCount: Int,
     onClick: () -> Unit,
     onEdit: () -> Unit,
     onMoveUp: () -> Unit,
@@ -440,6 +517,14 @@ private fun CustomListRow(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (selected) {
+            DragReorderHandle(
+                index = index,
+                itemCount = totalCount,
+                onMoveStep = { dir -> if (dir < 0) onMoveUp() else onMoveDown() }
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+        }
         if (iconVector != null) {
             Icon(
                 imageVector = iconVector,

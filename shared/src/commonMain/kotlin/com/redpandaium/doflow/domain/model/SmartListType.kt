@@ -23,6 +23,10 @@ sealed interface TaskListSelection {
         override val selectionId: String = projectId
     }
 
+    data class SavedView(val viewId: String) : TaskListSelection {
+        override val selectionId: String = "view:$viewId"
+    }
+
     data class Search(val query: String) : TaskListSelection {
         override val selectionId: String = "search:$query"
     }

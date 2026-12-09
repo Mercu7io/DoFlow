@@ -1,0 +1,65 @@
+CREATE TABLE Sections (
+    id TEXT NOT NULL PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    icon_name TEXT,
+    color_hex TEXT,
+    aisle TEXT,
+    flow_mode TEXT NOT NULL DEFAULT '',
+    position REAL NOT NULL DEFAULT 0.0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX idx_sections_project_pos ON Sections(project_id, deleted_at, position);
+
+selectAllActiveSections:
+SELECT *
+FROM Sections
+WHERE deleted_at IS NULL
+ORDER BY position ASC, created_at ASC;
+
+selectSectionsByProject:
+SELECT *
+FROM Sections
+WHERE project_id = ? AND deleted_at IS NULL
+ORDER BY position ASC, created_at ASC;
+
+selectSectionByIdIncludeDeleted:
+SELECT *
+FROM Sections
+WHERE id = ?;
+
+upsertSection:
+INSERT OR REPLACE INTO Sections(
+    id,
+    project_id,
+    name,
+    icon_name,
+    color_hex,
+    aisle,
+    flow_mode,
+    position,
+    created_at,
+    updated_at,
+    deleted_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+renameSection:
+UPDATE Sections
+SET name = ?, updated_at = ?
+WHERE id = ?;
+
+updateSectionPosition:
+UPDATE Sections
+SET position = ?, updated_at = ?
+WHERE id = ?;
+
+softDeleteSection:
+UPDATE Sections
+SET deleted_at = ?, updated_at = ?
+WHERE id = ?;
+
+hardDeleteAllSections:
+DELETE FROM Sections;

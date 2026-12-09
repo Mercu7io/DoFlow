@@ -27,3 +27,9 @@
 - Added authoritative snapshot reconciliation (`sync_repair_v3_done` + `wasZeroCursor` post-sync reconcile) to restore task titles and urgent/high priorities, mapped OpenTodo's Lucide project icon catalog + dot icons and sub-project hierarchy, added `"icon"` CRDT sync ops, enhanced Urgent/High task badges, and added regression tests.
 
 - Batched `bootstrapSnapshot` and `applyIncomingSyncOps` SQLite writes inside a single `runInWriteTransaction` per sync batch, cutting 1,000+ entity snapshot ingestion from ~30s to milliseconds so startup repair completes immediately.
+
+- Added Android release signing configuration (`keystore.properties` / environment variables + ProGuard rules + `keystore.properties.example`) and hardened `.gitignore` to exclude keys, databases, logs, and packaged binaries.
+
+- Implemented full OpenTodo End-to-End Encryption (`enc:v1:` / `enc:v2:`, PBKDF2-SHA-256, Recovery Key HKDF-SHA-256, RFC 3394 AES-KW, `E2eeRepository`, unlock banner/dialog, and official vector tests).
+
+- Added SQLDelight v3 migration (`2.sqm`) with `Sections`, `SavedViews`, `TaskComments`, and `TaskAttachments`, real-time SSE `/api/v1/sync/events` sync wake-ups, Markdown notes preview, drag-and-drop reordering, Windows single-instance lock + `Ctrl+Shift+Space` global hotkey + tray reminders, and Android WorkManager reminders + Material 3 Dark/Dynamic Glance widget.

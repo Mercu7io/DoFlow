@@ -56,7 +56,8 @@ actual class DatabaseDriverFactory(private val dbPath: String? = null) {
 
         // Repair databases created by builds that didn't stamp PRAGMA user_version after Schema.create()
         val hasV2Column = hasColumn(driver, "Tasks", "my_day_date")
-        if (currentVersion == 0L && hasV2Column) {
+        val hasV3Tables = hasTable(driver, "Sections") && hasTable(driver, "SavedViews")
+        val effectiveStart = if (currentVersion == 0L && hasV2Column) {
             driver.execute(
                 null,
                 "CREATE INDEX IF NOT EXISTS idx_tasks_my_day ON Tasks(is_my_day, my_day_date, deleted_at);",
@@ -68,13 +69,28 @@ actual class DatabaseDriverFactory(private val dbPath: String? = null) {
                 "DELETE FROM Tasks WHERE id IN (SELECT id FROM Subtasks WHERE deleted_at IS NULL);",
                 0
             )
-            driver.execute(null, "PRAGMA user_version = $targetVersion;", 0)
-            return
+            if (hasV3Tables) targetVersion else 2L
+        } else if (currentVersion == 0L) {
+            1L
+        } else {
+            currentVersion
         }
 
-        val effectiveStart = if (currentVersion == 0L) 1L else currentVersion
-        DoFlowDatabase.Schema.migrate(driver, effectiveStart, targetVersion)
+        if (effectiveStart < targetVersion) {
+            DoFlowDatabase.Schema.migrate(driver, effectiveStart, targetVersion)
+        }
         driver.execute(null, "PRAGMA user_version = $targetVersion;", 0)
+    }
+
+    private fun hasTable(driver: SqlDriver, table: String): Boolean {
+        return runCatching {
+            driver.executeQuery(
+                identifier = null,
+                sql = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='$table';",
+                mapper = { cursor -> QueryResult.Value(cursor.next().value) },
+                parameters = 0
+            ).value
+        }.getOrDefault(false)
     }
 
     private fun hasColumn(driver: SqlDriver, table: String, column: String): Boolean {

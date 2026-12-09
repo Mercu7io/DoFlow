@@ -198,4 +198,38 @@
     <string name="err_invalid_date">Datumsformat JJJJ-MM-TT verwenden.</string>
     <string name="err_invalid_recurrence">Ungültige Wiederholungsregel (z. B. every weekday).</string>
     <string name="err_invalid_pomodoro">Gültige Pomodoro-Minuten eingeben.</string>
+
+    <!-- E2EE, Sections, Views, Comments, Attachments & Hotkeys -->
+    <string name="nav_saved_views">Gespeicherte Ansichten</string>
+    <string name="nav_new_view">+ Neue Ansicht</string>
+    <string name="section_add">+ Abschnitt hinzufügen</string>
+    <string name="section_new_title">Neuer Abschnitt</string>
+    <string name="section_name_label">Abschnittsname</string>
+    <string name="section_unsectioned">Ohne Abschnitt</string>
+    <string name="view_new_title">Neue gespeicherte Ansicht</string>
+    <string name="view_name_label">Ansichtsname</string>
+    <string name="view_query_label">Filterabfrage</string>
+    <string name="view_query_hint">z. B. due:today priority:1 @arbeit</string>
+    <string name="detail_notes_preview">Vorschau</string>
+    <string name="detail_notes_edit">Bearbeiten</string>
+    <string name="detail_comments">Kommentare</string>
+    <string name="detail_add_comment_placeholder">Kommentar hinzufügen…</string>
+    <string name="detail_attachments">Anhänge</string>
+    <string name="detail_add_link">Link hinzufügen</string>
+    <string name="detail_link_title_label">Linkname (optional)</string>
+    <string name="detail_link_url_label">URL (https://…)</string>
+    <string name="detail_section">Abschnitt</string>
+    <string name="e2ee_title">Ende-zu-Ende-Verschlüsselung</string>
+    <string name="e2ee_locked_banner">Verschlüsselte Einträge erkannt. Passphrase oder Wiederherstellungsschlüssel eingeben.</string>
+    <string name="e2ee_unlock_button">Entsperren</string>
+    <string name="e2ee_lock_button">Schlüssel sperren</string>
+    <string name="e2ee_unlocked_status">Entsperrt (AES-256-GCM aktiv)</string>
+    <string name="e2ee_disabled_status">Auf dem OpenTodo-Server nicht aktiviert</string>
+    <string name="e2ee_passphrase_tab">Passphrase</string>
+    <string name="e2ee_recovery_tab">Wiederherstellung</string>
+    <string name="e2ee_passphrase_label">Verschlüsselungs-Passphrase</string>
+    <string name="e2ee_recovery_label">56-stelliger Wiederherstellungsschlüssel</string>
+    <string name="notif_reminder_title">DoFlow-Erinnerung</string>
+    <string name="notif_reminder_channel">Aufgabenerinnerungen</string>
+    <string name="settings_desktop_hotkey">Globales Desktop-Mini-Widget-Kürzel: Ctrl+Shift+Space</string>
 </resources>

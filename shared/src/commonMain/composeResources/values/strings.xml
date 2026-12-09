@@ -212,4 +212,38 @@
     <string name="err_invalid_date">Use YYYY-MM-DD date format.</string>
     <string name="err_invalid_recurrence">Unsupported recurrence rule (e.g. every weekday).</string>
     <string name="err_invalid_pomodoro">Enter valid Pomodoro minutes.</string>
+
+    <!-- E2EE, Sections, Views, Comments, Attachments & Hotkeys -->
+    <string name="nav_saved_views">Saved Views</string>
+    <string name="nav_new_view">+ New view</string>
+    <string name="section_add">+ Add section</string>
+    <string name="section_new_title">New Section</string>
+    <string name="section_name_label">Section name</string>
+    <string name="section_unsectioned">No section</string>
+    <string name="view_new_title">New Saved View</string>
+    <string name="view_name_label">View name</string>
+    <string name="view_query_label">Filter query</string>
+    <string name="view_query_hint">e.g. due:today priority:1 @work</string>
+    <string name="detail_notes_preview">Preview</string>
+    <string name="detail_notes_edit">Edit</string>
+    <string name="detail_comments">Comments</string>
+    <string name="detail_add_comment_placeholder">Add a comment…</string>
+    <string name="detail_attachments">Attachments</string>
+    <string name="detail_add_link">Add link</string>
+    <string name="detail_link_title_label">Link name (optional)</string>
+    <string name="detail_link_url_label">URL (https://…)</string>
+    <string name="detail_section">Section</string>
+    <string name="e2ee_title">End-to-End Encryption</string>
+    <string name="e2ee_locked_banner">Encrypted items detected. Enter your passphrase or recovery key to decrypt.</string>
+    <string name="e2ee_unlock_button">Unlock</string>
+    <string name="e2ee_lock_button">Lock keys</string>
+    <string name="e2ee_unlocked_status">Unlocked (AES-256-GCM active)</string>
+    <string name="e2ee_disabled_status">Not enabled on OpenTodo server</string>
+    <string name="e2ee_passphrase_tab">Passphrase</string>
+    <string name="e2ee_recovery_tab">Recovery Key</string>
+    <string name="e2ee_passphrase_label">Encryption passphrase</string>
+    <string name="e2ee_recovery_label">56-character recovery key</string>
+    <string name="notif_reminder_title">DoFlow Reminder</string>
+    <string name="notif_reminder_channel">Task Reminders</string>
+    <string name="settings_desktop_hotkey">Desktop global mini-widget shortcut: Ctrl+Shift+Space</string>
 </resources>

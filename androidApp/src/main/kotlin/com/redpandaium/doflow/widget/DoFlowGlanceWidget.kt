@@ -148,7 +148,7 @@ private fun WidgetBody(
         modifier = GlanceModifier
             .fillMaxSize()
             .cornerRadius(18.dp)
-            .background(ColorProvider(Color(0xFFFDFDFD)))
+            .background(GlanceTheme.colors.surface)
             .padding(12.dp)
     ) {
         // Header: Selected List Name + Refresh + Prominent "+" quick-add button
@@ -156,14 +156,14 @@ private fun WidgetBody(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .cornerRadius(12.dp)
-                .background(ColorProvider(Color(0xFF2564CF)))
+                .background(GlanceTheme.colors.primary)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
             Text(
                 text = listTitle,
                 style = TextStyle(
-                    color = ColorProvider(Color.White),
+                    color = GlanceTheme.colors.onPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 ),
@@ -179,7 +179,7 @@ private fun WidgetBody(
             ) {
                 Text(
                     text = "↻",
-                    style = TextStyle(color = ColorProvider(Color.White), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    style = TextStyle(color = GlanceTheme.colors.onPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 )
             }
 
@@ -189,13 +189,13 @@ private fun WidgetBody(
                 modifier = GlanceModifier
                     .size(34.dp)
                     .cornerRadius(17.dp)
-                    .background(ColorProvider(Color(0x33FFFFFF)))
+                    .background(GlanceTheme.colors.primaryContainer)
                     .clickable(actionStartActivity(quickAddIntent)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "+",
-                    style = TextStyle(color = ColorProvider(Color.White), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    style = TextStyle(color = GlanceTheme.colors.onPrimaryContainer, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 )
             }
         }
@@ -209,7 +209,7 @@ private fun WidgetBody(
             ) {
                 Text(
                     text = emptyText,
-                    style = TextStyle(color = ColorProvider(Color(0xFF6B7280)), fontSize = 13.sp)
+                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp)
                 )
             }
         } else {
@@ -228,7 +228,7 @@ private fun WidgetBody(
                             ),
                             text = task.title,
                             style = TextStyle(
-                                color = ColorProvider(Color(0xFF1F2937)),
+                                color = GlanceTheme.colors.onSurface,
                                 fontSize = 14.sp
                             ),
                             modifier = GlanceModifier.fillMaxWidth()

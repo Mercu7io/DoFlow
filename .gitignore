@@ -1,16 +1,51 @@
+# IDE & build artifacts
 *.iml
 .gradle/
-/local.properties
 /.idea/
+.vscode/
 .DS_Store
 /build/
 */build/
 captures/
 .externalNativeBuild
 .cxx/
+*.log
+*.hprof
+
+# Local environment & signing secrets (never commit keys or credentials)
+/local.properties
+keystore.properties
+signing.properties
+.env
+.env.*
+*.env
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.cer
+*google-services*.json
+*service-account*.json
+
+# Local runtime databases & personal exports (preserve SQLDelight schema snapshots)
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+!shared/src/commonMain/sqldelight/databases/*.db
+
+# Windows / Android packaged deliverables
 desktopApp/packaging/msix/out/
 desktopApp/packaging/msix/staging/
 *.msix
-*.env
+*.msixbundle
+*.appxbundle
+*.msi
+*.exe
+*.apk
+*.aab

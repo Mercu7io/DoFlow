@@ -198,4 +198,38 @@
     <string name="err_invalid_date">Usa el formato de fecha AAAA-MM-DD.</string>
     <string name="err_invalid_recurrence">Regla de repetición no válida (ej. every weekday).</string>
     <string name="err_invalid_pomodoro">Ingresa minutos de Pomodoro válidos.</string>
+
+    <!-- E2EE, Sections, Views, Comments, Attachments & Hotkeys -->
+    <string name="nav_saved_views">Vistas guardadas</string>
+    <string name="nav_new_view">+ Nueva vista</string>
+    <string name="section_add">+ Añadir sección</string>
+    <string name="section_new_title">Nueva sección</string>
+    <string name="section_name_label">Nombre de sección</string>
+    <string name="section_unsectioned">Sin sección</string>
+    <string name="view_new_title">Nueva vista guardada</string>
+    <string name="view_name_label">Nombre de la vista</string>
+    <string name="view_query_label">Consulta de filtro</string>
+    <string name="view_query_hint">ej. due:today priority:1 @trabajo</string>
+    <string name="detail_notes_preview">Vista previa</string>
+    <string name="detail_notes_edit">Editar</string>
+    <string name="detail_comments">Comentarios</string>
+    <string name="detail_add_comment_placeholder">Añadir un comentario…</string>
+    <string name="detail_attachments">Adjuntos</string>
+    <string name="detail_add_link">Añadir enlace</string>
+    <string name="detail_link_title_label">Nombre del enlace (opcional)</string>
+    <string name="detail_link_url_label">URL (https://…)</string>
+    <string name="detail_section">Sección</string>
+    <string name="e2ee_title">Cifrado de extremo a extremo</string>
+    <string name="e2ee_locked_banner">Elementos cifrados detectados. Introduce tu frase de acceso o clave de recuperación.</string>
+    <string name="e2ee_unlock_button">Desbloquear</string>
+    <string name="e2ee_lock_button">Bloquear claves</string>
+    <string name="e2ee_unlocked_status">Desbloqueado (AES-256-GCM activo)</string>
+    <string name="e2ee_disabled_status">No habilitado en el servidor OpenTodo</string>
+    <string name="e2ee_passphrase_tab">Frase clave</string>
+    <string name="e2ee_recovery_tab">Clave de recuperación</string>
+    <string name="e2ee_passphrase_label">Frase de cifrado</string>
+    <string name="e2ee_recovery_label">Clave de recuperación de 56 caracteres</string>
+    <string name="notif_reminder_title">Recordatorio de DoFlow</string>
+    <string name="notif_reminder_channel">Recordatorios de tareas</string>
+    <string name="settings_desktop_hotkey">Atajo global del mini-widget en escritorio: Ctrl+Shift+Space</string>
 </resources>

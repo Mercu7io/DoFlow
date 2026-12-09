@@ -1,0 +1,63 @@
+import kotlin.Boolean;
+
+CREATE TABLE SavedViews (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    query TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'list',
+    icon_name TEXT,
+    color_hex TEXT NOT NULL DEFAULT '#2564CF',
+    layout TEXT NOT NULL DEFAULT 'list',
+    group_by TEXT NOT NULL DEFAULT 'none',
+    sort_by TEXT NOT NULL DEFAULT 'default',
+    sort_dir TEXT NOT NULL DEFAULT 'asc',
+    show_completed INTEGER AS Boolean NOT NULL DEFAULT 0,
+    pinned INTEGER AS Boolean NOT NULL DEFAULT 0,
+    position REAL NOT NULL DEFAULT 0.0,
+    workspace_id TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX idx_saved_views_pos ON SavedViews(deleted_at, pinned, position);
+
+selectAllActiveSavedViews:
+SELECT *
+FROM SavedViews
+WHERE deleted_at IS NULL
+ORDER BY pinned DESC, position ASC, created_at ASC;
+
+selectSavedViewById:
+SELECT *
+FROM SavedViews
+WHERE id = ? AND deleted_at IS NULL;
+
+upsertSavedView:
+INSERT OR REPLACE INTO SavedViews(
+    id,
+    name,
+    query,
+    kind,
+    icon_name,
+    color_hex,
+    layout,
+    group_by,
+    sort_by,
+    sort_dir,
+    show_completed,
+    pinned,
+    position,
+    workspace_id,
+    created_at,
+    updated_at,
+    deleted_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+softDeleteSavedView:
+UPDATE SavedViews
+SET deleted_at = ?, updated_at = ?
+WHERE id = ?;
+
+hardDeleteAllSavedViews:
+DELETE FROM SavedViews;

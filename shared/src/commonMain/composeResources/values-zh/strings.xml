@@ -198,4 +198,38 @@
     <string name="err_invalid_date">请使用 YYYY-MM-DD 日期格式。</string>
     <string name="err_invalid_recurrence">不支持的重复规则（例如 every weekday）。</string>
     <string name="err_invalid_pomodoro">请输入有效的番茄钟分钟数。</string>
+
+    <!-- E2EE, Sections, Views, Comments, Attachments & Hotkeys -->
+    <string name="nav_saved_views">已保存视图</string>
+    <string name="nav_new_view">+ 新建视图</string>
+    <string name="section_add">+ 添加分组</string>
+    <string name="section_new_title">新建分组</string>
+    <string name="section_name_label">分组名称</string>
+    <string name="section_unsectioned">无分组</string>
+    <string name="view_new_title">新建已保存视图</string>
+    <string name="view_name_label">视图名称</string>
+    <string name="view_query_label">筛选查询</string>
+    <string name="view_query_hint">例如 due:today priority:1 @work</string>
+    <string name="detail_notes_preview">预览</string>
+    <string name="detail_notes_edit">编辑</string>
+    <string name="detail_comments">评论</string>
+    <string name="detail_add_comment_placeholder">添加评论…</string>
+    <string name="detail_attachments">附件</string>
+    <string name="detail_add_link">添加链接</string>
+    <string name="detail_link_title_label">链接名称（可选）</string>
+    <string name="detail_link_url_label">网址 (https://…)</string>
+    <string name="detail_section">分组</string>
+    <string name="e2ee_title">端到端加密</string>
+    <string name="e2ee_locked_banner">检测到加密项目。请输入口令或恢复密钥以解密。</string>
+    <string name="e2ee_unlock_button">解锁</string>
+    <string name="e2ee_lock_button">锁定密钥</string>
+    <string name="e2ee_unlocked_status">已解锁（AES-256-GCM 已启用）</string>
+    <string name="e2ee_disabled_status">OpenTodo 服务器未启用</string>
+    <string name="e2ee_passphrase_tab">密码口令</string>
+    <string name="e2ee_recovery_tab">恢复密钥</string>
+    <string name="e2ee_passphrase_label">加密口令</string>
+    <string name="e2ee_recovery_label">56 位恢复密钥</string>
+    <string name="notif_reminder_title">DoFlow 提醒</string>
+    <string name="notif_reminder_channel">任务提醒</string>
+    <string name="settings_desktop_hotkey">桌面悬浮小窗全局快捷键：Ctrl+Shift+Space</string>
 </resources>

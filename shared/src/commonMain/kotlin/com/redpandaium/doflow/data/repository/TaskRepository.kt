@@ -2,10 +2,13 @@ package com.redpandaium.doflow.data.repository
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.redpandaium.doflow.db.DoFlowDatabase
+import com.redpandaium.doflow.db.SavedViews
 import com.redpandaium.doflow.db.Tasks
 import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
 import com.redpandaium.doflow.domain.model.LabelItem
+import com.redpandaium.doflow.domain.model.SavedViewItem
 import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.SubtaskItem
 import com.redpandaium.doflow.domain.model.TaskItem
@@ -13,6 +16,7 @@ import com.redpandaium.doflow.domain.model.TaskListSelection
 import com.redpandaium.doflow.domain.recurrence.RecurrenceEngine
 import com.redpandaium.doflow.domain.validation.InputValidators
 import com.redpandaium.doflow.domain.validation.ValidationResult
+import com.redpandaium.doflow.domain.view.SavedViewQueryEngine
 import com.redpandaium.doflow.util.DateHelpers
 import com.redpandaium.doflow.util.UuidGenerator
 import com.redpandaium.doflow.util.currentEpochMillis
@@ -45,6 +49,7 @@ class TaskRepository(
     private val subtaskQueries = database.subtasksQueries
     private val labelQueries = database.labelsQueries
     private val projectQueries = database.projectsQueries
+    private val savedViewQueries = database.savedViewsQueries
 
     private fun observeAllEnrichedTasks(): Flow<List<TaskItem>> {
         val tasksFlow = taskQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO)
@@ -94,6 +99,15 @@ class TaskRepository(
         currentUserId: String?
     ): Flow<List<TaskItem>> {
         val today = DateHelpers.todayIso()
+        if (selection is TaskListSelection.SavedView) {
+            return combine(
+                observeAllEnrichedTasks(),
+                savedViewQueries.selectSavedViewById(selection.viewId).asFlow().mapToOneOrNull(Dispatchers.IO)
+            ) { all, viewRow ->
+                val view = viewRow?.toSavedViewDomain() ?: return@combine emptyList()
+                SavedViewQueryEngine.filterTasks(all, view, currentUserId, today)
+            }
+        }
         return observeAllEnrichedTasks().map { all ->
             when (selection) {
                 is TaskListSelection.Smart -> when (selection.type) {
@@ -108,6 +122,7 @@ class TaskRepository(
                     SmartListType.TASKS -> all.filter { it.projectId == null }
                 }
                 is TaskListSelection.CustomProject -> all.filter { it.projectId == selection.projectId }
+                is TaskListSelection.SavedView -> emptyList()
                 is TaskListSelection.Search -> {
                     val q = selection.query.trim().lowercase()
                     if (q.isEmpty()) emptyList()
@@ -187,6 +202,29 @@ class TaskRepository(
                 SmartListType.TASKS -> taskQueries.selectInboxTasks().executeAsList()
             }
             is TaskListSelection.CustomProject -> taskQueries.selectByProject(selection.projectId).executeAsList()
+            is TaskListSelection.SavedView -> {
+                val viewRow = savedViewQueries.selectSavedViewById(selection.viewId).executeAsOneOrNull()
+                if (viewRow == null) emptyList() else {
+                    val all = taskQueries.selectAllActive().executeAsList()
+                    val subtasks = subtaskQueries.selectAllActive().executeAsList().groupBy { it.task_id }
+                    val links = labelQueries.selectAllTaskLabelLinks().executeAsList().groupBy { it.task_id }
+                    val projects = projectQueries.selectAllActive().executeAsList().associateBy { it.id }
+                    val enriched = all.map { row ->
+                        val proj = row.project_id?.let { projects[it] }
+                        row.toDomain(
+                            subtasks = subtasks[row.id].orEmpty().map {
+                                SubtaskItem(it.id, it.task_id, it.title, it.is_completed, it.completed_at, it.position, it.created_at, it.updated_at, it.deleted_at)
+                            },
+                            labels = links[row.id].orEmpty().map {
+                                LabelItem(it.label_id, it.label_name, it.label_color)
+                            },
+                            projectName = proj?.name,
+                            projectColorHex = proj?.color_hex
+                        )
+                    }
+                    return@withContext SavedViewQueryEngine.filterTasks(enriched, viewRow.toSavedViewDomain(), currentUserId, today)
+                }
+            }
             is TaskListSelection.Search -> taskQueries.searchTasks(selection.query).executeAsList()
         }
         val subtasks = subtaskQueries.selectAllActive().executeAsList().groupBy { it.task_id }
@@ -496,6 +534,23 @@ class TaskRepository(
         }
     }
 
+    suspend fun moveTaskToSection(taskId: String, sectionId: String?) = withContext(Dispatchers.IO) {
+        val now = currentEpochMillis()
+        val cleanSectionId = sectionId?.trim()?.takeIf { it.isNotEmpty() }
+        database.transaction {
+            taskQueries.updateTaskSection(cleanSectionId, now, taskId)
+            val sectionJson = cleanSectionId?.let { JsonPrimitive(it) } ?: JsonNull
+            syncQueueRepository.enqueueInTransaction("task", taskId, "section_id", sectionJson.toString(), "CRDT_OP", now)
+        }
+    }
+
+    suspend fun getTasksWithPendingReminders(): List<TaskItem> = withContext(Dispatchers.IO) {
+        taskQueries.selectAllActive().executeAsList()
+            .filter { it.completed_at == null && it.reminder_at != null }
+            .sortedBy { it.reminder_at }
+            .map { it.toDomain() }
+    }
+
     suspend fun deleteTask(taskId: String) = withContext(Dispatchers.IO) {
         val now = currentEpochMillis()
         database.transaction {
@@ -668,4 +723,24 @@ class TaskRepository(
             projectColorHex = projectColorHex
         )
     }
+
+    private fun SavedViews.toSavedViewDomain(): SavedViewItem = SavedViewItem(
+        id = id,
+        name = name,
+        query = query,
+        kind = kind,
+        iconName = icon_name,
+        colorHex = color_hex,
+        layout = layout,
+        groupBy = group_by,
+        sortBy = sort_by,
+        sortDir = sort_dir,
+        showCompleted = show_completed,
+        pinned = pinned,
+        position = position,
+        workspaceId = workspace_id,
+        createdAt = created_at,
+        updatedAt = updated_at,
+        deletedAt = deleted_at
+    )
 }

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Flag
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -62,13 +64,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.redpandaium.doflow.domain.model.E2eeState
 import com.redpandaium.doflow.domain.model.ProjectItem
+import com.redpandaium.doflow.domain.model.SavedViewItem
 import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.TaskListSelection
 import com.redpandaium.doflow.domain.model.TaskSortOption
 import com.redpandaium.doflow.domain.validation.ValidationError
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.add_task_button
+import com.redpandaium.doflow.resources.completed_section
+import com.redpandaium.doflow.resources.dialog_cancel
 import com.redpandaium.doflow.resources.add_task_placeholder
 import com.redpandaium.doflow.resources.completed_section
 import com.redpandaium.doflow.resources.due_clear
@@ -106,6 +112,10 @@ import com.redpandaium.doflow.resources.detail_reminder_clear
 import com.redpandaium.doflow.resources.detail_reminder_in_1h
 import com.redpandaium.doflow.resources.detail_reminder_tonight
 import com.redpandaium.doflow.resources.detail_reminder_tomorrow_morning
+import com.redpandaium.doflow.resources.section_add
+import com.redpandaium.doflow.resources.section_name_label
+import com.redpandaium.doflow.resources.section_new_title
+import com.redpandaium.doflow.resources.section_unsectioned
 import com.redpandaium.doflow.ui.i18n.toStringResource
 import com.redpandaium.doflow.ui.theme.DoFlowColors
 import com.redpandaium.doflow.ui.theme.isColorLight
@@ -120,6 +130,8 @@ import org.jetbrains.compose.resources.stringResource
 fun TaskCanvas(
     selection: TaskListSelection,
     projects: List<ProjectItem>,
+    savedViews: List<SavedViewItem> = emptyList(),
+    e2eeState: E2eeState = E2eeState(),
     canvasState: TaskCanvasState,
     selectedTaskId: String?,
     quickAddError: ValidationError?,
@@ -128,22 +140,31 @@ fun TaskCanvas(
     showPinMiniWidgetButton: Boolean,
     onOpenDrawer: () -> Unit,
     onPinMiniWidget: () -> Unit,
+    onUnlockE2eePassphrase: (String, (Boolean) -> Unit) -> Unit = { _, _ -> },
+    onUnlockE2eeRecoveryKey: (String, (Boolean) -> Unit) -> Unit = { _, _ -> },
     onSortChange: (TaskSortOption) -> Unit,
     onToggleShowCompleted: () -> Unit,
     onToggleCompletedSection: () -> Unit,
     onSelectTask: (String) -> Unit,
     onToggleTaskComplete: (String) -> Unit,
     onToggleTaskImportant: (String) -> Unit,
+    onMoveTask: (String, Int) -> Unit = { _, _ -> },
+    onCreateSection: (String, String) -> Unit = { _, _ -> },
+    onDeleteSection: (String) -> Unit = {},
     onQuickAdd: (title: String, projectId: String?, dueDate: String?, reminderAt: Long?, priority: Int, clear: () -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activeProject = (selection as? TaskListSelection.CustomProject)?.let { sel ->
         projects.firstOrNull { it.id == sel.projectId }
     }
+    val activeView = (selection as? TaskListSelection.SavedView)?.let { sel ->
+        savedViews.firstOrNull { it.id == sel.viewId }
+    }
 
     val accentColor = when (selection) {
         is TaskListSelection.Smart -> parseColorHex(selection.type.accentHex)
         is TaskListSelection.CustomProject -> parseColorHex(activeProject?.colorHex)
+        is TaskListSelection.SavedView -> parseColorHex(activeView?.colorHex)
         is TaskListSelection.Search -> DoFlowColors.Cobalt
     }
     val headerForeground = if (isColorLight(accentColor)) Color(0xFF1B1C1E) else Color.White
@@ -157,17 +178,21 @@ fun TaskCanvas(
             SmartListType.TASKS -> stringResource(Res.string.smart_tasks)
         }
         is TaskListSelection.CustomProject -> activeProject?.name ?: stringResource(Res.string.smart_tasks)
+        is TaskListSelection.SavedView -> activeView?.name ?: stringResource(Res.string.smart_tasks)
         is TaskListSelection.Search -> stringResource(Res.string.search_results_title)
     }
 
-    val headerSubtitle = if (selection == TaskListSelection.Smart(SmartListType.MY_DAY)) {
-        DateHelpers.todayIso()
-    } else if (selection is TaskListSelection.Search) {
-        "\"${selection.query}\""
-    } else null
+    val headerSubtitle = when {
+        selection == TaskListSelection.Smart(SmartListType.MY_DAY) -> DateHelpers.todayIso()
+        selection is TaskListSelection.Search -> "\"${selection.query}\""
+        selection is TaskListSelection.SavedView && !activeView?.query.isNullOrBlank() -> activeView?.query
+        else -> null
+    }
 
     val showListBadges = selection !is TaskListSelection.CustomProject
     var sortMenuOpen by remember { mutableStateOf(false) }
+    var showAddSectionDialog by remember { mutableStateOf(false) }
+    var collapsedSections by remember(selection.selectionId) { mutableStateOf(setOf<String>()) }
 
     Column(
         modifier = modifier
@@ -313,8 +338,16 @@ fun TaskCanvas(
             }
         }
 
+        // E2EE Unlock Banner when account key is locked
+        E2eeBannerIfLocked(
+            e2eeState = e2eeState,
+            onUnlockPassphrase = onUnlockE2eePassphrase,
+            onUnlockRecoveryKey = onUnlockE2eeRecoveryKey
+        )
+
         // Task List Content
         val isEmpty = canvasState.openTasks.isEmpty() &&
+            canvasState.sections.isEmpty() &&
             (!canvasState.showCompleted || canvasState.completedTasks.isEmpty())
 
         if (isEmpty) {
@@ -391,8 +424,96 @@ fun TaskCanvas(
                             )
                         }
                     }
+                } else if (selection is TaskListSelection.CustomProject && canvasState.sections.isNotEmpty()) {
+                    val unsectioned = canvasState.openTasks.filter { t ->
+                        t.sectionId == null || canvasState.sections.none { it.id == t.sectionId }
+                    }
+                    if (unsectioned.isNotEmpty()) {
+                        item(key = "sec_header_none") {
+                            Text(
+                                text = "${stringResource(Res.string.section_unsectioned)} (${unsectioned.size})",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp, start = 4.dp)
+                            )
+                        }
+                        items(unsectioned.size, key = { idx -> unsectioned[idx].id }) { idx ->
+                            val task = unsectioned[idx]
+                            TaskRowItem(
+                                task = task,
+                                accentColor = accentColor,
+                                isSelected = task.id == selectedTaskId,
+                                showListBadge = false,
+                                onToggleComplete = { onToggleTaskComplete(task.id) },
+                                onToggleImportant = { onToggleTaskImportant(task.id) },
+                                onClick = { onSelectTask(task.id) }
+                            )
+                        }
+                    }
+
+                    canvasState.sections.forEach { section ->
+                        val secTasks = canvasState.openTasks.filter { it.sectionId == section.id }
+                        val isCollapsed = section.id in collapsedSections
+                        item(key = "sec_header_${section.id}") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        collapsedSections = if (isCollapsed) {
+                                            collapsedSections - section.id
+                                        } else {
+                                            collapsedSections + section.id
+                                        }
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (isCollapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "${section.name} (${secTasks.size})",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = accentColor,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { onDeleteSection(section.id) },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                        if (!isCollapsed) {
+                            items(secTasks.size, key = { idx -> secTasks[idx].id }) { idx ->
+                                val task = secTasks[idx]
+                                TaskRowItem(
+                                    task = task,
+                                    accentColor = accentColor,
+                                    isSelected = task.id == selectedTaskId,
+                                    showListBadge = false,
+                                    onToggleComplete = { onToggleTaskComplete(task.id) },
+                                    onToggleImportant = { onToggleTaskImportant(task.id) },
+                                    onClick = { onSelectTask(task.id) }
+                                )
+                            }
+                        }
+                    }
                 } else {
-                    items(canvasState.openTasks, key = { it.id }) { task ->
+                    val enableDrag = canvasState.sortOption == TaskSortOption.MANUAL
+                    items(canvasState.openTasks.size, key = { idx -> canvasState.openTasks[idx].id }) { idx ->
+                        val task = canvasState.openTasks[idx]
                         TaskRowItem(
                             task = task,
                             accentColor = accentColor,
@@ -400,8 +521,21 @@ fun TaskCanvas(
                             showListBadge = showListBadges,
                             onToggleComplete = { onToggleTaskComplete(task.id) },
                             onToggleImportant = { onToggleTaskImportant(task.id) },
-                            onClick = { onSelectTask(task.id) }
+                            onClick = { onSelectTask(task.id) },
+                            dragIndex = if (enableDrag) idx else null,
+                            dragTotalCount = canvasState.openTasks.size,
+                            onDragMoveStep = if (enableDrag) { dir -> onMoveTask(task.id, dir) } else null
                         )
+                    }
+                }
+
+                if (selection is TaskListSelection.CustomProject) {
+                    item(key = "add_section_btn") {
+                        TextButton(onClick = { showAddSectionDialog = true }) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(Res.string.section_add).removePrefix("+ "), style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
 
@@ -462,6 +596,39 @@ fun TaskCanvas(
                 onSubmit = onQuickAdd
             )
         }
+    }
+
+    if (showAddSectionDialog && selection is TaskListSelection.CustomProject) {
+        var secName by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddSectionDialog = false },
+            title = { Text(stringResource(Res.string.section_new_title)) },
+            text = {
+                OutlinedTextField(
+                    value = secName,
+                    onValueChange = { secName = it },
+                    label = { Text(stringResource(Res.string.section_name_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = secName.isNotBlank(),
+                    onClick = {
+                        onCreateSection(selection.projectId, secName)
+                        showAddSectionDialog = false
+                    }
+                ) {
+                    Text(stringResource(Res.string.add_task_button))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddSectionDialog = false }) {
+                    Text(stringResource(Res.string.dialog_cancel))
+                }
+            }
+        )
     }
 }
 

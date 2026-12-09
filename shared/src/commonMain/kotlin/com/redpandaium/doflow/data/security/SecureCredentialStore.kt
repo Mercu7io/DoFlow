@@ -10,7 +10,8 @@ data class StoredCredentialsPayload(
     val bearerToken: String,
     val usernameOrEmail: String? = null,
     val password: String? = null,
-    val authenticatedAt: Long = 0L
+    val authenticatedAt: Long = 0L,
+    val e2eeAccountKeyB64: String? = null
 )
 
 interface SecureCredentialStore {

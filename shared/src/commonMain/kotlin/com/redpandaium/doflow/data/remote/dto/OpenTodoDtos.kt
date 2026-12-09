@@ -1,5 +1,6 @@
 package com.redpandaium.doflow.data.remote.dto
 
+import com.redpandaium.doflow.domain.model.E2eeKeyRecord
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -227,4 +228,107 @@ data class CalendarEventDto(
     val location: String? = null,
     val start: DueDto? = null,
     val end: DueDto? = null
+)
+
+@Serializable
+data class EncryptionKeysResponseDto(
+    val keys: E2eeKeyRecord? = null
+)
+
+@Serializable
+data class SectionDto(
+    val id: String,
+    @SerialName("project_id") val projectId: String,
+    val name: String = "",
+    val icon: String? = null,
+    val color: String? = null,
+    val aisle: String? = null,
+    @SerialName("flow_mode") val flowMode: String = "",
+    val position: Double = 0.0,
+    @SerialName("created_at") val createdAt: Long = 0L,
+    @SerialName("deleted_at") val deletedAt: Long? = null
+)
+
+@Serializable
+data class SectionsListResponseDto(
+    val sections: List<SectionDto> = emptyList()
+)
+
+@Serializable
+data class SavedViewDto(
+    val id: String,
+    val name: String = "",
+    val query: String = "",
+    val kind: String = "list",
+    val icon: String? = null,
+    val color: String = "",
+    val layout: String = "list",
+    @SerialName("group_by") val groupBy: String = "none",
+    @SerialName("sort_by") val sortBy: String = "default",
+    @SerialName("sort_dir") val sortDir: String = "asc",
+    @SerialName("show_completed") val showCompleted: Boolean = false,
+    val pinned: Boolean = false,
+    val position: Double = 0.0,
+    @SerialName("workspace_id") val workspaceId: String? = null,
+    @SerialName("created_at") val createdAt: Long = 0L,
+    @SerialName("deleted_at") val deletedAt: Long? = null
+)
+
+@Serializable
+data class SavedViewsListResponseDto(
+    val views: List<SavedViewDto> = emptyList()
+)
+
+@Serializable
+data class TaskCommentDto(
+    val id: String,
+    @SerialName("task_id") val taskId: String,
+    @SerialName("author_id") val authorId: String = "",
+    @SerialName("parent_id") val parentId: String? = null,
+    val body: String = "",
+    @SerialName("edited_at") val editedAt: Long? = null,
+    @SerialName("created_at") val createdAt: Long = 0L,
+    @SerialName("deleted_at") val deletedAt: Long? = null
+)
+
+@Serializable
+data class TaskCommentsResponseDto(
+    val comments: List<TaskCommentDto> = emptyList()
+)
+
+@Serializable
+data class CreateCommentRequestDto(
+    val body: String,
+    @SerialName("parent_id") val parentId: String? = null
+)
+
+@Serializable
+data class TaskAttachmentDto(
+    val id: String,
+    @SerialName("task_id") val taskId: String = "",
+    val name: String = "",
+    val kind: String = "file",
+    val mime: String = "",
+    val url: String = "",
+    val size: Long = 0L,
+    val sha256: String = "",
+    val uploaded: Boolean = true,
+    @SerialName("created_at") val createdAt: Long = 0L,
+    @SerialName("deleted_at") val deletedAt: Long? = null
+)
+
+@Serializable
+data class TaskAttachmentsResponseDto(
+    val attachments: List<TaskAttachmentDto> = emptyList()
+)
+
+@Serializable
+data class CreateLinkAttachmentRequestDto(
+    val name: String,
+    val url: String
+)
+
+@Serializable
+data class SyncEventCursorPayload(
+    val cursor: Long = 0L
 )

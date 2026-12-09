@@ -198,4 +198,38 @@
     <string name="err_invalid_date">YYYY-MM-DD 形式で入力してください。</string>
     <string name="err_invalid_recurrence">無効な繰り返しルールです（例: every weekday）。</string>
     <string name="err_invalid_pomodoro">有効なポモドーロ時間を入力してください。</string>
+
+    <!-- E2EE, Sections, Views, Comments, Attachments & Hotkeys -->
+    <string name="nav_saved_views">保存済みビュー</string>
+    <string name="nav_new_view">+ 新しいビュー</string>
+    <string name="section_add">+ セクションを追加</string>
+    <string name="section_new_title">新しいセクション</string>
+    <string name="section_name_label">セクション名</string>
+    <string name="section_unsectioned">セクションなし</string>
+    <string name="view_new_title">新しい保存済みビュー</string>
+    <string name="view_name_label">ビュー名</string>
+    <string name="view_query_label">フィルタークエリ</string>
+    <string name="view_query_hint">例: due:today priority:1 @work</string>
+    <string name="detail_notes_preview">プレビュー</string>
+    <string name="detail_notes_edit">編集</string>
+    <string name="detail_comments">コメント</string>
+    <string name="detail_add_comment_placeholder">コメントを追加…</string>
+    <string name="detail_attachments">添付ファイル</string>
+    <string name="detail_add_link">リンクを追加</string>
+    <string name="detail_link_title_label">リンク名（任意）</string>
+    <string name="detail_link_url_label">URL (https://…)</string>
+    <string name="detail_section">セクション</string>
+    <string name="e2ee_title">エンドツーエンド暗号化</string>
+    <string name="e2ee_locked_banner">暗号化された項目があります。パスフレーズまたは回復キーを入力してください。</string>
+    <string name="e2ee_unlock_button">ロック解除</string>
+    <string name="e2ee_lock_button">キーをロック</string>
+    <string name="e2ee_unlocked_status">ロック解除済み (AES-256-GCM 有効)</string>
+    <string name="e2ee_disabled_status">OpenTodo サーバーで無効</string>
+    <string name="e2ee_passphrase_tab">パスフレーズ</string>
+    <string name="e2ee_recovery_tab">回復キー</string>
+    <string name="e2ee_passphrase_label">暗号化パスフレーズ</string>
+    <string name="e2ee_recovery_label">56文字の回復キー</string>
+    <string name="notif_reminder_title">DoFlow リマインダー</string>
+    <string name="notif_reminder_channel">タスクリマインダー</string>
+    <string name="settings_desktop_hotkey">デスクトップ ミニウィジェットのショートカット: Ctrl+Shift+Space</string>
 </resources>
