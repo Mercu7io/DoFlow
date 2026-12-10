@@ -35,3 +35,7 @@
 - Added SQLDelight v3 migration (`2.sqm`) with `Sections`, `SavedViews`, `TaskComments`, and `TaskAttachments`, real-time SSE `/api/v1/sync/events` sync wake-ups, Markdown notes preview, drag-and-drop reordering, Windows single-instance lock + `Ctrl+Shift+Space` global hotkey + tray reminders, and Android WorkManager reminders + Material 3 Dark/Dynamic Glance widget.
 
 - Added `README.md`, fixed `File` import in `androidApp/build.gradle.kts`, and added `.github/workflows/release.yml` for automated CI verification, signed Android APK/AAB builds, and Windows MSIX/EXE/MSI builds.
+
+- Added `version.properties` with automatic `versionCode` auto-increment on Android release builds (`assembleRelease` / `bundleRelease`) and CI run-number offset in `.github/workflows/release.yml`.
+
+- Added Play Store Privacy Policy pages (`docs/privacy-policy.html` and `PRIVACY_POLICY.md`).

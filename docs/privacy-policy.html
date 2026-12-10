@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DoFlow — Privacy Policy</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2564cf;
+      --border: #e2e8f0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --accent: #60a5fa;
+        --border: #334155;
+      }
+    }
+    body {
+      margin: 0;
+      padding: 24px 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 32px;
+    }
+    h1 { margin-top: 0; font-size: 1.85rem; }
+    h2 { margin-top: 1.75rem; font-size: 1.2rem; color: var(--accent); }
+    p, li { color: var(--text); }
+    .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 1.5rem; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Privacy Policy for DoFlow</h1>
+    <p class="meta">
+      <strong>Package ID:</strong> com.redpandaium.doflow &bull;
+      <strong>Developer:</strong> RedPandaium &bull;
+      <strong>Last updated:</strong> December 10, 2026
+    </p>
+
+    <p>
+      DoFlow is an open, local-first task manager for Android and Windows designed to work offline
+      and optionally synchronize with your own self-hosted
+      <a href="https://github.com/OpenTodoApp/OpenTodo" target="_blank" rel="noopener">OpenTodo</a> server.
+      We respect your privacy: DoFlow does not collect, sell, rent, or share your personal data.
+    </p>
+
+    <h2>1. Data Collection &amp; Analytics</h2>
+    <ul>
+      <li><strong>No analytics or tracking:</strong> DoFlow contains no advertising SDKs, telemetry, crash-reporting trackers, or third-party analytics.</li>
+      <li><strong>No developer servers:</strong> RedPandaium does not operate any backend server for DoFlow and never receives your tasks, notes, credentials, or usage data.</li>
+    </ul>
+
+    <h2>2. Local Storage &amp; Credentials</h2>
+    <ul>
+      <li><strong>On-device database:</strong> Your lists, tasks, steps, notes, labels, comments, and Pomodoro sessions are stored locally on your device in an SQLite database.</li>
+      <li><strong>Secure credentials:</strong> When you sign in to an OpenTodo server, your server URL, access token, or unlocked End-to-End Encryption (E2EE) key is stored locally using Android Keystore / EncryptedSharedPreferences on Android and Windows Credential Manager / DPAPI on Windows.</li>
+    </ul>
+
+    <h2>3. Self-Hosted Synchronization &amp; E2EE</h2>
+    <ul>
+      <li>If you connect DoFlow to a self-hosted OpenTodo server, the app communicates <strong>only</strong> with the server URL you explicitly configure.</li>
+      <li>If E2EE is enabled on your OpenTodo account and unlocked in DoFlow, task titles, notes, list names, sections, labels, views, comments, and attachment metadata are encrypted on your device using AES-256-GCM before synchronization.</li>
+    </ul>
+
+    <h2>4. App Permissions (Android)</h2>
+    <ul>
+      <li><code>INTERNET</code> &amp; <code>ACCESS_NETWORK_STATE</code>: Used solely to synchronize with the OpenTodo server you configure.</li>
+      <li><code>POST_NOTIFICATIONS</code>: Optional permission used only to display local task reminder notifications on your device.</li>
+    </ul>
+
+    <h2>5. Data Retention &amp; Deletion</h2>
+    <p>
+      You have full control over your data at all times. You can clear all locally cached data inside
+      <strong>Settings &rarr; Advanced &rarr; Clear local cache</strong>, uninstall the app to remove all local data,
+      or delete your account and data directly on your self-hosted OpenTodo server.
+    </p>
+
+    <h2>6. Contact</h2>
+    <p>
+      If you have questions about this Privacy Policy, please open an issue on the
+      <a href="https://github.com/Mercu7io/DoFlow/issues" target="_blank" rel="noopener">DoFlow GitHub repository</a>.
+    </p>
+  </main>
+</body>
+</html>
