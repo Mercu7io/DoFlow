@@ -104,7 +104,7 @@ actual class PlatformSecureCredentialStore(
 
             if (!wroteToCredMan) {
                 val protected = if (isWindows()) {
-                    runCatching { Crypt32Util.cryptProtectData(rawBytes) }.getOrDefault(rawBytes)
+                    Crypt32Util.cryptProtectData(rawBytes)
                 } else {
                     rawBytes
                 }

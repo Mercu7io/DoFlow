@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class PlannedGroupKey {
     OVERDUE, TODAY, TOMORROW, THIS_WEEK, LATER
@@ -72,6 +74,10 @@ class TaskListViewModel(
     private val _quickAddError = MutableStateFlow<ValidationError?>(null)
     val quickAddError: StateFlow<ValidationError?> = _quickAddError.asStateFlow()
 
+    private val _optimisticTaskOrder = MutableStateFlow<Pair<String, List<String>>?>(null)
+    private val taskReorderMutex = Mutex()
+    private var taskReorderVersion = 0L
+
     private val _recurrenceNextEvent = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 4)
     val recurrenceNextEvent: SharedFlow<Pair<String, String>> = _recurrenceNextEvent.asSharedFlow()
 
@@ -92,9 +98,19 @@ class TaskListViewModel(
         combine(
             taskRepository.observeTasksForSelection(p.selection, p.userId),
             sectionsFlow,
-            _viewLayout
-        ) { tasks, sections, layout ->
-            val sortedOpen = sortTasks(tasks.filter { !it.isCompleted }, p.sortOption)
+            _viewLayout,
+            _optimisticTaskOrder
+        ) { tasks, sections, layout, optimistic ->
+            val openRaw = tasks.filter { !it.isCompleted }
+            val sortedOpen = if (p.sortOption == TaskSortOption.MANUAL &&
+                optimistic != null &&
+                optimistic.first == p.selection.selectionId
+            ) {
+                val rank = optimistic.second.withIndex().associate { (i, id) -> id to i }
+                openRaw.sortedWith(compareBy<TaskItem> { rank[it.id] ?: Int.MAX_VALUE }.thenBy { it.position })
+            } else {
+                sortTasks(openRaw, p.sortOption)
+            }
             val completed = tasks.filter { it.isCompleted }.sortedByDescending { it.completedAt ?: 0L }
             val plannedGroups = if (p.selection == TaskListSelection.Smart(SmartListType.PLANNED)) {
                 groupPlannedTasks(sortedOpen)
@@ -254,13 +270,22 @@ class TaskListViewModel(
         if (idx >= 0 && target in ids.indices) {
             ids.removeAt(idx)
             ids.add(target, taskId)
-            scope.launch { taskRepository.reorderTasks(ids) }
+            reorderTasks(ids)
         }
     }
 
     fun reorderTasks(orderedTaskIds: List<String>) {
-        if (orderedTaskIds.isNotEmpty()) {
-            scope.launch { taskRepository.reorderTasks(orderedTaskIds) }
+        if (orderedTaskIds.isEmpty()) return
+        val selId = currentSelection.value.selectionId
+        val myVersion = ++taskReorderVersion
+        _optimisticTaskOrder.value = selId to orderedTaskIds
+        scope.launch {
+            taskReorderMutex.withLock {
+                taskRepository.reorderTasks(orderedTaskIds)
+            }
+            if (taskReorderVersion == myVersion) {
+                _optimisticTaskOrder.value = null
+            }
         }
     }
 

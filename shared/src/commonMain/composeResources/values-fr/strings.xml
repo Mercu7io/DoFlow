@@ -282,4 +282,13 @@
 
     <string name="widget_overdue_only">Afficher uniquement les tâches en retard</string>
     <string name="widget_switch_list_cd">Changer de liste</string>
+    <string name="widget_settings_title">Paramètres du widget</string>
+    <string name="widget_opacity">Opacité</string>
+    <string name="widget_font_size">Taille du texte</string>
+    <string name="widget_font_small">Petite</string>
+    <string name="widget_font_medium">Moyenne</string>
+    <string name="widget_font_large">Grande</string>
+    <string name="widget_show_completed">Afficher les tâches terminées</string>
+    <string name="widget_show_details">Afficher les détails des tâches</string>
+    <string name="widget_done">Terminé</string>
 </resources>

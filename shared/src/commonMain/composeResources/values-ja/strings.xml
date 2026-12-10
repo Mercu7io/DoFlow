@@ -282,4 +282,13 @@
 
     <string name="widget_overdue_only">期限切れのタスクのみ表示</string>
     <string name="widget_switch_list_cd">リストを切り替え</string>
+    <string name="widget_settings_title">ウィジェット設定</string>
+    <string name="widget_opacity">不透明度</string>
+    <string name="widget_font_size">フォントサイズ</string>
+    <string name="widget_font_small">小</string>
+    <string name="widget_font_medium">中</string>
+    <string name="widget_font_large">大</string>
+    <string name="widget_show_completed">完了したタスクを表示</string>
+    <string name="widget_show_details">タスクの詳細を表示</string>
+    <string name="widget_done">完了</string>
 </resources>

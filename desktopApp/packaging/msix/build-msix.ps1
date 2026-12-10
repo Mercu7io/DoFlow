@@ -54,7 +54,11 @@ New-Item -ItemType Directory -Path $StagingDir | Out-Null
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 
 Copy-Item "$AppDistDir\*" $StagingDir -Recurse -Force
-Copy-Item "$MsixRoot\AppxManifest.xml" (Join-Path $StagingDir "AppxManifest.xml") -Force
+$StagedManifestPath = Join-Path $StagingDir "AppxManifest.xml"
+$ManifestContent = Get-Content "$MsixRoot\AppxManifest.xml" -Raw
+$MsixVersion = if ($Version -match '^\d+\.\d+\.\d+$') { "$Version.0" } else { $Version }
+$ManifestContent = $ManifestContent -replace 'Version="[^"]+"(\s+ProcessorArchitecture=)', "Version=""$MsixVersion""`$1"
+Set-Content -Path $StagedManifestPath -Value $ManifestContent -Encoding UTF8
 Copy-Item "$MsixRoot\Assets" (Join-Path $StagingDir "Assets") -Recurse -Force
 
 $MakeAppx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "makeappx.exe" -ErrorAction SilentlyContinue |

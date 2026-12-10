@@ -48,12 +48,16 @@ class MainActivity : ComponentActivity() {
 
     private fun handleWidgetQuickAddIntent(intent: Intent?) {
         val listId = intent?.getStringExtra(EXTRA_WIDGET_LIST_ID)
-        if (!listId.isNullOrBlank()) {
+        val taskId = intent?.getStringExtra(EXTRA_WIDGET_TASK_ID)
+        if (!taskId.isNullOrBlank()) {
+            shellViewModel.openTaskFromWidget(listId, taskId)
+        } else if (!listId.isNullOrBlank()) {
             shellViewModel.openQuickAddForList(listId)
         }
     }
 
     companion object {
         const val EXTRA_WIDGET_LIST_ID = "extra_widget_list_id"
+        const val EXTRA_WIDGET_TASK_ID = "extra_widget_task_id"
     }
 }

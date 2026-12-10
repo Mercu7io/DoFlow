@@ -39,6 +39,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import com.redpandaium.doflow.domain.model.ProjectItem
+import com.redpandaium.doflow.domain.model.TaskListSelection
+import com.redpandaium.doflow.platform.PlatformBackHandler
 import com.redpandaium.doflow.platform.rememberAttachmentFileActions
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.attachment_saved_msg
@@ -216,6 +218,35 @@ fun DoFlowApp(
                     val isCompact = maxWidth < 720.dp
                     val drawerState = rememberDrawerState(DrawerValue.Closed)
                     val scope = rememberCoroutineScope()
+
+                    val canNavigateBack = (isCompact && drawerState.isOpen) ||
+                        showPomodoroHistory ||
+                        showNewListDialog ||
+                        showNewViewDialog ||
+                        showAuthModal ||
+                        multiSelectIds.isNotEmpty() ||
+                        selectedTaskId != null ||
+                        showSettings ||
+                        searchQuery.isNotEmpty() ||
+                        selection is TaskListSelection.Search
+
+                    PlatformBackHandler(enabled = canNavigateBack) {
+                        when {
+                            isCompact && drawerState.isOpen -> {
+                                scope.launch { drawerState.close() }
+                            }
+                            showPomodoroHistory -> showPomodoroHistory = false
+                            showNewListDialog -> showNewListDialog = false
+                            showNewViewDialog -> showNewViewDialog = false
+                            showAuthModal -> shellVm.setShowAuthModal(false)
+                            multiSelectIds.isNotEmpty() -> multiSelectIds = emptySet()
+                            selectedTaskId != null -> shellVm.selectTask(null)
+                            showSettings -> shellVm.setShowSettings(false)
+                            searchQuery.isNotEmpty() || selection is TaskListSelection.Search -> {
+                                shellVm.updateSearchQuery("")
+                            }
+                        }
+                    }
 
                     val sidebarContent: @Composable (Modifier) -> Unit = { mod ->
                         NavigationSidebar(

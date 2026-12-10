@@ -8,6 +8,7 @@ import com.redpandaium.doflow.util.UuidGenerator
 import com.redpandaium.doflow.util.currentEpochMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlin.math.min
@@ -22,6 +23,17 @@ class SyncQueueRepository(
             .asFlow()
             .mapToOne(Dispatchers.IO)
             .map { it.toInt() }
+    }
+
+    fun observePendingActivitySignal(): Flow<Pair<Int, Long>> {
+        return combine(
+            observePendingCount(),
+            queries.selectLatestPendingActivity().asFlow().mapToOne(Dispatchers.IO)
+        ) { count, latestTs -> count to latestTs }
+    }
+
+    internal fun hasQueuedForEntityInTx(entityType: String, entityId: String): Boolean {
+        return queries.countActiveForEntity(entityType, entityId).executeAsOne() > 0L
     }
 
     suspend fun getPendingMutations(nowMillis: Long = currentEpochMillis()): List<SyncQueue> =

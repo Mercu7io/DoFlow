@@ -47,3 +47,5 @@
 - Fixed Android home widget list switching by adding reactive config change versioning in `WidgetConfigStore` (`.commit()` + `StateFlow`) consumed inside `DoFlowGlanceWidget.provideContent` and wrapping the widget header title switcher in a larger clickable row with `updateAll` fallback in `WidgetConfigureActivity`.
 
 - Enabled automatic Android & Windows artifact builds on every push to `main`/`master` in `.github/workflows/release.yml` and added `scripts/build-release.ps1` for one-command local release packaging.
+
+- Redesigned the Android home widget (`DoFlowGlanceWidget`, `WidgetConfigureActivity`, `WidgetConfigStore`, `AndroidManifest.xml`, `themes.xml`) with MS To Do–style bottom-sheet list switching and settings (opacity, font size, completed/details/overdue toggles), translucent Light/Dark dividers, star toggles, and direct task opening; fixed list/task reorder races with optimistic ordering and SyncQueue pending guards, added Android `PlatformBackHandler` navigation, hardened backup/HTTP logging security, updated Windows Store `AppxManifest.xml` Partner Center identity, and modernized `README.md`.

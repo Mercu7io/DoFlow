@@ -282,4 +282,13 @@
 
     <string name="widget_overdue_only">Mostrar solo tareas vencidas</string>
     <string name="widget_switch_list_cd">Cambiar lista</string>
+    <string name="widget_settings_title">Ajustes del widget</string>
+    <string name="widget_opacity">Opacidad</string>
+    <string name="widget_font_size">Tamaño de fuente</string>
+    <string name="widget_font_small">Pequeño</string>
+    <string name="widget_font_medium">Mediano</string>
+    <string name="widget_font_large">Grande</string>
+    <string name="widget_show_completed">Mostrar tareas completadas</string>
+    <string name="widget_show_details">Mostrar detalles de tareas</string>
+    <string name="widget_done">Listo</string>
 </resources>

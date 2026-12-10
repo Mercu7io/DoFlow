@@ -26,6 +26,7 @@ import com.redpandaium.doflow.platform.SoundEffects
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,6 +103,8 @@ class TaskDetailViewModel(
     private val _detailError = MutableStateFlow<ValidationError?>(null)
     val detailError: StateFlow<ValidationError?> = _detailError.asStateFlow()
 
+    private var bindRefreshJob: Job? = null
+
     init {
         scope.launch {
             task.map { it?.projectId }
@@ -117,9 +120,12 @@ class TaskDetailViewModel(
     fun bindTaskId(taskId: String?) {
         selectedTaskId.value = taskId
         _detailError.value = null
+        bindRefreshJob?.cancel()
         if (taskId != null) {
-            scope.launch { commentRepository.refreshComments(taskId) }
-            scope.launch { attachmentRepository.refreshAttachments(taskId) }
+            bindRefreshJob = scope.launch {
+                launch { commentRepository.refreshComments(taskId) }
+                launch { attachmentRepository.refreshAttachments(taskId) }
+            }
         }
     }
 

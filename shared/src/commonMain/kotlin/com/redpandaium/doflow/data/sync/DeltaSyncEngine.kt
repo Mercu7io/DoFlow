@@ -44,6 +44,7 @@ import com.redpandaium.doflow.domain.model.TaskItem
 import com.redpandaium.doflow.util.currentEpochMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -52,6 +53,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -112,19 +114,21 @@ class DeltaSyncEngine(
                 }
             }
 
-            // Real-time debounced push without cancelling in-flight syncs (uses collect + mutex)
+            // Real-time debounced push without cancelling in-flight syncs (coalesces rapid edits)
             launch {
+                @OptIn(FlowPreview::class)
                 combine(
                     settingsRepository.observeSettings(),
-                    syncQueueRepository.observePendingCount(),
+                    syncQueueRepository.observePendingActivitySignal(),
                     authRepository.session
-                ) { settings, pending, session ->
-                    Triple(settings.syncStrategy, pending, session != null)
+                ) { settings, activity, session ->
+                    val (pending, latestTs) = activity
+                    Triple(settings.syncStrategy, if (pending > 0 && session != null) latestTs else -1L, pending)
                 }
                     .distinctUntilChanged()
-                    .collect { (strategy, pending, loggedIn) ->
-                        if (loggedIn && strategy == SyncStrategy.REALTIME && pending > 0) {
-                            delay(900L)
+                    .debounce(1500L)
+                    .collect { (strategy, _, pending) ->
+                        if (strategy == SyncStrategy.REALTIME && pending > 0 && authRepository.session.value != null) {
                             syncNow(forceFullResync = false)
                         }
                     }

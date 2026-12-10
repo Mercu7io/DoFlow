@@ -282,4 +282,13 @@
 
     <string name="widget_overdue_only">仅显示已逾期任务</string>
     <string name="widget_switch_list_cd">切换清单</string>
+    <string name="widget_settings_title">小组件设置</string>
+    <string name="widget_opacity">透明度</string>
+    <string name="widget_font_size">字体大小</string>
+    <string name="widget_font_small">小</string>
+    <string name="widget_font_medium">中</string>
+    <string name="widget_font_large">大</string>
+    <string name="widget_show_completed">显示已完成任务</string>
+    <string name="widget_show_details">显示任务详情</string>
+    <string name="widget_done">完成</string>
 </resources>

@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainShellViewModel(
@@ -67,11 +69,24 @@ class MainShellViewModel(
     private val _focusQuickAddNonce = MutableStateFlow(0)
     val focusQuickAddNonce: StateFlow<Int> = _focusQuickAddNonce.asStateFlow()
 
+    private val _optimisticProjectOrder = MutableStateFlow<List<String>?>(null)
+    private val reorderMutex = Mutex()
+    private var reorderVersion = 0L
+
     val settings: StateFlow<AppSettings> = settingsRepository.observeSettings()
         .stateIn(scope, SharingStarted.Eagerly, AppSettings())
 
-    val projects: StateFlow<List<ProjectItem>> = projectRepository.observeActiveProjects()
-        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val projects: StateFlow<List<ProjectItem>> = combine(
+        projectRepository.observeActiveProjects(),
+        _optimisticProjectOrder
+    ) { dbProjects, optimisticIds ->
+        if (optimisticIds == null) {
+            dbProjects
+        } else {
+            val rank = optimisticIds.withIndex().associate { (i, id) -> id to i }
+            dbProjects.sortedWith(compareBy { rank[it.id] ?: Int.MAX_VALUE })
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val savedViews: StateFlow<List<SavedViewItem>> = savedViewRepository.observeActiveViews()
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
@@ -124,7 +139,18 @@ class MainShellViewModel(
         _focusQuickAddNonce.value += 1
     }
 
+    fun openTaskFromWidget(listId: String?, taskId: String?) {
+        if (!listId.isNullOrBlank()) {
+            selectListById(listId)
+        } else {
+            explicitSelectionApplied = true
+        }
+        _showSettings.value = false
+        _selectedTaskId.value = taskId
+    }
+
     fun updateSearchQuery(query: String) {
+        explicitSelectionApplied = true
         _searchQuery.value = query
         if (query.isNotBlank()) {
             _selection.value = TaskListSelection.Search(query)
@@ -204,19 +230,40 @@ class MainShellViewModel(
     }
 
     fun moveProject(projectId: String, direction: Int) {
-        val list = projects.value.map { it.id }.toMutableList()
-        val idx = list.indexOf(projectId)
-        val target = idx + direction
-        if (idx >= 0 && target in list.indices) {
-            list.removeAt(idx)
-            list.add(target, projectId)
-            scope.launch { projectRepository.reorderProjects(list) }
+        val current = projects.value
+        val targetItem = current.firstOrNull { it.id == projectId } ?: return
+        val activeIds = current.map { it.id }.toSet()
+        val isTopLevel = targetItem.parentId == null || targetItem.parentId !in activeIds
+        val siblings = if (isTopLevel) {
+            current.filter { it.parentId == null || it.parentId !in activeIds }
+        } else {
+            current.filter { it.parentId == targetItem.parentId }
         }
+        val sibIdx = siblings.indexOfFirst { it.id == projectId }
+        val swapIdx = sibIdx + direction
+        if (sibIdx < 0 || swapIdx !in siblings.indices) return
+
+        val neighborId = siblings[swapIdx].id
+        val ids = current.map { it.id }.toMutableList()
+        val posA = ids.indexOf(projectId)
+        val posB = ids.indexOf(neighborId)
+        if (posA < 0 || posB < 0) return
+        ids[posA] = neighborId
+        ids[posB] = projectId
+        reorderProjects(ids)
     }
 
     fun reorderProjects(orderedProjectIds: List<String>) {
-        if (orderedProjectIds.isNotEmpty()) {
-            scope.launch { projectRepository.reorderProjects(orderedProjectIds) }
+        if (orderedProjectIds.isEmpty()) return
+        val myVersion = ++reorderVersion
+        _optimisticProjectOrder.value = orderedProjectIds
+        scope.launch {
+            reorderMutex.withLock {
+                projectRepository.reorderProjects(orderedProjectIds)
+            }
+            if (reorderVersion == myVersion) {
+                _optimisticProjectOrder.value = null
+            }
         }
     }
 

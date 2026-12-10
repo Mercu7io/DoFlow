@@ -36,6 +36,16 @@ SELECT COUNT(*)
 FROM SyncQueue
 WHERE status != 'DONE';
 
+countActiveForEntity:
+SELECT COUNT(*)
+FROM SyncQueue
+WHERE entity_type = ? AND entity_id = ? AND status IN ('PENDING', 'IN_FLIGHT');
+
+selectLatestPendingActivity:
+SELECT COALESCE(MAX(client_timestamp), 0)
+FROM SyncQueue
+WHERE status IN ('PENDING', 'FAILED');
+
 deletePendingByKey:
 DELETE FROM SyncQueue
 WHERE entity_type = ? AND entity_id = ? AND field_name = ? AND operation_kind = ? AND status = 'PENDING';

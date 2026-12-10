@@ -536,8 +536,11 @@ class TaskRepository(
         database.transaction {
             orderedTaskIds.forEachIndexed { idx, taskId ->
                 val pos = (idx + 1) * 1000.0
-                taskQueries.updateTaskPosition(pos, now, taskId)
-                syncQueueRepository.enqueueInTransaction("task", taskId, "position", JsonPrimitive(pos).toString(), "CRDT_OP", now)
+                val existing = taskQueries.selectById(taskId).executeAsOneOrNull()
+                if (existing != null && existing.position != pos) {
+                    taskQueries.updateTaskPosition(pos, now, taskId)
+                    syncQueueRepository.enqueueInTransaction("task", taskId, "position", JsonPrimitive(pos).toString(), "CRDT_OP", now)
+                }
             }
         }
     }
@@ -645,12 +648,15 @@ class TaskRepository(
         authoritativeSnapshot: Boolean = false
     ) {
         val local = taskQueries.selectByIdIncludeDeleted(remote.id).executeAsOneOrNull()
+        val hasLocalPending = (local?.sync_dirty == true) ||
+            syncQueueRepository.hasQueuedForEntityInTx("task", remote.id)
         val shouldApply = when {
             local == null -> true
             policy == ConflictResolutionPolicy.SERVER_WINS -> true
-            policy == ConflictResolutionPolicy.CLIENT_WINS -> !local.sync_dirty
-            authoritativeSnapshot -> !local.sync_dirty
-            else -> !local.sync_dirty || remote.updatedAt >= local.updated_at
+            hasLocalPending -> false
+            policy == ConflictResolutionPolicy.CLIENT_WINS -> false
+            authoritativeSnapshot -> true
+            else -> remote.updatedAt >= local.updated_at
         }
         if (shouldApply) {
             val merged = remote.copy(

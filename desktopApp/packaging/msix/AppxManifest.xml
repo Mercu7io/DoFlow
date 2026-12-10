@@ -5,10 +5,16 @@
     xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
     IgnorableNamespaces="uap rescap">
 
-    <!-- Visual assets in Assets/ are generated directly from root logo.jpeg / icon.jpeg -->
+    <!--
+      Microsoft Partner Center Identity:
+        Store ID : 9PCXM5GM0BTH
+        PFN      : RedPandaium.DoFlow_z6kjhn46pyea8
+        SID      : S-1-15-2-2980095608-2425257217-4274662918-724593408-3205319159-2995003682-2102767591
+      Visual assets in Assets/ are generated directly from root logo.jpeg / icon.jpeg.
+    -->
     <Identity
         Name="RedPandaium.DoFlow"
-        Publisher="CN=RedPandaium"
+        Publisher="CN=E3722C88-164C-48C1-B78C-5679383101E1"
         Version="1.0.0.0"
         ProcessorArchitecture="x64" />
 

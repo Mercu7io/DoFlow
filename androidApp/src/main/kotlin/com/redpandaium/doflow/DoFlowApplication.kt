@@ -2,6 +2,7 @@ package com.redpandaium.doflow
 
 import android.app.Application
 import android.content.Context
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -15,6 +16,7 @@ import com.redpandaium.doflow.di.initDoFlowKoin
 import com.redpandaium.doflow.notifications.TaskReminderWorker
 import com.redpandaium.doflow.util.currentEpochMillis
 import com.redpandaium.doflow.widget.DoFlowGlanceWidget
+import com.redpandaium.doflow.widget.WidgetConfigStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +42,7 @@ class DoFlowApplication : Application() {
         val taskRepo = GlobalContext.get().get<com.redpandaium.doflow.data.repository.TaskRepository>()
         appScope.launch {
             taskRepo.observeAnyChangeSignal().debounce(400L).collect {
+                WidgetConfigStore.notifyChanged()
                 runCatching { DoFlowGlanceWidget().updateAll(this@DoFlowApplication) }
                 val upcoming = runCatching {
                     taskRepo.getTasksWithPendingReminders()
@@ -79,6 +82,31 @@ class DoFlowApplication : Application() {
                 initDoFlowKoin {
                     androidContext(context.applicationContext)
                 }
+            }
+        }
+
+        fun refreshWidgetsAsync(context: Context, appWidgetId: Int = -1) {
+            val appCtx = context.applicationContext
+            WidgetConfigStore.notifyChanged()
+            (appCtx as? DoFlowApplication)?.appScope?.launch {
+                refreshWidgetsSuspend(appCtx, appWidgetId)
+            }
+        }
+
+        suspend fun refreshWidgetsSuspend(context: Context, appWidgetId: Int = -1) {
+            val appCtx = context.applicationContext
+            WidgetConfigStore.notifyChanged()
+            val updatedSpecific = if (appWidgetId >= 0) {
+                runCatching {
+                    val glanceId = GlanceAppWidgetManager(appCtx).getGlanceIdBy(appWidgetId)
+                    DoFlowGlanceWidget().update(appCtx, glanceId)
+                    true
+                }.getOrDefault(false)
+            } else {
+                false
+            }
+            if (!updatedSpecific) {
+                runCatching { DoFlowGlanceWidget().updateAll(appCtx) }
             }
         }
     }

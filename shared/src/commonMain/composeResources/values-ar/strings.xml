@@ -282,4 +282,13 @@
 
     <string name="widget_overdue_only">عرض المهام المتأخرة فقط</string>
     <string name="widget_switch_list_cd">تبديل القائمة</string>
+    <string name="widget_settings_title">إعدادات الأداة</string>
+    <string name="widget_opacity">الشفافية</string>
+    <string name="widget_font_size">حجم الخط</string>
+    <string name="widget_font_small">صغير</string>
+    <string name="widget_font_medium">متوسط</string>
+    <string name="widget_font_large">كبير</string>
+    <string name="widget_show_completed">إظهار المهام المكتملة</string>
+    <string name="widget_show_details">إظهار تفاصيل المهام</string>
+    <string name="widget_done">تم</string>
 </resources>

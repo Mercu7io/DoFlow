@@ -7,7 +7,7 @@
 
     <application
         android:name=".DoFlowApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/android_app_name"
@@ -28,7 +28,12 @@
 
         <activity
             android:name=".widget.WidgetConfigureActivity"
-            android:exported="true">
+            android:exported="true"
+            android:theme="@style/Theme.DoFlow.WidgetSheet"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>

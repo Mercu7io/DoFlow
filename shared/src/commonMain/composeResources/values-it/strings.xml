@@ -282,4 +282,13 @@
 
     <string name="widget_overdue_only">Mostra solo attività scadute</string>
     <string name="widget_switch_list_cd">Cambia elenco</string>
+    <string name="widget_settings_title">Impostazioni Widget</string>
+    <string name="widget_opacity">Opacità</string>
+    <string name="widget_font_size">Dimensione testo</string>
+    <string name="widget_font_small">Piccolo</string>
+    <string name="widget_font_medium">Medio</string>
+    <string name="widget_font_large">Grande</string>
+    <string name="widget_show_completed">Mostra attività completate</string>
+    <string name="widget_show_details">Mostra dettagli attività</string>
+    <string name="widget_done">Fatto</string>
 </resources>

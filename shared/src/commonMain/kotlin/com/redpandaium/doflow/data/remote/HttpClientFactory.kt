@@ -36,12 +36,20 @@ object HttpClientFactory {
                 socketTimeoutMillis = 25_000
             }
             install(Logging) {
-                level = LogLevel.INFO
+                level = LogLevel.HEADERS
+                sanitizeHeader { header ->
+                    header.equals("Authorization", ignoreCase = true) ||
+                        header.equals("Cookie", ignoreCase = true) ||
+                        header.equals("Set-Cookie", ignoreCase = true) ||
+                        header.equals("X-Api-Key", ignoreCase = true)
+                }
                 logger = object : Logger {
                     override fun log(message: String) {
-                        // Sanitized: avoid logging Authorization headers or passwords
-                        if (!message.contains("Authorization:", ignoreCase = true) &&
-                            !message.contains("\"password\"", ignoreCase = true)
+                        val lower = message.lowercase()
+                        if (!lower.contains("password") &&
+                            !lower.contains("passphrase") &&
+                            !lower.contains("\"token\"") &&
+                            !lower.contains("\"secret\"")
                         ) {
                             println("[DoFlowHttp] $message")
                         }

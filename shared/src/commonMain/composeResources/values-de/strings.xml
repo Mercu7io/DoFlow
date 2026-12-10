@@ -282,4 +282,13 @@
 
     <string name="widget_overdue_only">Nur überfällige Aufgaben anzeigen</string>
     <string name="widget_switch_list_cd">Liste wechseln</string>
+    <string name="widget_settings_title">Widget-Einstellungen</string>
+    <string name="widget_opacity">Deckkraft</string>
+    <string name="widget_font_size">Schriftgröße</string>
+    <string name="widget_font_small">Klein</string>
+    <string name="widget_font_medium">Mittel</string>
+    <string name="widget_font_large">Groß</string>
+    <string name="widget_show_completed">Erledigte Aufgaben anzeigen</string>
+    <string name="widget_show_details">Aufgabendetails anzeigen</string>
+    <string name="widget_done">Fertig</string>
 </resources>

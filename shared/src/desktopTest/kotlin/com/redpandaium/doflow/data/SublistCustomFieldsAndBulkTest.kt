@@ -24,7 +24,9 @@ import com.redpandaium.doflow.data.security.StoredCredentialsPayload
 import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.db.DoFlowDatabase
 import com.redpandaium.doflow.domain.model.AuthMode
+import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
 import com.redpandaium.doflow.domain.model.CustomFieldType
+import com.redpandaium.doflow.domain.model.ProjectItem
 import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.TaskListSelection
 import com.redpandaium.doflow.domain.validation.ValidationErrorCode
@@ -264,5 +266,46 @@ class SublistCustomFieldsAndBulkTest {
 
         taskRepo.bulkDeleteTasks(listOf(tB.id))
         assertNull(db.tasksQueries.selectById(tB.id).executeAsOneOrNull())
+    }
+
+    @Test
+    fun pendingLocalProjectReorder_isProtectedFromClockSkewedRemoteOverwrite() = runTest {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        DoFlowDatabase.Schema.create(driver)
+        val db = DoFlowDatabaseFactory.createDatabase(driver)
+        val queueRepo = SyncQueueRepository(db)
+        val projectRepo = ProjectRepository(db, queueRepo)
+
+        val p1 = (projectRepo.createProject("First", "#2564CF", "dot") as ValidationResult.Valid).value
+        val p2 = (projectRepo.createProject("Second", "#107C10", "dot") as ValidationResult.Valid).value
+        val p3 = (projectRepo.createProject("Third", "#C50F1F", "dot") as ValidationResult.Valid).value
+
+        // Clear initial create ops so only reorder ops remain to inspect
+        queueRepo.clearAll()
+
+        // Reorder so Third -> First -> Second
+        projectRepo.reorderProjects(listOf(p3.id, p1.id, p2.id))
+        val queuedAfterReorder = queueRepo.getAllQueued()
+        assertEquals(3, queuedAfterReorder.size)
+
+        // Repeating the same order skips redundant writes & sync ops
+        queueRepo.clearAll()
+        projectRepo.reorderProjects(listOf(p3.id, p1.id, p2.id))
+        assertEquals(0, queueRepo.getAllQueued().size)
+
+        // Swap p3 and p1 -> only 2 rows actually changed position
+        projectRepo.reorderProjects(listOf(p1.id, p3.id, p2.id))
+        assertEquals(2, queueRepo.getAllQueued().size)
+
+        // Incoming remote project with future clock-skewed timestamp must NOT revert pending reorder under LAST_WRITE_WINS
+        val skewedRemote = ProjectItem(
+            id = p1.id,
+            name = "First Remote",
+            position = 99999.0,
+            createdAt = 1L,
+            updatedAt = Long.MAX_VALUE / 2
+        )
+        projectRepo.applyRemoteProject(skewedRemote, ConflictResolutionPolicy.LAST_WRITE_WINS, authoritativeSnapshot = true)
+        assertEquals(1000.0, projectRepo.getProjectById(p1.id)?.position)
     }
 }

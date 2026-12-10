@@ -282,4 +282,13 @@
 
     <string name="widget_overdue_only">Mostrar apenas tarefas atrasadas</string>
     <string name="widget_switch_list_cd">Trocar lista</string>
+    <string name="widget_settings_title">Configurações do Widget</string>
+    <string name="widget_opacity">Opacidade</string>
+    <string name="widget_font_size">Tamanho da fonte</string>
+    <string name="widget_font_small">Pequeno</string>
+    <string name="widget_font_medium">Médio</string>
+    <string name="widget_font_large">Grande</string>
+    <string name="widget_show_completed">Mostrar tarefas concluídas</string>
+    <string name="widget_show_details">Mostrar detalhes das tarefas</string>
+    <string name="widget_done">Concluído</string>
 </resources>

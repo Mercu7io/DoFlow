@@ -282,4 +282,13 @@
 
     <string name="widget_overdue_only">केवल समय-सीमा पार कार्य दिखाएं</string>
     <string name="widget_switch_list_cd">सूची बदलें</string>
+    <string name="widget_settings_title">विजेट सेटिंग्स</string>
+    <string name="widget_opacity">अपारदर्शिता</string>
+    <string name="widget_font_size">फ़ॉन्ट आकार</string>
+    <string name="widget_font_small">छोटा</string>
+    <string name="widget_font_medium">मध्यम</string>
+    <string name="widget_font_large">बड़ा</string>
+    <string name="widget_show_completed">पूर्ण कार्य दिखाएं</string>
+    <string name="widget_show_details">कार्य विवरण दिखाएं</string>
+    <string name="widget_done">हो गया</string>
 </resources>

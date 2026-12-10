@@ -201,8 +201,11 @@ class ProjectRepository(
         database.transaction {
             orderedProjectIds.forEachIndexed { index, projectId ->
                 val pos = (index + 1) * 1000.0
-                queries.updateProjectPosition(pos, now, projectId)
-                syncQueueRepository.enqueueInTransaction("project", projectId, "position", JsonPrimitive(pos).toString(), "CRDT_OP", now)
+                val existing = queries.selectById(projectId).executeAsOneOrNull()
+                if (existing != null && existing.position != pos) {
+                    queries.updateProjectPosition(pos, now, projectId)
+                    syncQueueRepository.enqueueInTransaction("project", projectId, "position", JsonPrimitive(pos).toString(), "CRDT_OP", now)
+                }
             }
         }
     }
@@ -221,11 +224,13 @@ class ProjectRepository(
         authoritativeSnapshot: Boolean = false
     ) {
         val local = queries.selectById(remote.id).executeAsOneOrNull()
+        val hasPendingLocal = syncQueueRepository.hasQueuedForEntityInTx("project", remote.id)
         val shouldApply = when {
             local == null -> true
-            authoritativeSnapshot -> true
             policy == ConflictResolutionPolicy.SERVER_WINS -> true
+            hasPendingLocal -> false
             policy == ConflictResolutionPolicy.CLIENT_WINS -> false
+            authoritativeSnapshot -> true
             else -> remote.updatedAt >= local.updated_at
         }
         if (shouldApply) {
