@@ -56,6 +56,21 @@ jobs:
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > "${{ runner.temp }}/release-upload.jks"
           echo "DOFLOW_KEYSTORE_PATH=${{ runner.temp }}/release-upload.jks" >> "$GITHUB_ENV"
 
+      - name: Resolve Android release version
+        shell: bash
+        run: |
+          BASE_CODE=$(grep '^versionCode=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          BASE_CODE=${BASE_CODE:-1}
+          NEXT_CODE=$((BASE_CODE + GITHUB_RUN_NUMBER))
+          echo "DOFLOW_VERSION_CODE=$NEXT_CODE" >> "$GITHUB_ENV"
+          RAW_VER="${{ github.event.inputs.version }}"
+          if [ -z "$RAW_VER" ] && [[ "${{ github.ref_name }}" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+) ]]; then
+            RAW_VER="${BASH_REMATCH[1]}"
+          fi
+          if [ -n "$RAW_VER" ]; then
+            echo "DOFLOW_VERSION_NAME=$RAW_VER" >> "$GITHUB_ENV"
+          fi
+
       - name: Build Android Release APK & AAB
         env:
           DOFLOW_KEYSTORE_PASSWORD: ${{ secrets.DOFLOW_KEYSTORE_PASSWORD }}

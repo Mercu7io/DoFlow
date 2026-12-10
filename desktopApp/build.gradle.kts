@@ -1,5 +1,15 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
+
+val desktopVersionName: String = run {
+    val envVer = System.getenv("DOFLOW_VERSION_NAME")?.trim()?.takeIf { it.isNotEmpty() }
+    if (envVer != null) return@run envVer
+    val props = Properties()
+    val vf = rootProject.file("version.properties")
+    if (vf.exists()) vf.inputStream().use { props.load(it) }
+    props.getProperty("versionName")?.trim()?.takeIf { it.isNotEmpty() } ?: "1.0.0"
+}
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -48,7 +58,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "DoFlow"
-            packageVersion = "1.0.0"
+            packageVersion = desktopVersionName
             description = "DoFlow - Fast, clutter-free task manager powered by OpenTodo"
             vendor = "RedPandaium"
             copyright = "Copyright (c) 2026 RedPandaium"

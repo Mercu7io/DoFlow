@@ -28,6 +28,45 @@ val hasReleaseSigning = releaseStoreFile != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
 
+val versionFile = rootProject.file("version.properties")
+val versionProps = Properties().apply {
+    if (versionFile.exists()) {
+        versionFile.inputStream().use { load(it) }
+    }
+}
+
+val envVersionCode = System.getenv("DOFLOW_VERSION_CODE")?.trim()?.toIntOrNull()
+val envVersionName = System.getenv("DOFLOW_VERSION_NAME")?.trim()?.takeIf { it.isNotEmpty() }
+val skipVersionBump = project.hasProperty("skipVersionBump")
+
+val isAndroidReleaseRequested = gradle.startParameter.taskNames.any { name ->
+    name.contains("assembleRelease", ignoreCase = true) ||
+        name.contains("bundleRelease", ignoreCase = true)
+}
+
+val resolvedVersionCode: Int = if (envVersionCode != null) {
+    envVersionCode
+} else {
+    val currentCode = versionProps.getProperty("versionCode")?.trim()?.toIntOrNull() ?: 1
+    if (isAndroidReleaseRequested && !skipVersionBump) {
+        val nextCode = currentCode + 1
+        versionProps.setProperty("versionCode", nextCode.toString())
+        if (!versionProps.containsKey("versionName")) {
+            versionProps.setProperty("versionName", "1.0.0")
+        }
+        versionFile.outputStream().use { out ->
+            versionProps.store(out, "Auto-incremented on Android release build")
+        }
+        nextCode
+    } else {
+        currentCode
+    }
+}
+
+val resolvedVersionName: String = envVersionName
+    ?: versionProps.getProperty("versionName")?.trim()?.takeIf { it.isNotEmpty() }
+    ?: "1.0.0"
+
 android {
     namespace = "com.redpandaium.doflow"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -36,8 +75,8 @@ android {
         applicationId = "com.redpandaium.doflow"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
     }
 
     if (hasReleaseSigning) {
