@@ -2,8 +2,14 @@ name: Release Build (Android & Windows)
 
 on:
   push:
+    branches:
+      - "main"
+      - "master"
     tags:
       - "v*"
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
   workflow_dispatch:
     inputs:
       version:

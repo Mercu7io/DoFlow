@@ -45,3 +45,5 @@
 - Added public Google Play tester guide pages (`docs/testers.html`, `docs/index.html`), fixed `.github/workflows/release.yml` invalid `secrets` conditional expressions and `$env:PFX_PASS` reference, preserved `LocalActivityResultRegistryOwner` / `LocalOnBackPressedDispatcherOwner` in `LocalAppLocale.android.kt` with a defensive guard in `PlatformFilePicker.android.kt`, and fixed the widget cold-launch list selection race in `MainShellViewModel`.
 
 - Fixed Android home widget list switching by adding reactive config change versioning in `WidgetConfigStore` (`.commit()` + `StateFlow`) consumed inside `DoFlowGlanceWidget.provideContent` and wrapping the widget header title switcher in a larger clickable row with `updateAll` fallback in `WidgetConfigureActivity`.
+
+- Enabled automatic Android & Windows artifact builds on every push to `main`/`master` in `.github/workflows/release.yml` and added `scripts/build-release.ps1` for one-command local release packaging.
