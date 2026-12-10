@@ -61,5 +61,13 @@ UPDATE Sections
 SET deleted_at = ?, updated_at = ?
 WHERE id = ?;
 
+selectAllIds:
+SELECT id
+FROM Sections;
+
+deleteSectionRow:
+DELETE FROM Sections
+WHERE id = ?;
+
 hardDeleteAllSections:
 DELETE FROM Sections;

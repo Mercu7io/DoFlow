@@ -49,5 +49,13 @@ UPDATE TaskAttachments
 SET deleted_at = ?, updated_at = ?
 WHERE id = ?;
 
+deleteTaskAttachmentRow:
+DELETE FROM TaskAttachments
+WHERE id = ?;
+
+deleteAttachmentsByTask:
+DELETE FROM TaskAttachments
+WHERE task_id = ?;
+
 hardDeleteAllTaskAttachments:
 DELETE FROM TaskAttachments;

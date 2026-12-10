@@ -4,6 +4,7 @@ import com.redpandaium.doflow.util.DateHelpers
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 
 enum class RecurrencePreset(val rule: String) {
@@ -177,11 +178,11 @@ object RecurrenceEngine {
     }
 
     private fun addMonthsClamped(base: LocalDate, monthsToAdd: Int): LocalDate {
-        val totalMonths = (base.year * 12 + (base.monthNumber - 1)) + monthsToAdd
+        val totalMonths = (base.year * 12 + (base.month.number - 1)) + monthsToAdd
         val targetYear = totalMonths / 12
         val targetMonth = (totalMonths % 12) + 1
         val maxDay = daysInMonth(targetYear, targetMonth)
-        return LocalDate(targetYear, targetMonth, minOf(base.dayOfMonth, maxDay))
+        return LocalDate(targetYear, targetMonth, minOf(base.day, maxDay))
     }
 
     private fun findNextWeekday(base: LocalDate, targetDays: Set<DayOfWeek>, weekInterval: Int): LocalDate {

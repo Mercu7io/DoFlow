@@ -70,6 +70,18 @@ clearLabelsForTask:
 DELETE FROM TaskLabels
 WHERE task_id = ?;
 
+selectAllIds:
+SELECT id
+FROM Labels;
+
+deleteLabelRow:
+DELETE FROM Labels
+WHERE id = ?;
+
+clearLabelTaskLinks:
+DELETE FROM TaskLabels
+WHERE label_id = ?;
+
 hardDeleteAllLabels:
 DELETE FROM Labels;
 

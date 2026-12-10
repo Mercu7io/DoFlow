@@ -2,6 +2,8 @@ package com.redpandaium.doflow.ui.viewmodel
 
 import com.redpandaium.doflow.data.repository.AuthActionResult
 import com.redpandaium.doflow.data.repository.AuthRepository
+import com.redpandaium.doflow.data.repository.CacheMaintenanceRepository
+import com.redpandaium.doflow.data.repository.E2eeRepository
 import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.domain.model.AuthMode
 import com.redpandaium.doflow.domain.model.ConnectionHealthResult
@@ -29,7 +31,9 @@ data class AuthUiState(
 
 class AuthViewModel(
     private val authRepository: AuthRepository,
-    private val syncEngine: DeltaSyncEngine
+    private val syncEngine: DeltaSyncEngine,
+    private val cacheMaintenanceRepository: CacheMaintenanceRepository,
+    private val e2eeRepository: E2eeRepository
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -96,6 +100,9 @@ class AuthViewModel(
             }
             when (result) {
                 is AuthActionResult.Success -> {
+                    if (result.switchedAccount) {
+                        e2eeRepository.clearOnLogout()
+                    }
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         password = "",
@@ -103,7 +110,7 @@ class AuthViewModel(
                         validationError = null,
                         remoteError = null
                     )
-                    launch { syncEngine.syncNow(forceFullResync = true) }
+                    scope.launch { syncEngine.syncNow(forceFullResync = true) }
                     onSuccess()
                 }
                 is AuthActionResult.ValidationFailed -> {
@@ -122,9 +129,27 @@ class AuthViewModel(
         }
     }
 
-    fun signOut() {
+    fun signOut(clearLocalData: Boolean = true, onCompleted: () -> Unit = {}) {
         scope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                validationError = null,
+                remoteError = null,
+                healthResult = null
+            )
+            e2eeRepository.clearOnLogout()
+            if (clearLocalData) {
+                cacheMaintenanceRepository.clearLocalCache()
+            }
             authRepository.logout()
+            syncEngine.resetAfterSignOut(clearedCache = clearLocalData)
+            _uiState.value = _uiState.value.copy(
+                emailOrUsername = if (clearLocalData) "" else _uiState.value.emailOrUsername,
+                password = "",
+                patToken = "",
+                isLoading = false
+            )
+            onCompleted()
         }
     }
 

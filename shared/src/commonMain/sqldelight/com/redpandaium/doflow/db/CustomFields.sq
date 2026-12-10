@@ -73,6 +73,22 @@ deleteTaskFieldValue:
 DELETE FROM TaskCustomFieldValues
 WHERE task_id = ? AND field_id = ?;
 
+selectAllIds:
+SELECT id
+FROM CustomFieldDefinitions;
+
+deleteFieldDefinitionRow:
+DELETE FROM CustomFieldDefinitions
+WHERE id = ?;
+
+deleteFieldValuesByFieldId:
+DELETE FROM TaskCustomFieldValues
+WHERE field_id = ?;
+
+deleteFieldValuesByTaskId:
+DELETE FROM TaskCustomFieldValues
+WHERE task_id = ?;
+
 hardDeleteAllCustomFieldValues:
 DELETE FROM TaskCustomFieldValues;
 

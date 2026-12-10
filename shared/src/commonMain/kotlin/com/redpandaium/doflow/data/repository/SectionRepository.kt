@@ -118,6 +118,19 @@ class SectionRepository(
         }
     }
 
+    internal fun purgeSectionInTx(sectionId: String) {
+        queries.deleteSectionRow(sectionId)
+        syncQueueRepository.deleteQueuedForEntityInTx("section", sectionId)
+    }
+
+    internal fun reconcileAbsentSectionsInTx(remoteSectionIds: Set<String>) {
+        queries.selectAllIds().executeAsList().forEach { localId ->
+            if (localId !in remoteSectionIds && !syncQueueRepository.hasQueuedForEntityInTx("section", localId)) {
+                purgeSectionInTx(localId)
+            }
+        }
+    }
+
     private fun Sections.toDomain(): SectionItem = SectionItem(
         id = id,
         projectId = project_id,

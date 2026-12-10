@@ -9,7 +9,7 @@
     <string name="smart_important">重要</string>
     <string name="smart_planned">計画済み</string>
     <string name="smart_assigned">自分に割り当て</string>
-    <string name="smart_tasks">タスク</string>
+    <string name="smart_tasks">受信トレイ</string>
 
     <string name="nav_custom_lists">リスト</string>
     <string name="nav_new_list">+ 新しいリスト</string>
@@ -291,4 +291,10 @@
     <string name="widget_show_completed">完了したタスクを表示</string>
     <string name="widget_show_details">タスクの詳細を表示</string>
     <string name="widget_done">完了</string>
+    <string name="auth_manage_account_btn">アカウントを切り替え</string>
+    <string name="auth_sign_out_confirm_title">OpenTodo からサインアウトしますか？</string>
+    <string name="auth_sign_out_confirm_desc">サーバーから切断されます。このデバイスにキャッシュされたリスト、タスク、サブタスクを削除するかどうかを選択してください。</string>
+    <string name="auth_sign_out_remove_data_label">このデバイスからすべてのローカルデータを削除する</string>
+    <string name="auth_sign_out_remove_data_hint">アカウントを切り替える場合に推奨されます。新しいアカウントを同期する前に古いデータを消去します。</string>
+    <string name="auth_http_warning">警告: HTTP はトークンを暗号化せずに送信します。信頼できるローカルネットワーク外では HTTPS を使用してください。</string>
 </resources>

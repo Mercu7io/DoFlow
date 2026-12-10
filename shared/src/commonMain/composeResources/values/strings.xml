@@ -10,7 +10,7 @@
     <string name="smart_important">Important</string>
     <string name="smart_planned">Planned</string>
     <string name="smart_assigned">Assigned to me</string>
-    <string name="smart_tasks">Tasks</string>
+    <string name="smart_tasks">Inbox</string>
 
     <!-- Navigation & Lists -->
     <string name="nav_custom_lists">Lists</string>
@@ -306,4 +306,10 @@
     <string name="widget_show_completed">Show completed tasks</string>
     <string name="widget_show_details">Show task details</string>
     <string name="widget_done">Done</string>
+    <string name="auth_manage_account_btn">Switch account</string>
+    <string name="auth_sign_out_confirm_title">Sign out of OpenTodo?</string>
+    <string name="auth_sign_out_confirm_desc">You will be disconnected from your server. Choose whether to delete cached lists, tasks, and subtasks from this device.</string>
+    <string name="auth_sign_out_remove_data_label">Remove all local data from this device</string>
+    <string name="auth_sign_out_remove_data_hint">Recommended when switching accounts so previous lists and tasks are cleared before syncing the new account.</string>
+    <string name="auth_http_warning">Warning: HTTP sends tokens unencrypted. Prefer HTTPS outside trusted local networks.</string>
 </resources>

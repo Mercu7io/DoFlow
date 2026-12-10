@@ -179,8 +179,14 @@ data class SyncOpDto(
 data class SyncRequestDto(
     val cursor: Long,
     val device: String,
-    val ops: List<SyncOpDto> = emptyList()
-)
+    val ops: List<SyncOpDto> = emptyList(),
+    val features: List<String> = DEFAULT_FEATURES,
+    val backfillAck: Long? = null
+) {
+    companion object {
+        val DEFAULT_FEATURES = listOf("clock_skew", "backfill_ack", "latest_docs", "invalid_ops")
+    }
+}
 
 @Serializable
 data class SyncResponseDto(
@@ -190,8 +196,9 @@ data class SyncResponseDto(
     val generation: String? = null,
     val hasMore: Boolean = false,
     val ops: List<SyncOpDto> = emptyList(),
-    val purged: List<String> = emptyList(),
+    val purged: List<JsonElement> = emptyList(),
     val rejected: List<JsonElement> = emptyList(),
+    val backfillSeq: Long? = null,
     val serverTime: Long = 0L
 )
 
@@ -363,4 +370,19 @@ data class ProjectMemberDto(
 data class ProjectMembersResponseDto(
     val projectId: String = "",
     val members: List<ProjectMemberDto> = emptyList()
+)
+
+@Serializable
+data class WorkspaceDto(
+    val id: String,
+    val name: String = "",
+    val color: String = "#3b82f6",
+    val icon: String? = null,
+    val default: Boolean = false,
+    val role: String = "owner"
+)
+
+@Serializable
+data class WorkspacesListResponseDto(
+    val workspaces: List<WorkspaceDto> = emptyList()
 )

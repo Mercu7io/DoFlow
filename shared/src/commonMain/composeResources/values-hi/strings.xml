@@ -9,7 +9,7 @@
     <string name="smart_important">महत्वपूर्ण</string>
     <string name="smart_planned">योजनाबद्ध</string>
     <string name="smart_assigned">मुझे सौंपा गया</string>
-    <string name="smart_tasks">कार्य</string>
+    <string name="smart_tasks">इनबॉक्स</string>
 
     <string name="nav_custom_lists">सूचियाँ</string>
     <string name="nav_new_list">+ नई सूची</string>
@@ -291,4 +291,10 @@
     <string name="widget_show_completed">पूर्ण कार्य दिखाएं</string>
     <string name="widget_show_details">कार्य विवरण दिखाएं</string>
     <string name="widget_done">हो गया</string>
+    <string name="auth_manage_account_btn">खाता बदलें</string>
+    <string name="auth_sign_out_confirm_title">OpenTodo से साइन आउट करें?</string>
+    <string name="auth_sign_out_confirm_desc">आपका सर्वर से कनेक्शन हट जाएगा। चुनें कि क्या इस डिवाइस से कैश की गई सूचियाँ, कार्य और उप-कार्य हटाने हैं।</string>
+    <string name="auth_sign_out_remove_data_label">इस डिवाइस से सभी स्थानीय डेटा हटाएँ</string>
+    <string name="auth_sign_out_remove_data_hint">खाता बदलते समय अनुशंसित ताकि नए खाते को सिंक करने से पहले पुरानी सूचियाँ और कार्य साफ़ हो जाएँ।</string>
+    <string name="auth_http_warning">चेतावनी: HTTP टोकन को बिना एन्क्रिप्शन के भेजता है। विश्वसनीय स्थानीय नेटवर्क के बाहर HTTPS का उपयोग करें।</string>
 </resources>

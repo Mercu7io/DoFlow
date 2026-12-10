@@ -9,7 +9,7 @@
     <string name="smart_important">Wichtig</string>
     <string name="smart_planned">Geplant</string>
     <string name="smart_assigned">Mir zugewiesen</string>
-    <string name="smart_tasks">Aufgaben</string>
+    <string name="smart_tasks">Posteingang</string>
 
     <string name="nav_custom_lists">Listen</string>
     <string name="nav_new_list">+ Neue Liste</string>
@@ -291,4 +291,10 @@
     <string name="widget_show_completed">Erledigte Aufgaben anzeigen</string>
     <string name="widget_show_details">Aufgabendetails anzeigen</string>
     <string name="widget_done">Fertig</string>
+    <string name="auth_manage_account_btn">Konto wechseln</string>
+    <string name="auth_sign_out_confirm_title">Von OpenTodo abmelden?</string>
+    <string name="auth_sign_out_confirm_desc">Die Verbindung zum Server wird getrennt. Wählen Sie, ob zwischengespeicherte Listen, Aufgaben und Unteraufgaben von diesem Gerät gelöscht werden sollen.</string>
+    <string name="auth_sign_out_remove_data_label">Alle lokalen Daten von diesem Gerät entfernen</string>
+    <string name="auth_sign_out_remove_data_hint">Empfohlen beim Kontowechsel, damit alte Listen und Aufgaben vor der Synchronisierung des neuen Kontos gelöscht werden.</string>
+    <string name="auth_http_warning">Warnung: HTTP überträgt Token unverschlüsselt. Außerhalb vertrauenswürdiger lokaler Netze HTTPS bevorzugen.</string>
 </resources>

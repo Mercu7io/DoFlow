@@ -119,4 +119,18 @@ class LabelRepository(
     suspend fun applyRemoteLabel(item: LabelItem) = withContext(Dispatchers.IO) {
         applyRemoteLabelInTx(item)
     }
+
+    internal fun purgeLabelInTx(labelId: String) {
+        queries.clearLabelTaskLinks(labelId)
+        queries.deleteLabelRow(labelId)
+        syncQueueRepository.deleteQueuedForEntityInTx("label", labelId)
+    }
+
+    internal fun reconcileAbsentLabelsInTx(remoteLabelIds: Set<String>) {
+        queries.selectAllIds().executeAsList().forEach { localId ->
+            if (localId !in remoteLabelIds && !syncQueueRepository.hasQueuedForEntityInTx("label", localId)) {
+                purgeLabelInTx(localId)
+            }
+        }
+    }
 }

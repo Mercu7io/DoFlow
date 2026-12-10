@@ -6,49 +6,77 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.net.Uri
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
 actual class SoundEffects {
+    private val queued = AtomicBoolean(false)
+    private val lastPlayedMs = AtomicLong(0L)
+
     actual fun playCompletionChime() {
-        thread(isDaemon = true) {
-            runCatching {
-                val sampleRate = 22050
-                val durationMs = 240
-                val count = sampleRate * durationMs / 1000
-                val samples = ShortArray(count)
-                for (i in 0 until count) {
-                    val t = i.toDouble() / sampleRate
-                    val env = exp(-t * 14.0)
-                    val tone = 0.6 * sin(2.0 * PI * 880.0 * t) + 0.4 * sin(2.0 * PI * 1318.5 * t)
-                    samples[i] = (tone * env * Short.MAX_VALUE * 0.35).toInt().toShort()
-                }
-                val track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .setBufferSizeInBytes(samples.size * 2)
-                    .build()
-                try {
-                    track.write(samples, 0, samples.size)
-                    track.play()
-                    Thread.sleep(durationMs.toLong() + 40L)
-                } finally {
-                    runCatching { track.release() }
-                }
+        if (!queued.compareAndSet(false, true)) return
+        executor.execute {
+            try {
+                val now = System.currentTimeMillis()
+                val prev = lastPlayedMs.get()
+                if (now - prev < MIN_COOLDOWN_MS) return@execute
+                lastPlayedMs.set(now)
+                playSamples(chimeSamples)
+            } finally {
+                queued.set(false)
+            }
+        }
+    }
+
+    private fun playSamples(samples: ShortArray) {
+        runCatching {
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(SAMPLE_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(samples.size * 2)
+                .build()
+            try {
+                track.write(samples, 0, samples.size)
+                track.play()
+                Thread.sleep(DURATION_MS.toLong() + 40L)
+            } finally {
+                runCatching { track.release() }
+            }
+        }
+    }
+
+    private companion object {
+        const val SAMPLE_RATE = 22050
+        const val DURATION_MS = 240
+        const val MIN_COOLDOWN_MS = 120L
+
+        val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "DoFlow-SoundEffects").apply { isDaemon = true }
+        }
+
+        val chimeSamples: ShortArray by lazy {
+            val count = SAMPLE_RATE * DURATION_MS / 1000
+            ShortArray(count) { i ->
+                val t = i.toDouble() / SAMPLE_RATE
+                val env = exp(-t * 14.0)
+                val tone = 0.6 * sin(2.0 * PI * 880.0 * t) + 0.4 * sin(2.0 * PI * 1318.5 * t)
+                (tone * env * Short.MAX_VALUE * 0.35).toInt().toShort()
             }
         }
     }

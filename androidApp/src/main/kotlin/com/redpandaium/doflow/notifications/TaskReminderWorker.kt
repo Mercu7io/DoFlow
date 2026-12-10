@@ -23,6 +23,7 @@ import com.redpandaium.doflow.DoFlowApplication
 import com.redpandaium.doflow.MainActivity
 import com.redpandaium.doflow.R
 import com.redpandaium.doflow.data.repository.TaskRepository
+import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.notif_reminder_channel
 import com.redpandaium.doflow.resources.notif_reminder_title
@@ -66,7 +67,10 @@ class TaskReminderWorker(
             if (remAt <= now && remAt >= now - 3_600_000L && !prefs.getBoolean(key, false)) {
                 val notifId = task.id.hashCode()
                 val tapIntent = Intent(applicationContext, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(MainActivity.EXTRA_WIDGET_LIST_ID, task.projectId ?: SmartListType.TASKS.stableId)
+                    putExtra(MainActivity.EXTRA_WIDGET_TASK_ID, task.id)
+                    data = Uri.parse("doflow://reminder/open/${task.id}")
                 }
                 val pending = PendingIntent.getActivity(
                     applicationContext,
@@ -113,7 +117,19 @@ class TaskReminderWorker(
                 prefs.edit().putBoolean(key, true).apply()
             }
         }
+        pruneOldNotificationKeys(prefs, now)
         return Result.success()
+    }
+
+    private fun pruneOldNotificationKeys(prefs: android.content.SharedPreferences, nowMillis: Long) {
+        val staleThreshold = nowMillis - 7L * 24L * 3_600_000L
+        val toRemove = prefs.all.keys.filter { key ->
+            val ts = key.substringAfterLast('_', "").toLongOrNull()
+            ts != null && ts < staleThreshold
+        }
+        if (toRemove.isNotEmpty()) {
+            prefs.edit().apply { toRemove.forEach(::remove) }.apply()
+        }
     }
 
     companion object {

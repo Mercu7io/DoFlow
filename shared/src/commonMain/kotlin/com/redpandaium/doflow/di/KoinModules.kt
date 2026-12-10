@@ -63,8 +63,8 @@ val sharedModule = module {
     single { AuthRepository(get(), get(), get(), get()) }
     single { ProjectMemberRepository(get(), get(), get()) }
     single { E2eeRepository(get(), get(), get()) }
-    single { CommentRepository(get(), get(), get(), get()) }
-    single { AttachmentRepository(get(), get(), get(), get()) }
+    single { CommentRepository(get(), get(), get(), get(), get()) }
+    single { AttachmentRepository(get(), get(), get(), get(), get()) }
 
     single {
         DeltaSyncEngine(
@@ -81,7 +81,9 @@ val sharedModule = module {
             sectionRepository = get(),
             savedViewRepository = get(),
             e2eeRepository = get(),
-            customFieldRepository = get()
+            customFieldRepository = get(),
+            commentRepository = get(),
+            attachmentRepository = get()
         )
     }
 
@@ -91,7 +93,7 @@ val sharedModule = module {
     single { TaskDetailViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { PomodoroViewModel(get(), get(), get()) }
     single { SettingsViewModel(get(), get(), get(), get(), get()) }
-    single { AuthViewModel(get(), get()) }
+    single { AuthViewModel(get(), get(), get(), get()) }
 }
 
 fun initDoFlowKoin(appDeclaration: KoinAppDeclaration = {}): KoinApplication {

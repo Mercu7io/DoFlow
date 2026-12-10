@@ -12,7 +12,9 @@ import com.redpandaium.doflow.data.remote.dto.SectionDto
 import com.redpandaium.doflow.data.remote.dto.SyncOpDto
 import com.redpandaium.doflow.data.remote.dto.SyncRequestDto
 import com.redpandaium.doflow.data.remote.dto.TaskDto
+import com.redpandaium.doflow.data.repository.AttachmentRepository
 import com.redpandaium.doflow.data.repository.AuthRepository
+import com.redpandaium.doflow.data.repository.CommentRepository
 import com.redpandaium.doflow.data.repository.CustomFieldRepository
 import com.redpandaium.doflow.data.repository.DebugLogRepository
 import com.redpandaium.doflow.data.repository.E2eeRepository
@@ -41,6 +43,7 @@ import com.redpandaium.doflow.domain.model.SyncStatusState
 import com.redpandaium.doflow.domain.model.SyncStrategy
 import com.redpandaium.doflow.domain.model.TaskCustomFieldValueItem
 import com.redpandaium.doflow.domain.model.TaskItem
+import com.redpandaium.doflow.domain.model.WorkspaceInfo
 import com.redpandaium.doflow.util.currentEpochMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -86,10 +89,15 @@ class DeltaSyncEngine(
     private val sectionRepository: SectionRepository? = null,
     private val savedViewRepository: SavedViewRepository? = null,
     private val e2eeRepository: E2eeRepository? = null,
-    private val customFieldRepository: CustomFieldRepository? = null
+    private val customFieldRepository: CustomFieldRepository? = null,
+    private val commentRepository: CommentRepository? = null,
+    private val attachmentRepository: AttachmentRepository? = null
 ) {
     private val _syncStatus = MutableStateFlow(SyncStatusState())
     val syncStatus: StateFlow<SyncStatusState> = _syncStatus.asStateFlow()
+
+    private val _workspaces = MutableStateFlow<List<WorkspaceInfo>>(emptyList())
+    val workspaces: StateFlow<List<WorkspaceInfo>> = _workspaces.asStateFlow()
 
     private val syncMutex = Mutex()
     private var loopJob: Job? = null
@@ -106,6 +114,21 @@ class DeltaSyncEngine(
                 serverVersion = settingsRepository.getServerVersion(),
                 cursor = settingsRepository.getSyncCursor()
             )
+
+            // Keep syncStatus clean if session signs out while background loop is running
+            launch {
+                authRepository.session.collect { session ->
+                    if (session == null && _syncStatus.value.connectionStatus != ConnectionStatus.DISCONNECTED) {
+                        _syncStatus.value = _syncStatus.value.copy(
+                            connectionStatus = ConnectionStatus.DISCONNECTED,
+                            lastSyncedAt = null,
+                            lastError = null,
+                            serverVersion = null,
+                            cursor = 0L
+                        )
+                    }
+                }
+            }
 
             // Observe pending count continuously for UI status badge
             launch {
@@ -188,7 +211,24 @@ class DeltaSyncEngine(
         }
     }
 
-    suspend fun syncNow(forceFullResync: Boolean = false): Boolean = syncMutex.withLock {
+    fun resetAfterSignOut(clearedCache: Boolean) {
+        if (clearedCache) {
+            _workspaces.value = emptyList()
+        }
+        _syncStatus.value = SyncStatusState(
+            connectionStatus = ConnectionStatus.DISCONNECTED,
+            lastSyncedAt = null,
+            lastError = null,
+            serverVersion = null,
+            pendingCount = if (clearedCache) 0 else _syncStatus.value.pendingCount,
+            cursor = 0L
+        )
+    }
+
+    suspend fun syncNow(
+        forceFullResync: Boolean = false,
+        reconcileSnapshot: Boolean = false
+    ): Boolean = syncMutex.withLock {
         var session = authRepository.session.value ?: run {
             _syncStatus.value = _syncStatus.value.copy(
                 connectionStatus = ConnectionStatus.DISCONNECTED,
@@ -203,7 +243,7 @@ class DeltaSyncEngine(
         )
 
         return try {
-            executeSyncWithSession(session, forceFullResync)
+            executeSyncWithSession(session, forceFullResync, reconcileSnapshot)
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
                 syncQueueRepository.resetInFlightMutations()
@@ -215,7 +255,7 @@ class DeltaSyncEngine(
                 if (refreshed != null) {
                     session = refreshed
                     return runCatching {
-                        executeSyncWithSession(session, forceFullResync)
+                        executeSyncWithSession(session, forceFullResync, reconcileSnapshot)
                     }.getOrElse { retryErr ->
                         if (retryErr is CancellationException) throw retryErr
                         handleSyncFailure(retryErr)
@@ -233,7 +273,8 @@ class DeltaSyncEngine(
 
     private suspend fun executeSyncWithSession(
         session: AuthSession,
-        forceFullResync: Boolean
+        forceFullResync: Boolean,
+        reconcileSnapshot: Boolean = false
     ): Boolean {
         val settings = settingsRepository.getSettings()
         val policy = settings.conflictPolicy
@@ -248,13 +289,16 @@ class DeltaSyncEngine(
         val currentCursor = settingsRepository.getSyncCursor()
         val wasZeroCursor = forceFullResync || currentCursor == 0L
         val needsRepairV3 = !settingsRepository.isSyncRepairV3Done()
-        if (wasZeroCursor || needsRepairV3) {
+        val didInitialSnapshot = wasZeroCursor || needsRepairV3 || reconcileSnapshot
+        if (didInitialSnapshot) {
             bootstrapSnapshot(session, policy)
             if (needsRepairV3) settingsRepository.markSyncRepairV3Done()
         }
 
         // 1. Push pending time entries (Pomodoro sessions)
-        val pendingAll = syncQueueRepository.getPendingMutations()
+        val pendingAll = syncQueueRepository.getPendingMutations(
+            nowMillis = if (forceFullResync || reconcileSnapshot) Long.MAX_VALUE else currentEpochMillis()
+        )
         val timeEntries = pendingAll.filter { it.operation_kind == "TIME_ENTRY" }
         for (entry in timeEntries) {
             syncQueueRepository.markInFlight(entry.id)
@@ -271,66 +315,125 @@ class DeltaSyncEngine(
                 syncQueueRepository.markSucceeded(entry.id)
             }.onFailure { err ->
                 if (err is CancellationException) throw err
-                syncQueueRepository.incrementRetry(entry.id, entry.retry_count, err.message ?: "Time entry sync failed")
+                recordQueuedMutationFailure(entry.id, entry.retry_count, err, "Time entry sync failed")
             }
         }
 
-        // 2. Push CRDT ops & pull remote delta ops via /api/v1/sync
-        val crdtPending = pendingAll.filter { it.operation_kind == "CRDT_OP" }
-        val opsToSend = crdtPending.map { row ->
-            val rawElement = runCatching {
-                HttpClientFactory.json.parseToJsonElement(row.payload_json)
-            }.getOrDefault(JsonPrimitive(row.payload_json))
-            val valueElement = sealOutboundValueIfNeeded(
-                entity = row.entity_type,
-                entityId = row.entity_id,
-                field = row.field_name,
-                rawElement = rawElement
-            )
-            SyncOpDto(
-                id = row.op_id,
-                entity = row.entity_type,
-                entityId = row.entity_id,
-                field = row.field_name,
-                value = valueElement,
-                ts = row.client_timestamp,
-                device = deviceId
-            )
+        // 1b. Push queued offline comment & attachment mutations
+        pendingAll.filter {
+            it.operation_kind in setOf("COMMENT_CREATE", "COMMENT_DELETE", "ATTACHMENT_LINK", "ATTACHMENT_DELETE")
+        }.forEach { entry ->
+            syncQueueRepository.markInFlight(entry.id)
+            runCatching {
+                when (entry.operation_kind) {
+                    "COMMENT_CREATE" -> {
+                        val obj = HttpClientFactory.json.parseToJsonElement(entry.payload_json).jsonObject
+                        val taskId = obj["taskId"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        val body = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        val parentId = obj["parentId"]?.jsonPrimitive?.contentOrNull
+                        commentRepository?.pushQueuedCommentCreate(entry.entity_id, taskId, body, parentId)
+                    }
+                    "COMMENT_DELETE" -> commentRepository?.pushQueuedCommentDelete(entry.entity_id)
+                    "ATTACHMENT_LINK" -> {
+                        val obj = HttpClientFactory.json.parseToJsonElement(entry.payload_json).jsonObject
+                        val taskId = obj["taskId"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        val name = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        val url = obj["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        attachmentRepository?.pushQueuedLinkAttachment(entry.entity_id, taskId, name, url)
+                    }
+                    "ATTACHMENT_DELETE" -> attachmentRepository?.pushQueuedAttachmentDelete(entry.entity_id)
+                }
+                syncQueueRepository.markSucceeded(entry.id)
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                recordQueuedMutationFailure(entry.id, entry.retry_count, err, "Queued sync item failed")
+            }
         }
-        crdtPending.forEach { syncQueueRepository.markInFlight(it.id) }
+
+        // 2. Push CRDT ops in batches (within OpenTodo 1,000 op limit) & pull remote delta ops via /api/v1/sync
+        val crdtPending = pendingAll.filter { it.operation_kind == "CRDT_OP" }
+        val outboundChunks = if (crdtPending.isEmpty()) emptyList() else crdtPending.chunked(500)
 
         var cursor = settingsRepository.getSyncCursor()
-        var pendingOpsForFirstBatch = opsToSend
+        var chunkIdx = 0
         var hasMore = true
+        var backfillAck: Long? = null
+        var needsSnapshotReconcile = false
         var lastGeneration = settingsRepository.getSyncGeneration()
+        var totalPushed = 0
 
-        while (hasMore) {
+        while (chunkIdx < outboundChunks.size || hasMore) {
+            val batchRows = if (chunkIdx < outboundChunks.size) outboundChunks[chunkIdx++] else emptyList()
+            val batchOps = batchRows.map { row ->
+                val rawElement = runCatching {
+                    HttpClientFactory.json.parseToJsonElement(row.payload_json)
+                }.getOrDefault(JsonPrimitive(row.payload_json))
+                val valueElement = sealOutboundValueIfNeeded(
+                    entity = row.entity_type,
+                    entityId = row.entity_id,
+                    field = row.field_name,
+                    rawElement = rawElement
+                )
+                SyncOpDto(
+                    id = row.op_id,
+                    entity = row.entity_type,
+                    entityId = row.entity_id,
+                    field = row.field_name,
+                    value = valueElement,
+                    ts = row.client_timestamp,
+                    device = deviceId
+                )
+            }
+            batchRows.forEach { syncQueueRepository.markInFlight(it.id) }
+
             val response = apiClient.sync(
                 serverUrl = session.serverUrl,
                 bearerToken = session.bearerToken,
                 request = SyncRequestDto(
                     cursor = cursor,
                     device = deviceId,
-                    ops = pendingOpsForFirstBatch
+                    ops = batchOps,
+                    backfillAck = backfillAck
                 )
             )
-            if (pendingOpsForFirstBatch.isNotEmpty()) {
+            if (batchRows.isNotEmpty()) {
+                totalPushed += batchRows.size
+                val retryUnknownFieldIds = response.rejected.mapNotNull { rej ->
+                    val obj = rej as? JsonObject ?: return@mapNotNull null
+                    if (obj["reason"]?.asStr() == "unknown_field") obj["id"]?.asStr() else null
+                }.toSet()
                 if (response.rejected.isNotEmpty()) {
                     debugLogRepository.log("WARN", "Sync", "Server rejected ${response.rejected.size} op(s): ${response.rejected.take(3)}")
                 }
-                crdtPending.forEach {
-                    syncQueueRepository.markSucceeded(it.id)
-                    if (it.entity_type == "task") {
-                        taskRepository.markTaskSynced(it.entity_id)
+                batchRows.forEach { row ->
+                    if (row.op_id in retryUnknownFieldIds) {
+                        syncQueueRepository.incrementRetry(row.id, row.retry_count, "unknown_field")
+                    } else {
+                        syncQueueRepository.markSucceeded(row.id)
+                        if (row.entity_type == "task") {
+                            taskRepository.markTaskSynced(row.entity_id)
+                        }
                     }
                 }
-                pendingOpsForFirstBatch = emptyList()
             }
 
-            applyIncomingSyncOps(response.ops, policy)
+            if (response.generation != null && lastGeneration != null && response.generation != lastGeneration) {
+                needsSnapshotReconcile = true
+            }
+            if (applyIncomingSyncOps(response.ops, policy)) {
+                needsSnapshotReconcile = true
+            }
+            if (response.purged.isNotEmpty()) {
+                applyPurgedEntities(response.purged)
+            }
             cursor = response.cursor
             lastGeneration = response.generation ?: lastGeneration
-            hasMore = response.hasMore
+            backfillAck = response.backfillSeq
+            hasMore = response.hasMore || response.backfillSeq != null
+        }
+
+        if (needsSnapshotReconcile && !didInitialSnapshot) {
+            runCatching { bootstrapSnapshot(session, policy) }
         }
 
         val now = currentEpochMillis()
@@ -345,23 +448,38 @@ class DeltaSyncEngine(
             serverVersion = serverVersion,
             cursor = cursor
         )
-        debugLogRepository.log("INFO", "Sync", "Delta sync complete (cursor=$cursor, pushed=${crdtPending.size})")
+        debugLogRepository.log("INFO", "Sync", "Delta sync complete (cursor=$cursor, pushed=$totalPushed)")
         return true
     }
 
     private suspend fun bootstrapSnapshot(session: AuthSession, policy: ConflictResolutionPolicy) {
         val projects = apiClient.fetchProjects(session.serverUrl, session.bearerToken).projects
         val labels = apiClient.fetchLabels(session.serverUrl, session.bearerToken).labels
-        val tasks = apiClient.fetchTasks(session.serverUrl, session.bearerToken).tasks
-        val sections = if (sectionRepository != null) {
-            runCatching { apiClient.fetchSections(session.serverUrl, session.bearerToken).sections }.getOrDefault(emptyList())
-        } else emptyList()
-        val views = if (savedViewRepository != null) {
-            runCatching { apiClient.fetchViews(session.serverUrl, session.bearerToken).views }.getOrDefault(emptyList())
-        } else emptyList()
-        val fields = if (customFieldRepository != null) {
-            runCatching { apiClient.fetchFields(session.serverUrl, session.bearerToken).fields }.getOrDefault(emptyList())
-        } else emptyList()
+        val tasks = apiClient.fetchTasks(session.serverUrl, session.bearerToken, includeDeleted = true).tasks
+        val sectionsResult = if (sectionRepository != null) {
+            runCatching { apiClient.fetchSections(session.serverUrl, session.bearerToken).sections }
+        } else null
+        val viewsResult = if (savedViewRepository != null) {
+            runCatching { apiClient.fetchViews(session.serverUrl, session.bearerToken).views }
+        } else null
+        val fieldsResult = if (customFieldRepository != null) {
+            runCatching { apiClient.fetchFields(session.serverUrl, session.bearerToken).fields }
+        } else null
+        runCatching { apiClient.fetchWorkspaces(session.serverUrl, session.bearerToken).workspaces }
+            .onSuccess { wsList ->
+                _workspaces.value = wsList.map { ws ->
+                    WorkspaceInfo(
+                        id = ws.id,
+                        name = ws.name,
+                        colorHex = ws.color.ifBlank { "#3B82F6" },
+                        isDefault = ws.default
+                    )
+                }
+            }
+
+        val sections = sectionsResult?.getOrDefault(emptyList()).orEmpty()
+        val views = viewsResult?.getOrDefault(emptyList()).orEmpty()
+        val fields = fieldsResult?.getOrDefault(emptyList()).orEmpty()
 
         val byId = tasks.associateBy { it.id }
         val rootTasks = tasks.filter { it.parentId == null }
@@ -410,11 +528,60 @@ class DeltaSyncEngine(
                     )
                 )
             }
+
+            // Prune purged or stale-account local items that are not pending upload
+            projectRepository.reconcileAbsentProjectsInTx(projects.mapTo(HashSet()) { it.id })
+            labelRepository.reconcileAbsentLabelsInTx(labels.mapTo(HashSet()) { it.id })
+            taskRepository.reconcileAbsentTasksInTx(rootTasks.mapTo(HashSet()) { it.id })
+            subtaskRepository.reconcileAbsentSubtasksInTx(subtasks.mapTo(HashSet()) { it.id })
+            if (sectionsResult?.isSuccess == true) {
+                sectionRepository?.reconcileAbsentSectionsInTx(sections.mapTo(HashSet()) { it.id })
+            }
+            if (viewsResult?.isSuccess == true) {
+                savedViewRepository?.reconcileAbsentViewsInTx(views.mapTo(HashSet()) { it.id })
+            }
+            if (fieldsResult?.isSuccess == true) {
+                customFieldRepository?.reconcileAbsentFieldsInTx(fields.mapTo(HashSet()) { it.id })
+            }
         }
     }
 
-    private suspend fun applyIncomingSyncOps(ops: List<SyncOpDto>, policy: ConflictResolutionPolicy) {
-        if (ops.isEmpty()) return
+    private suspend fun applyPurgedEntities(purgedRefs: List<JsonElement>) {
+        if (purgedRefs.isEmpty()) return
+        taskRepository.runInWriteTransaction {
+            for (elem in purgedRefs) {
+                val obj = elem as? JsonObject
+                if (obj != null) {
+                    val entity = obj["entity"]?.asStr() ?: continue
+                    val entityId = obj["entityId"]?.asStr() ?: continue
+                    when (entity) {
+                        "task" -> {
+                            taskRepository.purgeTaskInTx(entityId)
+                            subtaskRepository.purgeSubtaskInTx(entityId)
+                        }
+                        "project" -> projectRepository.purgeProjectInTx(entityId)
+                        "label" -> labelRepository.purgeLabelInTx(entityId)
+                        "section" -> sectionRepository?.purgeSectionInTx(entityId)
+                        "view" -> savedViewRepository?.purgeViewInTx(entityId)
+                        "field" -> customFieldRepository?.purgeFieldInTx(entityId)
+                    }
+                } else {
+                    val legacyId = elem.asStr() ?: continue
+                    taskRepository.purgeTaskInTx(legacyId)
+                    subtaskRepository.purgeSubtaskInTx(legacyId)
+                    projectRepository.purgeProjectInTx(legacyId)
+                    labelRepository.purgeLabelInTx(legacyId)
+                    sectionRepository?.purgeSectionInTx(legacyId)
+                    savedViewRepository?.purgeViewInTx(legacyId)
+                    customFieldRepository?.purgeFieldInTx(legacyId)
+                }
+            }
+        }
+    }
+
+    private suspend fun applyIncomingSyncOps(ops: List<SyncOpDto>, policy: ConflictResolutionPolicy): Boolean {
+        if (ops.isEmpty()) return false
+        var needsSnapshotReconcile = false
         val grouped = ops.groupBy { it.entity to it.entityId }
         taskRepository.runInWriteTransaction {
             for ((key, entityOps) in grouped) {
@@ -427,10 +594,15 @@ class DeltaSyncEngine(
 
                 when (entity) {
                     "project" -> {
-                        val existing = projectRepository.getProjectByIdInTx(entityId)
+                        val existing = projectRepository.getProjectByIdIncludeDeletedInTx(entityId)
+                        val incomingName = fields["name"]?.asStr()?.let { dec("name", it) }
+                        val deletedAt = if ("deleted_at" in fields) fields["deleted_at"]?.asLongOrNull(null) else existing?.deletedAt
+                        if (existing == null && incomingName == null && deletedAt == null) {
+                            needsSnapshotReconcile = true
+                        }
                         val updated = ProjectItem(
                             id = entityId,
-                            name = fields["name"]?.asStr()?.let { dec("name", it) } ?: existing?.name ?: "Untitled List",
+                            name = incomingName ?: existing?.name ?: "Untitled List",
                             description = fields["description"]?.asStr()?.let { dec("description", it) } ?: existing?.description ?: "",
                             colorHex = fields["color"]?.asStr() ?: existing?.colorHex ?: "#2564CF",
                             iconName = if ("icon" in fields) {
@@ -597,11 +769,16 @@ class DeltaSyncEngine(
                                 existingTask?.completedAt ?: existingSubtask?.completedAt
                             }
 
+                            val incomingTitle = fields["title"]?.asStr()?.let { dec("title", it) }
+                            val deletedAt = if ("deleted_at" in fields) fields["deleted_at"]?.asLongOrNull(null) else existingTask?.deletedAt
+                            if (existingTask == null && existingSubtask == null && incomingTitle == null && deletedAt == null) {
+                                needsSnapshotReconcile = true
+                            }
                             val task = TaskItem(
                                 id = entityId,
                                 projectId = if ("project_id" in fields) fields["project_id"]?.asStrOrNull(null) else existingTask?.projectId,
                                 sectionId = if ("section_id" in fields) fields["section_id"]?.asStrOrNull(null) else existingTask?.sectionId,
-                                title = fields["title"]?.asStr()?.let { dec("title", it) } ?: existingTask?.title ?: existingSubtask?.title ?: "Task",
+                                title = incomingTitle ?: existingTask?.title ?: existingSubtask?.title ?: "Task",
                                 description = fields["description"]?.asStr()?.let { dec("description", it) } ?: existingTask?.description ?: "",
                                 priority = priority,
                                 isImportant = priority <= 2 || (existingTask?.isImportant == true && "priority" !in fields),
@@ -618,7 +795,7 @@ class DeltaSyncEngine(
                                 completedBy = if ("completed_by" in fields) fields["completed_by"]?.asStrOrNull(null) else existingTask?.completedBy,
                                 createdAt = fields["created_at"]?.asLong() ?: existingTask?.createdAt ?: existingSubtask?.createdAt ?: maxTs,
                                 updatedAt = maxTs,
-                                deletedAt = if ("deleted_at" in fields) fields["deleted_at"]?.asLongOrNull(null) else existingTask?.deletedAt
+                                deletedAt = deletedAt
                             )
                             taskRepository.applyRemoteTaskInTx(task, policy)
                             val labelIds = (fields["labels"] as? JsonArray)?.mapNotNull { it.asStr() }
@@ -650,6 +827,7 @@ class DeltaSyncEngine(
                 }
             }
         }
+        return needsSnapshotReconcile
     }
 
     private fun decrypt(
@@ -678,7 +856,7 @@ class DeltaSyncEngine(
         val rawStr = prim.contentOrNull ?: return rawElement
         if (OpenTodoE2eeCrypto.isCiphertext(rawStr)) return rawElement
         val isShared = if (entity == "project") {
-            projectRepository.getProjectByIdInTx(entityId)?.workspaceId != null
+            projectRepository.getProjectByIdIncludeDeletedInTx(entityId)?.workspaceId != null
         } else {
             false
         }
@@ -706,17 +884,40 @@ class DeltaSyncEngine(
         }.getOrDefault(emptyList())
     }
 
+    private fun isTransientOfflineError(err: Throwable): Boolean {
+        return err !is OpenTodoApiException || err.statusCode in setOf(502, 503, 504)
+    }
+
+    private suspend fun recordQueuedMutationFailure(
+        id: String,
+        retryCount: Int,
+        err: Throwable,
+        defaultMsg: String
+    ) {
+        val message = err.message ?: defaultMsg
+        if (isTransientOfflineError(err)) {
+            syncQueueRepository.deferDueToOffline(id, message)
+        } else {
+            syncQueueRepository.incrementRetry(id, retryCount, message)
+        }
+    }
+
     private suspend fun handleSyncFailure(err: Throwable) {
         val now = currentEpochMillis()
+        val offline = isTransientOfflineError(err)
+        val msg = err.message ?: "Offline"
         val targets = syncQueueRepository.getAllQueued().filter {
             it.status == "IN_FLIGHT" || (it.status == "PENDING" && it.next_attempt_at <= now)
         }
         targets.forEach {
-            syncQueueRepository.incrementRetry(it.id, it.retry_count, err.message ?: "Sync failed")
+            if (offline) {
+                syncQueueRepository.deferDueToOffline(it.id, msg)
+            } else {
+                syncQueueRepository.incrementRetry(it.id, it.retry_count, msg)
+            }
         }
-        val msg = err.message ?: "Offline"
         _syncStatus.value = _syncStatus.value.copy(
-            connectionStatus = if (err is OpenTodoApiException) ConnectionStatus.ERROR else ConnectionStatus.OFFLINE,
+            connectionStatus = if (offline) ConnectionStatus.OFFLINE else ConnectionStatus.ERROR,
             lastError = msg
         )
         debugLogRepository.log("WARN", "Sync", "Sync deferred: $msg")

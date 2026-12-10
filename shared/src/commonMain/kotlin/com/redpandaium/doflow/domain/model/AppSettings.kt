@@ -62,7 +62,15 @@ data class AppSettings(
     val pomodoroConfig: PomodoroConfig = PomodoroConfig(),
     val modules: ModuleFlags = ModuleFlags(),
     val showCompletedTasks: Boolean = true,
-    val defaultSortOption: TaskSortOption = TaskSortOption.MANUAL
+    val defaultSortOption: TaskSortOption = TaskSortOption.MANUAL,
+    val overlayListId: String = SmartListType.MY_DAY.stableId
+)
+
+data class WorkspaceInfo(
+    val id: String,
+    val name: String,
+    val colorHex: String = "#3B82F6",
+    val isDefault: Boolean = false
 )
 
 data class DebugLogItem(

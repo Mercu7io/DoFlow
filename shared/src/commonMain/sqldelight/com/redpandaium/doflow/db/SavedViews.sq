@@ -59,5 +59,13 @@ UPDATE SavedViews
 SET deleted_at = ?, updated_at = ?
 WHERE id = ?;
 
+selectAllIds:
+SELECT id
+FROM SavedViews;
+
+deleteSavedViewRow:
+DELETE FROM SavedViews
+WHERE id = ?;
+
 hardDeleteAllSavedViews:
 DELETE FROM SavedViews;

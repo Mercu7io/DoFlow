@@ -3,6 +3,7 @@ package com.redpandaium.doflow.desktop
 import java.io.File
 import java.io.RandomAccessFile
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.channels.FileChannel
@@ -76,7 +77,9 @@ class DesktopSingleInstance private constructor(
                 val port = runCatching { portFile.readText().trim().toIntOrNull() }.getOrNull()
                 if (port != null && port in 1..65535) {
                     runCatching {
-                        Socket(InetAddress.getLoopbackAddress(), port).use { s ->
+                        Socket().use { s ->
+                            s.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 1_500)
+                            s.soTimeout = 1_500
                             s.getOutputStream().write("FOCUS\n".toByteArray())
                             s.getOutputStream().flush()
                         }

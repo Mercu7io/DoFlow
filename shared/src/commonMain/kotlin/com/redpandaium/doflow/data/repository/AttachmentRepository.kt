@@ -16,11 +16,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
 class AttachmentRepository(
     private val database: DoFlowDatabase,
     private val apiClient: OpenTodoApiClient,
     private val authRepository: AuthRepository,
-    private val e2eeRepository: E2eeRepository
+    private val e2eeRepository: E2eeRepository,
+    private val syncQueueRepository: SyncQueueRepository? = null
 ) {
     private val queries = database.taskAttachmentsQueries
 
@@ -37,24 +42,35 @@ class AttachmentRepository(
 
         withContext(Dispatchers.IO) {
             database.transaction {
+                val remoteIds = hashSetOf<String>()
                 remote.forEach { dto ->
-                    val name = e2eeRepository.decryptField("attachment", dto.id, "name", dto.name)
-                    val mime = e2eeRepository.decryptField("attachment", dto.id, "mime", dto.mime)
-                    val url = e2eeRepository.decryptField("attachment", dto.id, "url", dto.url)
-                    queries.upsertTaskAttachment(
-                        id = dto.id,
-                        task_id = dto.taskId.ifBlank { taskId },
-                        name = name,
-                        kind = dto.kind,
-                        mime = mime,
-                        url = url,
-                        size = dto.size,
-                        sha256 = dto.sha256,
-                        uploaded = dto.uploaded,
-                        created_at = dto.createdAt,
-                        updated_at = dto.createdAt,
-                        deleted_at = dto.deletedAt
-                    )
+                    remoteIds.add(dto.id)
+                    if (syncQueueRepository?.hasQueuedForEntityInTx("attachment", dto.id) != true) {
+                        val name = e2eeRepository.decryptField("attachment", dto.id, "name", dto.name)
+                        val mime = e2eeRepository.decryptField("attachment", dto.id, "mime", dto.mime)
+                        val url = e2eeRepository.decryptField("attachment", dto.id, "url", dto.url)
+                        queries.upsertTaskAttachment(
+                            id = dto.id,
+                            task_id = dto.taskId.ifBlank { taskId },
+                            name = name,
+                            kind = dto.kind,
+                            mime = mime,
+                            url = url,
+                            size = dto.size,
+                            sha256 = dto.sha256,
+                            uploaded = dto.uploaded,
+                            created_at = dto.createdAt,
+                            updated_at = dto.createdAt,
+                            deleted_at = dto.deletedAt
+                        )
+                    }
+                }
+                queries.selectAttachmentsByTask(taskId).executeAsList().forEach { local ->
+                    if (local.id !in remoteIds &&
+                        syncQueueRepository?.hasQueuedForEntityInTx("attachment", local.id) != true
+                    ) {
+                        queries.deleteTaskAttachmentRow(local.id)
+                    }
                 }
             }
         }
@@ -99,8 +115,9 @@ class AttachmentRepository(
             }
         }
 
+        val localId = UuidGenerator.nextUuid()
         val item = TaskAttachmentItem(
-            id = UuidGenerator.nextUuid(),
+            id = localId,
             taskId = input.taskId,
             name = input.name,
             kind = "link",
@@ -108,7 +125,37 @@ class AttachmentRepository(
             createdAt = now,
             updatedAt = now
         )
-        saveLocal(item)
+        withContext(Dispatchers.IO) {
+            database.transaction {
+                queries.upsertTaskAttachment(
+                    id = item.id,
+                    task_id = item.taskId,
+                    name = item.name,
+                    kind = item.kind,
+                    mime = item.mime,
+                    url = item.url,
+                    size = item.size,
+                    sha256 = item.sha256,
+                    uploaded = item.uploaded,
+                    created_at = item.createdAt,
+                    updated_at = item.updatedAt,
+                    deleted_at = item.deletedAt
+                )
+                val payload = buildJsonObject {
+                    put("taskId", item.taskId)
+                    put("name", item.name)
+                    put("url", item.url)
+                }.toString()
+                syncQueueRepository?.enqueueInTransaction(
+                    entityType = "attachment",
+                    entityId = localId,
+                    fieldName = "create_link",
+                    payloadJson = payload,
+                    operationKind = "ATTACHMENT_LINK",
+                    timestampMillis = now
+                )
+            }
+        }
         return ValidationResult.Valid(item)
     }
 
@@ -150,19 +197,79 @@ class AttachmentRepository(
     suspend fun downloadAttachmentBytes(attachmentId: String): ByteArray? {
         val session = authRepository.session.value ?: return null
         return runCatching {
-            apiClient.downloadAttachmentContent(session.serverUrl, session.bearerToken, attachmentId)
+            val bytes = apiClient.downloadAttachmentContent(session.serverUrl, session.bearerToken, attachmentId)
+            if (bytes.size > MAX_ATTACHMENT_BYTES) null else bytes
         }.getOrNull()
+    }
+
+    companion object {
+        private const val MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
     }
 
     suspend fun deleteAttachment(attachmentId: String) {
         val session = authRepository.session.value
-        if (session != null) {
-            runCatching { apiClient.deleteAttachment(session.serverUrl, session.bearerToken, attachmentId) }
+        val deletedRemote = if (session != null) {
+            runCatching { apiClient.deleteAttachment(session.serverUrl, session.bearerToken, attachmentId) }.isSuccess
+        } else {
+            false
         }
         val now = currentEpochMillis()
         withContext(Dispatchers.IO) {
-            queries.softDeleteTaskAttachment(now, now, attachmentId)
+            database.transaction {
+                queries.softDeleteTaskAttachment(now, now, attachmentId)
+                if (!deletedRemote) {
+                    syncQueueRepository?.enqueueInTransaction(
+                        entityType = "attachment",
+                        entityId = attachmentId,
+                        fieldName = "delete",
+                        payloadJson = JsonPrimitive(attachmentId).toString(),
+                        operationKind = "ATTACHMENT_DELETE",
+                        timestampMillis = now
+                    )
+                }
+            }
         }
+    }
+
+    internal suspend fun pushQueuedLinkAttachment(
+        localId: String,
+        taskId: String,
+        name: String,
+        url: String
+    ) {
+        val session = authRepository.session.value ?: error("No active session")
+        val created = apiClient.createLinkAttachment(
+            serverUrl = session.serverUrl,
+            bearerToken = session.bearerToken,
+            taskId = taskId,
+            request = CreateLinkAttachmentRequestDto(name = name, url = url)
+        )
+        withContext(Dispatchers.IO) {
+            database.transaction {
+                if (created.id != localId) {
+                    queries.deleteTaskAttachmentRow(localId)
+                }
+                queries.upsertTaskAttachment(
+                    id = created.id,
+                    task_id = taskId,
+                    name = name,
+                    kind = created.kind.ifBlank { "link" },
+                    mime = created.mime,
+                    url = url,
+                    size = created.size,
+                    sha256 = created.sha256,
+                    uploaded = created.uploaded,
+                    created_at = created.createdAt.takeIf { it > 0L } ?: currentEpochMillis(),
+                    updated_at = currentEpochMillis(),
+                    deleted_at = created.deletedAt
+                )
+            }
+        }
+    }
+
+    internal suspend fun pushQueuedAttachmentDelete(attachmentId: String) {
+        val session = authRepository.session.value ?: error("No active session")
+        apiClient.deleteAttachment(session.serverUrl, session.bearerToken, attachmentId)
     }
 
     private suspend fun saveLocal(item: TaskAttachmentItem) = withContext(Dispatchers.IO) {

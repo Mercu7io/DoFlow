@@ -1,6 +1,7 @@
 package com.redpandaium.doflow.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,6 +31,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +46,7 @@ import com.redpandaium.doflow.resources.auth_continue_offline
 import com.redpandaium.doflow.resources.auth_email
 import com.redpandaium.doflow.resources.auth_health_fail
 import com.redpandaium.doflow.resources.auth_health_ok
+import com.redpandaium.doflow.resources.auth_http_warning
 import com.redpandaium.doflow.resources.auth_mode_credentials
 import com.redpandaium.doflow.resources.auth_mode_pat
 import com.redpandaium.doflow.resources.auth_password
@@ -47,9 +54,14 @@ import com.redpandaium.doflow.resources.auth_pat_token
 import com.redpandaium.doflow.resources.auth_server_url
 import com.redpandaium.doflow.resources.auth_sign_in_btn
 import com.redpandaium.doflow.resources.auth_sign_out_btn
+import com.redpandaium.doflow.resources.auth_sign_out_confirm_desc
+import com.redpandaium.doflow.resources.auth_sign_out_confirm_title
+import com.redpandaium.doflow.resources.auth_sign_out_remove_data_hint
+import com.redpandaium.doflow.resources.auth_sign_out_remove_data_label
 import com.redpandaium.doflow.resources.auth_subtitle
 import com.redpandaium.doflow.resources.auth_test_connection
 import com.redpandaium.doflow.resources.auth_title
+import com.redpandaium.doflow.resources.dialog_cancel
 import com.redpandaium.doflow.resources.doflow_logo
 import com.redpandaium.doflow.ui.i18n.toStringResource
 import com.redpandaium.doflow.ui.theme.DoFlowColors
@@ -60,10 +72,12 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun AuthDialog(
     viewModel: AuthViewModel,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSignedOut: (clearedLocalData: Boolean) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val session by viewModel.session.collectAsState()
+    var showSignOutConfirm by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -113,6 +127,17 @@ fun AuthDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                val trimmedUrl = uiState.serverUrl.trim().lowercase()
+                if (trimmedUrl.startsWith("http://") &&
+                    !trimmedUrl.startsWith("http://localhost") &&
+                    !trimmedUrl.startsWith("http://127.0.0.1")
+                ) {
+                    Text(
+                        text = stringResource(Res.string.auth_http_warning),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DoFlowColors.Amber
+                    )
+                }
 
                 if (uiState.authMode == AuthMode.CREDENTIALS) {
                     OutlinedTextField(
@@ -191,7 +216,10 @@ fun AuthDialog(
                         Text(stringResource(Res.string.auth_test_connection))
                     }
                     if (session != null) {
-                        TextButton(onClick = { viewModel.signOut() }) {
+                        TextButton(
+                            onClick = { showSignOutConfirm = true },
+                            enabled = !uiState.isLoading
+                        ) {
                             Text(
                                 stringResource(Res.string.auth_sign_out_btn),
                                 color = MaterialTheme.colorScheme.error
@@ -216,6 +244,85 @@ fun AuthDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(Res.string.auth_continue_offline))
+            }
+        }
+    )
+
+    if (showSignOutConfirm) {
+        SignOutConfirmDialog(
+            isLoading = uiState.isLoading,
+            onDismiss = { showSignOutConfirm = false },
+            onConfirm = { clearLocalData ->
+                viewModel.signOut(clearLocalData = clearLocalData) {
+                    showSignOutConfirm = false
+                    onSignedOut(clearLocalData)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun SignOutConfirmDialog(
+    isLoading: Boolean = false,
+    onDismiss: () -> Unit,
+    onConfirm: (clearLocalData: Boolean) -> Unit
+) {
+    var removeLocalData by remember { mutableStateOf(true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.auth_sign_out_confirm_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(Res.string.auth_sign_out_confirm_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = !isLoading) { removeLocalData = !removeLocalData }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Checkbox(
+                        checked = removeLocalData,
+                        onCheckedChange = { if (!isLoading) removeLocalData = it },
+                        enabled = !isLoading
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(Res.string.auth_sign_out_remove_data_label),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = stringResource(Res.string.auth_sign_out_remove_data_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(removeLocalData) },
+                enabled = !isLoading,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) {
+                Text(stringResource(Res.string.auth_sign_out_btn))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isLoading) {
+                Text(stringResource(Res.string.dialog_cancel))
             }
         }
     )

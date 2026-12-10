@@ -39,7 +39,9 @@ WHERE status != 'DONE';
 countActiveForEntity:
 SELECT COUNT(*)
 FROM SyncQueue
-WHERE entity_type = ? AND entity_id = ? AND status IN ('PENDING', 'IN_FLIGHT');
+WHERE entity_type = ? AND entity_id = ?
+  AND status IN ('PENDING', 'IN_FLIGHT', 'FAILED')
+  AND retry_count < max_retries;
 
 selectLatestPendingActivity:
 SELECT COALESCE(MAX(client_timestamp), 0)
@@ -48,7 +50,7 @@ WHERE status IN ('PENDING', 'FAILED');
 
 deletePendingByKey:
 DELETE FROM SyncQueue
-WHERE entity_type = ? AND entity_id = ? AND field_name = ? AND operation_kind = ? AND status = 'PENDING';
+WHERE entity_type = ? AND entity_id = ? AND field_name = ? AND operation_kind = ? AND status IN ('PENDING', 'FAILED');
 
 enqueueMutation:
 INSERT OR REPLACE INTO SyncQueue(
@@ -80,6 +82,13 @@ SET retry_count = retry_count + 1,
     next_attempt_at = ?
 WHERE id = ?;
 
+deferOfflineRetry:
+UPDATE SyncQueue
+SET status = 'PENDING',
+    last_error = ?,
+    next_attempt_at = ?
+WHERE id = ?;
+
 deleteQueuedById:
 DELETE FROM SyncQueue
 WHERE id = ?;
@@ -88,6 +97,10 @@ resetInFlightMutations:
 UPDATE SyncQueue
 SET status = 'PENDING'
 WHERE status = 'IN_FLIGHT';
+
+deleteQueuedForEntity:
+DELETE FROM SyncQueue
+WHERE entity_type = ? AND entity_id = ?;
 
 clearSyncQueue:
 DELETE FROM SyncQueue;

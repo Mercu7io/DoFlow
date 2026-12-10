@@ -130,6 +130,20 @@ class CustomFieldRepository(
         }
     }
 
+    internal fun purgeFieldInTx(fieldId: String) {
+        queries.deleteFieldValuesByFieldId(fieldId)
+        queries.deleteFieldDefinitionRow(fieldId)
+        syncQueueRepository.deleteQueuedForEntityInTx("field", fieldId)
+    }
+
+    internal fun reconcileAbsentFieldsInTx(remoteFieldIds: Set<String>) {
+        queries.selectAllIds().executeAsList().forEach { localId ->
+            if (localId !in remoteFieldIds && !syncQueueRepository.hasQueuedForEntityInTx("field", localId)) {
+                purgeFieldInTx(localId)
+            }
+        }
+    }
+
     private fun CustomFieldDefinitions.toDomain(): CustomFieldDefinitionItem = CustomFieldDefinitionItem(
         id = id,
         projectId = project_id,

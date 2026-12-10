@@ -55,6 +55,15 @@ SELECT *
 FROM Projects
 WHERE id = ? AND deleted_at IS NULL;
 
+selectByIdIncludeDeleted:
+SELECT *
+FROM Projects
+WHERE id = ?;
+
+selectAllIds:
+SELECT id
+FROM Projects;
+
 upsertProject:
 INSERT OR REPLACE INTO Projects(
     id,
@@ -85,6 +94,10 @@ WHERE id = ?;
 softDeleteProject:
 UPDATE Projects
 SET deleted_at = ?, updated_at = ?
+WHERE id = ?;
+
+deleteProjectRow:
+DELETE FROM Projects
 WHERE id = ?;
 
 hardDeleteAllProjects:

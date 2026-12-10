@@ -236,6 +236,19 @@ class SubtaskRepository(
         queries.deleteSubtaskRow(subtaskId)
     }
 
+    internal fun purgeSubtaskInTx(subtaskId: String) {
+        queries.deleteSubtaskRow(subtaskId)
+        syncQueueRepository.deleteQueuedForEntityInTx("task", subtaskId)
+    }
+
+    internal fun reconcileAbsentSubtasksInTx(remoteSubtaskIds: Set<String>) {
+        queries.selectAllIds().executeAsList().forEach { localId ->
+            if (localId !in remoteSubtaskIds && !syncQueueRepository.hasQueuedForEntityInTx("task", localId)) {
+                purgeSubtaskInTx(localId)
+            }
+        }
+    }
+
     suspend fun removeSubtaskRow(subtaskId: String) = withContext(Dispatchers.IO) {
         removeSubtaskRowInTx(subtaskId)
     }

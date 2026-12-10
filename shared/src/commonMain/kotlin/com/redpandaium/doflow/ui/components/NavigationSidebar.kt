@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -29,6 +28,7 @@ import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PersonOutline
@@ -301,7 +301,7 @@ fun NavigationSidebar(
                     item(key = "smart_tasks") {
                         SidebarRow(
                             title = stringResource(Res.string.smart_tasks),
-                            icon = Icons.AutoMirrored.Rounded.FactCheck,
+                            icon = Icons.Rounded.Inbox,
                             accent = DoFlowColors.Violet,
                             count = smartListCounts.tasks,
                             selected = selection == TaskListSelection.Smart(SmartListType.TASKS),

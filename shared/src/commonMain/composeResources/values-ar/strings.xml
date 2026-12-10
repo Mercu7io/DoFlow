@@ -9,7 +9,7 @@
     <string name="smart_important">مهم</string>
     <string name="smart_planned">المخطط لها</string>
     <string name="smart_assigned">مسندة إليّ</string>
-    <string name="smart_tasks">المهام</string>
+    <string name="smart_tasks">البريد الوارد</string>
 
     <string name="nav_custom_lists">القوائم</string>
     <string name="nav_new_list">+ قائمة جديدة</string>
@@ -291,4 +291,10 @@
     <string name="widget_show_completed">إظهار المهام المكتملة</string>
     <string name="widget_show_details">إظهار تفاصيل المهام</string>
     <string name="widget_done">تم</string>
+    <string name="auth_manage_account_btn">تبديل الحساب</string>
+    <string name="auth_sign_out_confirm_title">تسجيل الخروج من OpenTodo؟</string>
+    <string name="auth_sign_out_confirm_desc">سيتم قطع اتصالك بالخادم. اختر ما إذا كنت تريد حذف القوائم والمهام والمهام الفرعية المخزنة مؤقتًا من هذا الجهاز.</string>
+    <string name="auth_sign_out_remove_data_label">إزالة جميع البيانات المحلية من هذا الجهاز</string>
+    <string name="auth_sign_out_remove_data_hint">موصى به عند تبديل الحسابات لمسح القوائم والمهام السابقة قبل مزامنة الحساب الجديد.</string>
+    <string name="auth_http_warning">تحذير: يُرسل HTTP الرموز بدون تشفير. يُفضّل استخدام HTTPS خارج الشبكات المحلية الموثوقة.</string>
 </resources>

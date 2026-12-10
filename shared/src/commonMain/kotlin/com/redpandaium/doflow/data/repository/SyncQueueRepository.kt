@@ -106,8 +106,22 @@ class SyncQueueRepository(
             )
         }
 
+    /** Defers a mutation after a transient offline/gateway error without consuming retry budget. */
+    suspend fun deferDueToOffline(id: String, errorMessage: String, cooldownMillis: Long = 5_000L) =
+        withContext(Dispatchers.IO) {
+            queries.deferOfflineRetry(
+                last_error = errorMessage.take(500),
+                next_attempt_at = currentEpochMillis() + cooldownMillis,
+                id = id
+            )
+        }
+
     suspend fun resetInFlightMutations() = withContext(Dispatchers.IO) {
         queries.resetInFlightMutations()
+    }
+
+    internal fun deleteQueuedForEntityInTx(entityType: String, entityId: String) {
+        queries.deleteQueuedForEntity(entityType, entityId)
     }
 
     suspend fun clearAll() = withContext(Dispatchers.IO) {

@@ -9,7 +9,7 @@
     <string name="smart_important">Importante</string>
     <string name="smart_planned">Planejado</string>
     <string name="smart_assigned">Atribuído a mim</string>
-    <string name="smart_tasks">Tarefas</string>
+    <string name="smart_tasks">Caixa de entrada</string>
 
     <string name="nav_custom_lists">Listas</string>
     <string name="nav_new_list">+ Nova lista</string>
@@ -291,4 +291,10 @@
     <string name="widget_show_completed">Mostrar tarefas concluídas</string>
     <string name="widget_show_details">Mostrar detalhes das tarefas</string>
     <string name="widget_done">Concluído</string>
+    <string name="auth_manage_account_btn">Trocar de conta</string>
+    <string name="auth_sign_out_confirm_title">Sair do OpenTodo?</string>
+    <string name="auth_sign_out_confirm_desc">Você será desconectado do servidor. Escolha se deseja excluir as listas, tarefas e subtarefas em cache deste dispositivo.</string>
+    <string name="auth_sign_out_remove_data_label">Remover todos os dados locais deste dispositivo</string>
+    <string name="auth_sign_out_remove_data_hint">Recomendado ao trocar de conta para limpar listas e tarefas antigas antes de sincronizar a nova conta.</string>
+    <string name="auth_http_warning">Aviso: HTTP envia tokens sem criptografia. Prefira HTTPS fora de redes locais confiáveis.</string>
 </resources>

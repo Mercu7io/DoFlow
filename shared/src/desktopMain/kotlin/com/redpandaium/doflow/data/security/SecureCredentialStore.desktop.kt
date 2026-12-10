@@ -109,9 +109,16 @@ actual class PlatformSecureCredentialStore(
                     rawBytes
                 }
                 fallbackFile.writeBytes(protected)
+                runCatching {
+                    fallbackFile.setReadable(false, false)
+                    fallbackFile.setReadable(true, true)
+                    fallbackFile.setWritable(false, false)
+                    fallbackFile.setWritable(true, true)
+                }
             } else if (fallbackFile.exists()) {
                 fallbackFile.delete()
             }
+            Unit
         }
 
     actual override suspend fun loadCredentials(): StoredCredentialsPayload? =

@@ -69,6 +69,14 @@ UPDATE Subtasks
 SET deleted_at = ?, updated_at = ?
 WHERE id = ?;
 
+selectAllIds:
+SELECT id
+FROM Subtasks;
+
+deleteSubtasksByTaskId:
+DELETE FROM Subtasks
+WHERE task_id = ?;
+
 deleteSubtaskRow:
 DELETE FROM Subtasks
 WHERE id = ?;

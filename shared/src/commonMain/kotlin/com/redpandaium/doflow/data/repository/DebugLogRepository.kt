@@ -35,10 +35,11 @@ class DebugLogRepository(
 
     suspend fun log(level: String, tag: String, message: String) = withContext(Dispatchers.IO) {
         runCatching {
+            val clean = sanitize(message).take(2000)
             queries.insertLog(
                 level = level,
                 tag = tag,
-                message = message.take(2000),
+                message = clean,
                 created_at = currentEpochMillis()
             )
         }
@@ -52,12 +53,25 @@ class DebugLogRepository(
             appendLine("Entries: ${rows.size}")
             appendLine()
             for (row in rows) {
-                appendLine("[${formatLocalDateTimeShort(row.created_at)}] [${row.level}] [${row.tag}] ${row.message}")
+                appendLine("[${formatLocalDateTimeShort(row.created_at)}] [${row.level}] [${row.tag}] ${sanitize(row.message)}")
             }
         }
     }
 
+    private fun sanitize(raw: String): String {
+        return raw
+            .replace(BEARER_REGEX, "$1[REDACTED]")
+            .replace(SECRET_PARAM_REGEX, "$1[REDACTED]")
+            .replace(OPENTODO_TOKEN_REGEX, "ot_[REDACTED]")
+    }
+
     suspend fun clearLogs() = withContext(Dispatchers.IO) {
         queries.clearDebugLogs()
+    }
+
+    private companion object {
+        val BEARER_REGEX = Regex("(?i)(Bearer\\s+)[A-Za-z0-9._\\-+/=]+")
+        val SECRET_PARAM_REGEX = Regex("(?i)((?:password|passphrase|secret|token|cookie)\\s*[:=]\\s*)[^\\s,;\"'}]+")
+        val OPENTODO_TOKEN_REGEX = Regex("ot_[A-Za-z0-9_\\-]{8,}")
     }
 }

@@ -2,11 +2,9 @@ package com.redpandaium.doflow.desktop
 
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Notification
@@ -16,7 +14,6 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import com.redpandaium.doflow.data.repository.TaskRepository
-import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.di.initDoFlowKoin
 import com.redpandaium.doflow.di.shutdownDoFlowKoin
 import com.redpandaium.doflow.resources.Res
@@ -31,34 +28,39 @@ import com.redpandaium.doflow.ui.DoFlowApp
 import com.redpandaium.doflow.ui.viewmodel.MainShellViewModel
 import com.redpandaium.doflow.util.currentEpochMillis
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.core.context.GlobalContext
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.SwingUtilities
 
 fun main() {
     val singleInstance = DesktopSingleInstance.acquireOrSignalExisting() ?: return
     initDoFlowKoin()
+    val shutdownOnce = AtomicBoolean(false)
+    val releaseResources = {
+        if (shutdownOnce.compareAndSet(false, true)) {
+            singleInstance.release()
+            shutdownDoFlowKoin()
+        }
+    }
+    Runtime.getRuntime().addShutdownHook(Thread({ releaseResources() }, "DoFlow-ShutdownHook"))
 
     application {
         val koin = remember { GlobalContext.get() }
         val shellViewModel = remember { koin.get<MainShellViewModel>() }
         val taskRepository = remember { koin.get<TaskRepository>() }
-        val syncEngine = remember { koin.get<DeltaSyncEngine>() }
-        val settings by shellViewModel.settings.collectAsState()
-        val scope = rememberCoroutineScope()
 
         var isMainWindowVisible by remember { mutableStateOf(true) }
         var isOverlayVisible by remember { mutableStateOf(false) }
 
         val trayState = rememberTrayState()
         val trayIcon = painterResource(Res.drawable.doflow_logo)
+        val mainWindowState = rememberWindowState(width = 1140.dp, height = 740.dp)
 
         val shutdownAndExit = {
-            singleInstance.release()
-            shutdownDoFlowKoin()
+            releaseResources()
             exitApplication()
         }
 
@@ -74,18 +76,20 @@ fun main() {
             }
         }
 
-        // Windows Tray Reminder Notification Monitor
+        // Windows Tray Reminder Notification Monitor (bounded deduplication map to avoid unbounded growth)
         LaunchedEffect(Unit) {
-            val notified = mutableSetOf<String>()
+            val notified = mutableMapOf<String, Long>()
             while (true) {
                 val now = currentEpochMillis()
+                notified.entries.removeAll { (_, seenAt) -> now - seenAt > 7_200_000L }
                 val dueReminders = runCatching {
                     taskRepository.getTasksWithPendingReminders()
                 }.getOrDefault(emptyList())
                 for (task in dueReminders) {
                     val remAt = task.reminderAt ?: continue
                     val key = "${task.id}:$remAt"
-                    if (remAt <= now && remAt >= now - 3_600_000L && notified.add(key)) {
+                    if (remAt <= now && remAt >= now - 3_600_000L && !notified.containsKey(key)) {
+                        notified[key] = now
                         val notifTitle = runCatching { getString(Res.string.notif_reminder_title) }
                             .getOrDefault("DoFlow Reminder")
                         trayState.sendNotification(Notification(notifTitle, task.title, Notification.Type.Info))
@@ -111,7 +115,7 @@ fun main() {
                 )
                 Item(
                     text = stringResource(Res.string.tray_sync_now),
-                    onClick = { scope.launch { syncEngine.syncNow(forceFullResync = false) } }
+                    onClick = { shellViewModel.triggerManualSync() }
                 )
                 Separator()
                 Item(
@@ -121,31 +125,33 @@ fun main() {
             }
         )
 
-        if (isMainWindowVisible) {
-            val mainWindowState = rememberWindowState(width = 1140.dp, height = 740.dp)
-            Window(
-                onCloseRequest = {
-                    if (isOverlayVisible) {
-                        isMainWindowVisible = false
-                    } else {
-                        shutdownAndExit()
-                    }
-                },
-                state = mainWindowState,
-                title = stringResource(Res.string.app_name),
-                icon = trayIcon
-            ) {
-                DoFlowApp(
-                    showPinMiniWidgetButton = true,
-                    onPinMiniWidget = { isOverlayVisible = true }
-                )
-            }
+        Window(
+            visible = isMainWindowVisible,
+            onCloseRequest = {
+                if (isOverlayVisible) {
+                    isMainWindowVisible = false
+                } else {
+                    shutdownAndExit()
+                }
+            },
+            state = mainWindowState,
+            title = stringResource(Res.string.app_name),
+            icon = trayIcon
+        ) {
+            DoFlowApp(
+                showPinMiniWidgetButton = true,
+                onPinMiniWidget = { isOverlayVisible = true }
+            )
         }
 
         if (isOverlayVisible) {
             CompactOverlayWindow(
                 onCloseOverlay = { isOverlayVisible = false },
-                onShowMainWindow = { isMainWindowVisible = true }
+                onShowMainWindow = { isMainWindowVisible = true },
+                onOpenTaskInMain = { listId, taskId ->
+                    shellViewModel.openTaskFromWidget(listId, taskId)
+                    isMainWindowVisible = true
+                }
             )
         }
     }

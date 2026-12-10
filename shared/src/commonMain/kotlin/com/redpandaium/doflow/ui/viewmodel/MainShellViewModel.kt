@@ -173,7 +173,7 @@ class MainShellViewModel(
 
     fun triggerManualSync() {
         scope.launch {
-            syncEngine.syncNow(forceFullResync = false)
+            syncEngine.syncNow(forceFullResync = false, reconcileSnapshot = true)
         }
     }
 

@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dock
 import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -41,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -95,12 +98,38 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
-import java.awt.Toolkit
+import java.awt.GraphicsEnvironment
+import java.awt.Rectangle
+
+private fun computeDesktopWorkAreaDp(): Rectangle {
+    return runCatching {
+        val ge = GraphicsEnvironment.getLocalGraphicsEnvironment()
+        val maxBounds = ge.maximumWindowBounds
+        val tx = ge.defaultScreenDevice.defaultConfiguration.defaultTransform
+        val scaleX = tx.scaleX.coerceAtLeast(1.0)
+        val scaleY = tx.scaleY.coerceAtLeast(1.0)
+        // maximumWindowBounds is in user/logical space on scaled Windows JVMs (Java 9+), or physical on 1.0
+        // If screen bounds match scaled size, divide only if physical pixels exceed logical scale
+        val modeWidth = ge.defaultScreenDevice.displayMode.width
+        val isLogical = scaleX == 1.0 || maxBounds.width <= (modeWidth / scaleX + 16)
+        if (isLogical) {
+            maxBounds
+        } else {
+            Rectangle(
+                (maxBounds.x / scaleX).toInt(),
+                (maxBounds.y / scaleY).toInt(),
+                (maxBounds.width / scaleX).toInt(),
+                (maxBounds.height / scaleY).toInt()
+            )
+        }
+    }.getOrDefault(Rectangle(0, 0, 1280, 720))
+}
 
 @Composable
 fun CompactOverlayWindow(
     onCloseOverlay: () -> Unit,
-    onShowMainWindow: () -> Unit
+    onShowMainWindow: () -> Unit,
+    onOpenTaskInMain: (listId: String?, taskId: String) -> Unit = { _, _ -> }
 ) {
     val taskRepository: TaskRepository = koinInject()
     val projectRepository: ProjectRepository = koinInject()
@@ -113,15 +142,21 @@ fun CompactOverlayWindow(
     val projects by projectRepository.observeActiveProjects().collectAsState(initial = emptyList())
     val session by authRepository.session.collectAsState()
 
-    val screenSize = remember { Toolkit.getDefaultToolkit().screenSize }
+    val workArea = remember { computeDesktopWorkAreaDp() }
     val overlayWidth = 340
     val overlayHeight = 470
+    val rightX = (workArea.x + workArea.width - overlayWidth - 16).coerceAtLeast(workArea.x + 8)
+    val leftX = workArea.x + 16
+    val topY = workArea.y + 48
     val windowState = rememberWindowState(
         size = DpSize(overlayWidth.dp, overlayHeight.dp),
-        position = WindowPosition((screenSize.width - overlayWidth - 28).dp, 72.dp)
+        position = WindowPosition(rightX.dp, topY.dp)
     )
 
-    var selectedListId by remember { mutableStateOf(SmartListType.MY_DAY.stableId) }
+    var selectedListId by remember { mutableStateOf(settings.overlayListId) }
+    LaunchedEffect(settings.overlayListId) {
+        selectedListId = settings.overlayListId
+    }
     val selection = remember(selectedListId) {
         SmartListType.fromStableId(selectedListId)
             ?.let { TaskListSelection.Smart(it) }
@@ -211,6 +246,7 @@ fun CompactOverlayWindow(
                                                     onClick = {
                                                         selectedListId = smart.stableId
                                                         selectorExpanded = false
+                                                        scope.launch { settingsRepository.updateOverlayListId(smart.stableId) }
                                                     }
                                                 )
                                             }
@@ -221,6 +257,7 @@ fun CompactOverlayWindow(
                                                     onClick = {
                                                         selectedListId = proj.id
                                                         selectorExpanded = false
+                                                        scope.launch { settingsRepository.updateOverlayListId(proj.id) }
                                                     }
                                                 )
                                             }
@@ -240,7 +277,8 @@ fun CompactOverlayWindow(
                                     }
                                     IconButton(
                                         onClick = {
-                                            windowState.position = WindowPosition(16.dp, 64.dp)
+                                            val area = computeDesktopWorkAreaDp()
+                                            windowState.position = WindowPosition((area.x + 16).dp, (area.y + 48).dp)
                                         },
                                         modifier = Modifier.size(28.dp)
                                     ) {
@@ -253,7 +291,9 @@ fun CompactOverlayWindow(
                                     }
                                     IconButton(
                                         onClick = {
-                                            windowState.position = WindowPosition((screenSize.width - overlayWidth - 16).dp, 64.dp)
+                                            val area = computeDesktopWorkAreaDp()
+                                            val rx = (area.x + area.width - overlayWidth - 16).coerceAtLeast(area.x + 8)
+                                            windowState.position = WindowPosition(rx.dp, (area.y + 48).dp)
                                         },
                                         modifier = Modifier.size(28.dp)
                                     ) {
@@ -265,7 +305,7 @@ fun CompactOverlayWindow(
                                         )
                                     }
                                     IconButton(
-                                        onClick = { scope.launch { syncEngine.syncNow() } },
+                                        onClick = { scope.launch { syncEngine.syncNow(forceFullResync = false, reconcileSnapshot = true) } },
                                         modifier = Modifier.size(28.dp)
                                     ) {
                                         Icon(
@@ -397,22 +437,26 @@ fun CompactOverlayWindow(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clickable {
-                                                        scope.launch {
-                                                            val completed = taskRepository.toggleTaskCompletion(task.id, session?.user?.id)
-                                                            if (completed && settings.completionSoundEnabled) {
-                                                                soundEffects.playCompletionChime()
-                                                            }
-                                                        }
-                                                    }
+                                                    .clickable { onOpenTaskInMain(selectedListId, task.id) }
                                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(18.dp)
+                                                        .size(20.dp)
                                                         .clip(CircleShape)
-                                                        .border(1.5.dp, DoFlowColors.Cobalt, CircleShape),
+                                                        .border(1.5.dp, DoFlowColors.Cobalt, CircleShape)
+                                                        .clickable {
+                                                            scope.launch {
+                                                                val (completed, _) = taskRepository.toggleTaskCompletionWithNextDue(
+                                                                    task.id,
+                                                                    session?.user?.id
+                                                                )
+                                                                if (completed && settings.completionSoundEnabled) {
+                                                                    soundEffects.playCompletionChime()
+                                                                }
+                                                            }
+                                                        },
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     if (task.isCompleted) {
@@ -439,6 +483,18 @@ fun CompactOverlayWindow(
                                                             maxLines = 1
                                                         )
                                                     }
+                                                }
+                                                IconButton(
+                                                    onClick = { scope.launch { taskRepository.toggleImportant(task.id) } },
+                                                    modifier = Modifier.size(26.dp)
+                                                ) {
+                                                    val starred = task.isImportant || task.priority <= 2
+                                                    Icon(
+                                                        imageVector = if (starred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                                        contentDescription = null,
+                                                        tint = if (starred) DoFlowColors.Crimson else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
                                                 }
                                             }
                                         }

@@ -2,12 +2,14 @@ package com.redpandaium.doflow.data.security
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -42,15 +44,33 @@ actual class PlatformSecureCredentialStore(
         withContext(Dispatchers.IO) {
             val ivB64 = prefs.getString(KEY_IV, null) ?: return@withContext null
             val ctB64 = prefs.getString(KEY_CIPHERTEXT, null) ?: return@withContext null
-            runCatching {
+            try {
                 val iv = Base64.decode(ivB64, Base64.NO_WRAP)
                 val ct = Base64.decode(ctB64, Base64.NO_WRAP)
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
                 val plaintext = cipher.doFinal(ct).decodeToString()
                 json.decodeFromString<StoredCredentialsPayload>(plaintext)
-            }.getOrNull()
+            } catch (e: KeyPermanentlyInvalidatedException) {
+                resetCorruptedKeyAndPrefs()
+                null
+            } catch (e: GeneralSecurityException) {
+                resetCorruptedKeyAndPrefs()
+                null
+            } catch (_: Exception) {
+                null
+            }
         }
+
+    private fun resetCorruptedKeyAndPrefs() {
+        runCatching {
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            if (ks.containsAlias(KEY_ALIAS)) {
+                ks.deleteEntry(KEY_ALIAS)
+            }
+        }
+        prefs.edit().clear().apply()
+    }
 
     actual override suspend fun clearCredentials() = withContext(Dispatchers.IO) {
         prefs.edit().clear().apply()

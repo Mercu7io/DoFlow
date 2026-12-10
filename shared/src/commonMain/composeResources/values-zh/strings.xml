@@ -9,7 +9,7 @@
     <string name="smart_important">重要</string>
     <string name="smart_planned">已计划</string>
     <string name="smart_assigned">分配给我</string>
-    <string name="smart_tasks">任务</string>
+    <string name="smart_tasks">收件箱</string>
 
     <string name="nav_custom_lists">列表</string>
     <string name="nav_new_list">+ 新建列表</string>
@@ -291,4 +291,10 @@
     <string name="widget_show_completed">显示已完成任务</string>
     <string name="widget_show_details">显示任务详情</string>
     <string name="widget_done">完成</string>
+    <string name="auth_manage_account_btn">切换账号</string>
+    <string name="auth_sign_out_confirm_title">退出登录 OpenTodo？</string>
+    <string name="auth_sign_out_confirm_desc">您将断开与服务器的连接。请选择是否从此设备中删除本地缓存的清单、任务和子任务。</string>
+    <string name="auth_sign_out_remove_data_label">从此设备删除所有本地数据</string>
+    <string name="auth_sign_out_remove_data_hint">切换账号时建议勾选，以便在同步新账号前清除旧清单和任务。</string>
+    <string name="auth_http_warning">警告：HTTP 会以明文传输令牌。在受信任的本地网络之外请优先使用 HTTPS。</string>
 </resources>

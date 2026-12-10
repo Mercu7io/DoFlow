@@ -19,7 +19,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 sealed interface AuthActionResult {
-    data class Success(val session: AuthSession) : AuthActionResult
+    data class Success(
+        val session: AuthSession,
+        val switchedAccount: Boolean = false
+    ) : AuthActionResult
     data class ValidationFailed(val errors: List<ValidationError>) : AuthActionResult
     data class RemoteError(val code: String, val message: String) : AuthActionResult
 }
@@ -75,7 +78,14 @@ class AuthRepository(
             } ?: UserProfile(id = "", name = input.emailOrUsername, email = input.emailOrUsername)
 
             val now = currentEpochMillis()
-            val existingE2eeKey = credentialStore.loadCredentials()?.e2eeAccountKeyB64
+            val (existingE2eeKey, switchedAccount) = resolveAccountContinuity(
+                newServerUrl = input.serverUrl,
+                newUserId = profile.id,
+                newEmailOrUser = input.emailOrUsername
+            )
+            if (switchedAccount) {
+                settingsRepository.resetSyncState()
+            }
             credentialStore.saveCredentials(
                 StoredCredentialsPayload(
                     serverUrl = input.serverUrl,
@@ -98,7 +108,7 @@ class AuthRepository(
             )
             _session.value = newSession
             debugLogRepository.log("INFO", "Auth", "Authenticated via credentials as ${profile.email}")
-            AuthActionResult.Success(newSession)
+            AuthActionResult.Success(newSession, switchedAccount = switchedAccount)
         } catch (e: OpenTodoApiException) {
             debugLogRepository.log("ERROR", "Auth", "Credentials login failed (${e.errorCode}): ${e.message}")
             AuthActionResult.RemoteError(e.errorCode, e.message)
@@ -125,7 +135,14 @@ class AuthRepository(
                 UserProfile(id = it.id, name = it.name.ifBlank { it.email }, email = it.email, role = it.role)
             }
             val now = currentEpochMillis()
-            val existingE2eeKey = credentialStore.loadCredentials()?.e2eeAccountKeyB64
+            val (existingE2eeKey, switchedAccount) = resolveAccountContinuity(
+                newServerUrl = input.serverUrl,
+                newUserId = profile?.id,
+                newEmailOrUser = profile?.email
+            )
+            if (switchedAccount) {
+                settingsRepository.resetSyncState()
+            }
             credentialStore.saveCredentials(
                 StoredCredentialsPayload(
                     serverUrl = input.serverUrl,
@@ -148,7 +165,7 @@ class AuthRepository(
             )
             _session.value = newSession
             debugLogRepository.log("INFO", "Auth", "Authenticated via PAT (${profile?.email ?: "token"})")
-            AuthActionResult.Success(newSession)
+            AuthActionResult.Success(newSession, switchedAccount = switchedAccount)
         } catch (e: OpenTodoApiException) {
             debugLogRepository.log("ERROR", "Auth", "PAT login failed (${e.errorCode}): ${e.message}")
             AuthActionResult.RemoteError(e.errorCode, e.message)
@@ -210,7 +227,36 @@ class AuthRepository(
     suspend fun logout() {
         credentialStore.clearCredentials()
         settingsRepository.saveUserProfile(null)
+        settingsRepository.resetSyncState()
         _session.value = null
         debugLogRepository.log("INFO", "Auth", "Signed out and cleared encrypted credentials")
+    }
+
+    /**
+     * Checks whether the new sign-in targets a different server or user than any stored
+     * session so we never carry over stale E2EE keys or sync cursors across accounts.
+     */
+    private suspend fun resolveAccountContinuity(
+        newServerUrl: String,
+        newUserId: String?,
+        newEmailOrUser: String?
+    ): Pair<String?, Boolean> {
+        val previous = credentialStore.loadCredentials() ?: return null to false
+        val previousProfile = settingsRepository.getCachedUserProfile()
+        val sameServer = previous.serverUrl.trim().trimEnd('/')
+            .equals(newServerUrl.trim().trimEnd('/'), ignoreCase = true)
+        val sameUser = when {
+            !previousProfile?.id.isNullOrBlank() && !newUserId.isNullOrBlank() ->
+                previousProfile.id == newUserId
+            !previous.usernameOrEmail.isNullOrBlank() && !newEmailOrUser.isNullOrBlank() ->
+                previous.usernameOrEmail.equals(newEmailOrUser.trim(), ignoreCase = true)
+            else -> false
+        }
+        val sameAccount = sameServer && sameUser
+        return if (sameAccount) {
+            previous.e2eeAccountKeyB64 to false
+        } else {
+            null to true
+        }
     }
 }

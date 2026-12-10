@@ -91,6 +91,26 @@ class ProjectRepository(
         }
     }
 
+    internal fun getProjectByIdIncludeDeletedInTx(projectId: String): ProjectItem? {
+        return queries.selectByIdIncludeDeleted(projectId).executeAsOneOrNull()?.let { row ->
+            ProjectItem(
+                id = row.id,
+                name = row.name,
+                description = row.description,
+                colorHex = row.color_hex,
+                iconName = row.icon_name,
+                position = row.position,
+                archived = row.archived,
+                status = row.status,
+                parentId = row.parent_id,
+                workspaceId = row.workspace_id,
+                createdAt = row.created_at,
+                updatedAt = row.updated_at,
+                deletedAt = row.deleted_at
+            )
+        }
+    }
+
     suspend fun getProjectById(projectId: String): ProjectItem? = withContext(Dispatchers.IO) {
         getProjectByIdInTx(projectId)
     }
@@ -223,15 +243,14 @@ class ProjectRepository(
         policy: ConflictResolutionPolicy,
         authoritativeSnapshot: Boolean = false
     ) {
-        val local = queries.selectById(remote.id).executeAsOneOrNull()
+        val local = queries.selectByIdIncludeDeleted(remote.id).executeAsOneOrNull()
         val hasPendingLocal = syncQueueRepository.hasQueuedForEntityInTx("project", remote.id)
         val shouldApply = when {
             local == null -> true
             policy == ConflictResolutionPolicy.SERVER_WINS -> true
             hasPendingLocal -> false
             policy == ConflictResolutionPolicy.CLIENT_WINS -> false
-            authoritativeSnapshot -> true
-            else -> remote.updatedAt >= local.updated_at
+            else -> true
         }
         if (shouldApply) {
             queries.upsertProject(
@@ -249,6 +268,19 @@ class ProjectRepository(
                 updated_at = maxOf(remote.updatedAt, local?.updated_at ?: 0L),
                 deleted_at = remote.deletedAt
             )
+        }
+    }
+
+    internal fun purgeProjectInTx(projectId: String) {
+        queries.deleteProjectRow(projectId)
+        syncQueueRepository.deleteQueuedForEntityInTx("project", projectId)
+    }
+
+    internal fun reconcileAbsentProjectsInTx(remoteProjectIds: Set<String>) {
+        queries.selectAllIds().executeAsList().forEach { localId ->
+            if (localId !in remoteProjectIds && !syncQueueRepository.hasQueuedForEntityInTx("project", localId)) {
+                purgeProjectInTx(localId)
+            }
         }
     }
 

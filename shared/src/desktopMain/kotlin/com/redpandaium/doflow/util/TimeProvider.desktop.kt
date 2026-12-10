@@ -1,6 +1,7 @@
 package com.redpandaium.doflow.util
 
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.number
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -16,7 +17,7 @@ actual fun epochMillisToLocalDate(millis: Long): LocalDate {
 }
 
 actual fun localDateToEpochMillisStartOfDay(date: LocalDate): Long {
-    val jDate = JavaLocalDate.of(date.year, date.monthNumber, date.dayOfMonth)
+    val jDate = JavaLocalDate.of(date.year, date.month.number, date.day)
     return jDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 }
 

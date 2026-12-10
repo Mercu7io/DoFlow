@@ -36,5 +36,13 @@ UPDATE TaskComments
 SET deleted_at = ?, updated_at = ?
 WHERE id = ?;
 
+deleteTaskCommentRow:
+DELETE FROM TaskComments
+WHERE id = ?;
+
+deleteCommentsByTask:
+DELETE FROM TaskComments
+WHERE task_id = ?;
+
 hardDeleteAllTaskComments:
 DELETE FROM TaskComments;

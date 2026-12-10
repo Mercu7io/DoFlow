@@ -32,7 +32,7 @@ class WindowsGlobalHotkey(
                 if (registered) {
                     try {
                         val msg = WinUser.MSG()
-                        while (active.get() && user32.GetMessage(msg, null, 0, 0) != 0) {
+                        while (active.get() && user32.GetMessage(msg, null, 0, 0) > 0) {
                             if (msg.message == WinUser.WM_HOTKEY && msg.wParam.toInt() == HOTKEY_ID) {
                                 onTriggered()
                             }

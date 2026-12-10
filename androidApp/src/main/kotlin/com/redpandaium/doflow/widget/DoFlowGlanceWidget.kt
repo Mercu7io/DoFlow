@@ -567,7 +567,7 @@ class ToggleTaskWidgetAction : ActionCallback {
         val settingsRepo = koin.get<SettingsRepository>()
         val sound = koin.get<SoundEffects>()
 
-        val completedNow = taskRepo.toggleTaskCompletion(taskId, authRepo.session.value?.user?.id)
+        val (completedNow, _) = taskRepo.toggleTaskCompletionWithNextDue(taskId, authRepo.session.value?.user?.id)
         if (completedNow && settingsRepo.getSettings().completionSoundEnabled) {
             sound.playCompletionChime()
         }
@@ -589,7 +589,7 @@ class RefreshWidgetAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         DoFlowApplication.ensureKoinStarted(context)
         val syncEngine = GlobalContext.get().get<DeltaSyncEngine>()
-        runCatching { syncEngine.syncNow(forceFullResync = false) }
+        runCatching { syncEngine.syncNow(forceFullResync = false, reconcileSnapshot = true) }
         DoFlowApplication.refreshWidgetsSuspend(context)
     }
 }

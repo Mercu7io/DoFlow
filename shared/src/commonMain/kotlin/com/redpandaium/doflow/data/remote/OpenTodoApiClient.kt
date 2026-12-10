@@ -29,6 +29,7 @@ import com.redpandaium.doflow.data.remote.dto.TaskCommentsResponseDto
 import com.redpandaium.doflow.data.remote.dto.TasksListResponseDto
 import com.redpandaium.doflow.data.remote.dto.TimeEntryDto
 import com.redpandaium.doflow.data.remote.dto.UserDto
+import com.redpandaium.doflow.data.remote.dto.WorkspacesListResponseDto
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeoutConfig
@@ -149,9 +150,16 @@ class OpenTodoApiClient(
         return parseOrThrow(response)
     }
 
-    suspend fun fetchTasks(serverUrl: String, bearerToken: String): TasksListResponseDto {
+    suspend fun fetchTasks(
+        serverUrl: String,
+        bearerToken: String,
+        includeDeleted: Boolean = false
+    ): TasksListResponseDto {
         val response = httpClient.get("${baseApiUrl(serverUrl)}/tasks") {
             header(HttpHeaders.Authorization, "Bearer $bearerToken")
+            if (includeDeleted) {
+                parameter("include_deleted", "true")
+            }
         }
         return parseOrThrow(response)
     }
@@ -226,6 +234,13 @@ class OpenTodoApiClient(
 
     suspend fun fetchFields(serverUrl: String, bearerToken: String): CustomFieldsListResponseDto {
         val response = httpClient.get("${baseApiUrl(serverUrl)}/fields") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+        }
+        return parseOrThrow(response)
+    }
+
+    suspend fun fetchWorkspaces(serverUrl: String, bearerToken: String): WorkspacesListResponseDto {
+        val response = httpClient.get("${baseApiUrl(serverUrl)}/workspaces") {
             header(HttpHeaders.Authorization, "Bearer $bearerToken")
         }
         return parseOrThrow(response)

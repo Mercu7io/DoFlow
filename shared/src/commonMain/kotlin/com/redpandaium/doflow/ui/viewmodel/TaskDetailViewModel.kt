@@ -129,26 +129,12 @@ class TaskDetailViewModel(
         }
     }
 
+    private fun currentTaskIdOrNull(): String? = selectedTaskId.value ?: task.value?.id
+
     fun updateTitleAndNotes(newTitle: String, newNotes: String) {
-        val t = task.value ?: return
+        val taskId = currentTaskIdOrNull() ?: return
         scope.launch {
-            when (
-                val res = taskRepository.updateTaskDetails(
-                    taskId = t.id,
-                    title = newTitle,
-                    description = newNotes,
-                    projectId = t.projectId,
-                    priority = t.priority,
-                    isImportant = t.isImportant,
-                    isMyDay = t.isMyDay,
-                    dueDate = t.dueDate,
-                    dueTime = t.dueTime,
-                    dueTz = t.dueTz,
-                    reminderAt = t.reminderAt,
-                    recurrence = t.recurrence,
-                    estimateMinutes = t.estimateMinutes
-                )
-            ) {
+            when (val res = taskRepository.updateTaskTitleAndNotes(taskId, newTitle, newNotes)) {
                 is ValidationResult.Valid -> _detailError.value = null
                 is ValidationResult.Invalid -> _detailError.value = res.errors.firstOrNull()
             }
@@ -156,23 +142,9 @@ class TaskDetailViewModel(
     }
 
     fun setDueDate(dueDate: String?, dueTime: String? = null) {
-        val t = task.value ?: return
+        val taskId = currentTaskIdOrNull() ?: return
         scope.launch {
-            val res = taskRepository.updateTaskDetails(
-                taskId = t.id,
-                title = t.title,
-                description = t.description,
-                projectId = t.projectId,
-                priority = t.priority,
-                isImportant = t.isImportant,
-                isMyDay = t.isMyDay,
-                dueDate = dueDate,
-                dueTime = dueTime,
-                dueTz = t.dueTz,
-                reminderAt = t.reminderAt,
-                recurrence = t.recurrence,
-                estimateMinutes = t.estimateMinutes
-            )
+            val res = taskRepository.updateTaskDue(taskId, dueDate, dueTime, task.value?.dueTz)
             if (res is ValidationResult.Invalid) {
                 _detailError.value = res.errors.firstOrNull()
             } else {
@@ -182,44 +154,16 @@ class TaskDetailViewModel(
     }
 
     fun setReminder(reminderAtMillis: Long?) {
-        val t = task.value ?: return
+        val taskId = currentTaskIdOrNull() ?: return
         scope.launch {
-            taskRepository.updateTaskDetails(
-                taskId = t.id,
-                title = t.title,
-                description = t.description,
-                projectId = t.projectId,
-                priority = t.priority,
-                isImportant = t.isImportant,
-                isMyDay = t.isMyDay,
-                dueDate = t.dueDate,
-                dueTime = t.dueTime,
-                dueTz = t.dueTz,
-                reminderAt = reminderAtMillis,
-                recurrence = t.recurrence,
-                estimateMinutes = t.estimateMinutes
-            )
+            taskRepository.updateTaskReminder(taskId, reminderAtMillis)
         }
     }
 
     fun setRecurrence(rule: String?) {
-        val t = task.value ?: return
+        val taskId = currentTaskIdOrNull() ?: return
         scope.launch {
-            val res = taskRepository.updateTaskDetails(
-                taskId = t.id,
-                title = t.title,
-                description = t.description,
-                projectId = t.projectId,
-                priority = t.priority,
-                isImportant = t.isImportant,
-                isMyDay = t.isMyDay,
-                dueDate = t.dueDate,
-                dueTime = t.dueTime,
-                dueTz = t.dueTz,
-                reminderAt = t.reminderAt,
-                recurrence = rule,
-                estimateMinutes = t.estimateMinutes
-            )
+            val res = taskRepository.updateTaskRecurrence(taskId, rule)
             if (res is ValidationResult.Invalid) {
                 _detailError.value = res.errors.firstOrNull()
             } else {
@@ -229,56 +173,28 @@ class TaskDetailViewModel(
     }
 
     fun setPriority(priority: Int) {
-        val t = task.value ?: return
+        val taskId = currentTaskIdOrNull() ?: return
         scope.launch {
-            taskRepository.updateTaskDetails(
-                taskId = t.id,
-                title = t.title,
-                description = t.description,
-                projectId = t.projectId,
-                priority = priority,
-                isImportant = priority <= 2,
-                isMyDay = t.isMyDay,
-                dueDate = t.dueDate,
-                dueTime = t.dueTime,
-                dueTz = t.dueTz,
-                reminderAt = t.reminderAt,
-                recurrence = t.recurrence,
-                estimateMinutes = t.estimateMinutes
-            )
+            taskRepository.updateTaskPriority(taskId, priority)
         }
     }
 
     fun moveToProject(projectId: String?) {
-        val t = task.value ?: return
+        val taskId = currentTaskIdOrNull() ?: return
         scope.launch {
-            taskRepository.updateTaskDetails(
-                taskId = t.id,
-                title = t.title,
-                description = t.description,
-                projectId = projectId,
-                priority = t.priority,
-                isImportant = t.isImportant,
-                isMyDay = t.isMyDay,
-                dueDate = t.dueDate,
-                dueTime = t.dueTime,
-                dueTz = t.dueTz,
-                reminderAt = t.reminderAt,
-                recurrence = t.recurrence,
-                estimateMinutes = t.estimateMinutes
-            )
+            taskRepository.moveTaskToProject(taskId, projectId)
         }
     }
 
     fun toggleMyDay() {
-        val t = task.value ?: return
-        scope.launch { taskRepository.toggleMyDay(t.id) }
+        val taskId = currentTaskIdOrNull() ?: return
+        scope.launch { taskRepository.toggleMyDay(taskId) }
     }
 
     fun addStep(title: String, onAdded: () -> Unit = {}) {
-        val t = task.value ?: return
+        val taskId = currentTaskIdOrNull() ?: return
         scope.launch {
-            when (val res = subtaskRepository.addSubtask(t.id, title)) {
+            when (val res = subtaskRepository.addSubtask(taskId, title)) {
                 is ValidationResult.Valid -> {
                     _detailError.value = null
                     onAdded()
@@ -340,14 +256,14 @@ class TaskDetailViewModel(
     }
 
     fun setSection(sectionId: String?) {
-        val t = task.value ?: return
-        scope.launch { taskRepository.moveTaskToSection(t.id, sectionId) }
+        val taskId = currentTaskIdOrNull() ?: return
+        scope.launch { taskRepository.moveTaskToSection(taskId, sectionId) }
     }
 
     fun addComment(body: String) {
-        val t = task.value ?: return
+        val taskId = currentTaskIdOrNull() ?: return
         scope.launch {
-            when (val res = commentRepository.addComment(t.id, body)) {
+            when (val res = commentRepository.addComment(taskId, body)) {
                 is ValidationResult.Valid -> _detailError.value = null
                 is ValidationResult.Invalid -> _detailError.value = res.errors.firstOrNull()
             }
@@ -359,9 +275,9 @@ class TaskDetailViewModel(
     }
 
     fun addLinkAttachment(name: String, url: String) {
-        val t = task.value ?: return
+        val taskId = currentTaskIdOrNull() ?: return
         scope.launch {
-            when (val res = attachmentRepository.addLinkAttachment(t.id, name, url)) {
+            when (val res = attachmentRepository.addLinkAttachment(taskId, name, url)) {
                 is ValidationResult.Valid -> _detailError.value = null
                 is ValidationResult.Invalid -> _detailError.value = res.errors.firstOrNull()
             }
@@ -378,9 +294,9 @@ class TaskDetailViewModel(
         bytes: ByteArray,
         onCompleted: (Boolean) -> Unit = {}
     ) {
-        val t = task.value ?: return
+        val taskId = currentTaskIdOrNull() ?: return
         scope.launch {
-            val created = attachmentRepository.uploadFileAttachment(t.id, fileName, mimeType, bytes)
+            val created = attachmentRepository.uploadFileAttachment(taskId, fileName, mimeType, bytes)
             onCompleted(created != null)
         }
     }
@@ -396,13 +312,13 @@ class TaskDetailViewModel(
     }
 
     fun setAssignee(assigneeId: String?) {
-        val t = task.value ?: return
-        scope.launch { taskRepository.setTaskAssignee(t.id, assigneeId) }
+        val taskId = currentTaskIdOrNull() ?: return
+        scope.launch { taskRepository.setTaskAssignee(taskId, assigneeId) }
     }
 
     fun setCustomFieldValue(field: CustomFieldDefinitionItem, value: String) {
-        val t = task.value ?: return
-        scope.launch { customFieldRepository.setTaskFieldValue(t.id, field, value) }
+        val taskId = currentTaskIdOrNull() ?: return
+        scope.launch { customFieldRepository.setTaskFieldValue(taskId, field, value) }
     }
 
     fun createCustomField(
@@ -419,16 +335,16 @@ class TaskDetailViewModel(
     }
 
     fun toggleLabel(labelId: String, currentlyAttached: Boolean) {
-        val t = task.value ?: return
-        scope.launch { labelRepository.setTaskLabelAttached(t.id, labelId, !currentlyAttached) }
+        val taskId = currentTaskIdOrNull() ?: return
+        scope.launch { labelRepository.setTaskLabelAttached(taskId, labelId, !currentlyAttached) }
     }
 
     fun createAndAttachLabel(name: String, colorHex: String) {
-        val t = task.value ?: return
+        val taskId = currentTaskIdOrNull() ?: return
         scope.launch {
             val res = labelRepository.createLabel(name, colorHex)
             if (res is ValidationResult.Valid) {
-                labelRepository.setTaskLabelAttached(t.id, res.value.id, true)
+                labelRepository.setTaskLabelAttached(taskId, res.value.id, true)
                 _detailError.value = null
             } else if (res is ValidationResult.Invalid) {
                 _detailError.value = res.errors.firstOrNull()
@@ -443,10 +359,10 @@ class TaskDetailViewModel(
     }
 
     fun linkCalendarEvent(event: CalendarEventItem?) {
-        val t = task.value ?: return
+        val taskId = currentTaskIdOrNull() ?: return
         scope.launch {
             taskRepository.linkCalendarEvent(
-                taskId = t.id,
+                taskId = taskId,
                 eventUid = event?.uid,
                 subscriptionId = event?.subscriptionId,
                 eventSummary = event?.summary
@@ -455,9 +371,9 @@ class TaskDetailViewModel(
     }
 
     fun deleteCurrentTask(onDeleted: () -> Unit = {}) {
-        val t = task.value ?: return
+        val taskId = currentTaskIdOrNull() ?: return
         scope.launch {
-            taskRepository.deleteTask(t.id)
+            taskRepository.deleteTask(taskId)
             onDeleted()
         }
     }

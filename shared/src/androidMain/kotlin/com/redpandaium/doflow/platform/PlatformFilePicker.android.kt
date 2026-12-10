@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 private const val MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 
@@ -56,18 +57,33 @@ actual fun rememberAttachmentFileActions(
                     val resolver = context.contentResolver
                     val mime = resolver.getType(uri) ?: "application/octet-stream"
                     var name: String? = null
-                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    var declaredSize = -1L
+                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
                         if (cursor.moveToFirst()) {
-                            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                            if (idx >= 0) name = cursor.getString(idx)
+                            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (nameIdx >= 0) name = cursor.getString(nameIdx)
+                            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) declaredSize = cursor.getLong(sizeIdx)
                         }
                     }
-                    val bytes = resolver.openInputStream(uri)?.use { stream ->
-                        stream.readBytes()
-                    } ?: error("Unable to open selected file")
-                    if (bytes.size > MAX_ATTACHMENT_BYTES) {
+                    if (declaredSize > MAX_ATTACHMENT_BYTES) {
                         error("File exceeds 25 MB limit")
                     }
+                    val bytes = resolver.openInputStream(uri)?.use { stream ->
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var total = 0L
+                        while (true) {
+                            val read = stream.read(buf)
+                            if (read <= 0) break
+                            total += read
+                            if (total > MAX_ATTACHMENT_BYTES) {
+                                error("File exceeds 25 MB limit")
+                            }
+                            out.write(buf, 0, read)
+                        }
+                        out.toByteArray()
+                    } ?: error("Unable to open selected file")
                     PickedFilePayload(
                         fileName = (name ?: uri.lastPathSegment ?: "attachment").ifBlank { "attachment" },
                         mimeType = mime,

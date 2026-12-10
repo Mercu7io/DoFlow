@@ -102,6 +102,17 @@ class E2eeRepository(
         _state.value = _state.value.copy(isUnlocked = false, errorMessage = null)
     }
 
+    /**
+     * Fully resets in-memory and persisted E2EE state on sign-out or account switch
+     * so a subsequent account never inherits key records or unlocked keys from an earlier session.
+     */
+    suspend fun clearOnLogout() {
+        accountKey?.fill(0)
+        accountKey = null
+        authRepository.saveStoredE2eeKeyB64(null)
+        _state.value = E2eeState()
+    }
+
     fun decryptField(
         entity: String,
         entityId: String,

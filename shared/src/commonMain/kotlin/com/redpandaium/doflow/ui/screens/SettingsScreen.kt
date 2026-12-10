@@ -55,7 +55,9 @@ import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.SyncStatusState
 import com.redpandaium.doflow.domain.model.SyncStrategy
 import com.redpandaium.doflow.resources.Res
+import com.redpandaium.doflow.resources.auth_manage_account_btn
 import com.redpandaium.doflow.resources.auth_sign_in_btn
+import com.redpandaium.doflow.resources.auth_sign_out_btn
 import com.redpandaium.doflow.resources.detail_close
 import com.redpandaium.doflow.resources.dialog_save
 import com.redpandaium.doflow.resources.last_synced_fmt
@@ -125,6 +127,7 @@ fun SettingsScreen(
     onUnlockE2eeRecoveryKey: (String, (Boolean) -> Unit) -> Unit = { _, _ -> },
     onLockE2ee: () -> Unit = {},
     onOpenAuth: () -> Unit,
+    onSignOut: (clearLocalData: Boolean, onDone: () -> Unit) -> Unit = { _, done -> done() },
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -134,6 +137,7 @@ fun SettingsScreen(
     val cacheCleared by viewModel.cacheClearedFlag.collectAsState()
 
     var selectedTab by remember { mutableStateOf(0) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
         // Header
@@ -365,8 +369,25 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Button(onClick = onOpenAuth) {
-                        Text(stringResource(Res.string.auth_sign_in_btn))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(onClick = onOpenAuth) {
+                            Text(
+                                stringResource(
+                                    if (authSession != null) Res.string.auth_manage_account_btn else Res.string.auth_sign_in_btn
+                                )
+                            )
+                        }
+                        if (authSession != null) {
+                            TextButton(onClick = { showSignOutConfirm = true }) {
+                                Text(
+                                    stringResource(Res.string.auth_sign_out_btn),
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -562,6 +583,15 @@ fun SettingsScreen(
                 Button(onClick = viewModel::dismissExportedLogs) {
                     Text(stringResource(Res.string.detail_close))
                 }
+            }
+        )
+    }
+
+    if (showSignOutConfirm) {
+        SignOutConfirmDialog(
+            onDismiss = { showSignOutConfirm = false },
+            onConfirm = { clearLocalData ->
+                onSignOut(clearLocalData) { showSignOutConfirm = false }
             }
         )
     }

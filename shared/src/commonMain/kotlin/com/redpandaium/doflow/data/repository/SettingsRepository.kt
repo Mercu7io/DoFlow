@@ -55,6 +55,8 @@ class SettingsRepository(
 
     suspend fun updateDefaultSortOption(sort: TaskSortOption) = put(KEY_SORT_OPTION, sort.name)
 
+    suspend fun updateOverlayListId(listId: String) = put(KEY_OVERLAY_LIST_ID, listId)
+
     suspend fun updateSmartListVisibility(visibility: SmartListVisibility) = withContext(Dispatchers.IO) {
         database.transaction {
             val now = currentEpochMillis()
@@ -175,6 +177,8 @@ class SettingsRepository(
             queries.deleteSyncValue(KEY_SYNC_CURSOR)
             queries.deleteSyncValue(KEY_SYNC_GENERATION)
             queries.deleteSyncValue(KEY_LAST_SYNCED_AT)
+            queries.deleteSyncValue(KEY_SERVER_VERSION)
+            queries.deleteSyncValue(KEY_SYNC_REPAIR_V3)
         }
     }
 
@@ -216,7 +220,8 @@ class SettingsRepository(
                 recurrenceEnabled = map[KEY_MODULE_RECURRENCE]?.toBooleanStrictOrNull() ?: true
             ),
             showCompletedTasks = map[KEY_SHOW_COMPLETED]?.toBooleanStrictOrNull() ?: true,
-            defaultSortOption = enumOrDefault(map[KEY_SORT_OPTION], TaskSortOption.MANUAL)
+            defaultSortOption = enumOrDefault(map[KEY_SORT_OPTION], TaskSortOption.MANUAL),
+            overlayListId = map[KEY_OVERLAY_LIST_ID]?.takeIf { it.isNotBlank() } ?: SmartListType.MY_DAY.stableId
         )
     }
 
@@ -236,6 +241,7 @@ class SettingsRepository(
         private const val KEY_COMPLETION_SOUND = "pref_completion_sound"
         private const val KEY_SHOW_COMPLETED = "pref_show_completed"
         private const val KEY_SORT_OPTION = "pref_sort_option"
+        private const val KEY_OVERLAY_LIST_ID = "pref_overlay_list_id"
         private const val KEY_SYNC_STRATEGY = "pref_sync_strategy"
         private const val KEY_SYNC_INTERVAL_MIN = "pref_sync_interval_min"
         private const val KEY_CONFLICT_POLICY = "pref_conflict_policy"

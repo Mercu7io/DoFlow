@@ -2,38 +2,64 @@ package com.redpandaium.doflow.platform
 
 import java.awt.Desktop
 import java.net.URI
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
-import kotlin.concurrent.thread
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
 actual class SoundEffects {
+    private val queued = AtomicBoolean(false)
+    private val lastPlayedMs = AtomicLong(0L)
+
     actual fun playCompletionChime() {
-        thread(isDaemon = true) {
-            runCatching {
-                val sampleRate = 22050f
-                val durationMs = 240
-                val count = (sampleRate * durationMs / 1000).toInt()
-                val pcm = ByteArray(count * 2)
+        if (!queued.compareAndSet(false, true)) return
+        executor.execute {
+            try {
+                val now = System.currentTimeMillis()
+                val prev = lastPlayedMs.get()
+                if (now - prev < MIN_COOLDOWN_MS) return@execute
+                lastPlayedMs.set(now)
+                runCatching {
+                    val format = AudioFormat(SAMPLE_RATE, 16, 1, true, false)
+                    val line = AudioSystem.getSourceDataLine(format)
+                    try {
+                        line.open(format)
+                        line.start()
+                        line.write(chimePcm, 0, chimePcm.size)
+                        line.drain()
+                    } finally {
+                        runCatching { line.close() }
+                    }
+                }
+            } finally {
+                queued.set(false)
+            }
+        }
+    }
+
+    private companion object {
+        const val SAMPLE_RATE = 22050f
+        const val DURATION_MS = 240
+        const val MIN_COOLDOWN_MS = 120L
+
+        val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "DoFlow-SoundEffects").apply { isDaemon = true }
+        }
+
+        val chimePcm: ByteArray by lazy {
+            val count = (SAMPLE_RATE * DURATION_MS / 1000).toInt()
+            ByteArray(count * 2).also { pcm ->
                 for (i in 0 until count) {
-                    val t = i.toDouble() / sampleRate
+                    val t = i.toDouble() / SAMPLE_RATE
                     val env = exp(-t * 14.0)
                     val tone = 0.6 * sin(2.0 * PI * 880.0 * t) + 0.4 * sin(2.0 * PI * 1318.5 * t)
                     val s = (tone * env * Short.MAX_VALUE * 0.35).toInt().toShort()
                     pcm[i * 2] = (s.toInt() and 0xFF).toByte()
                     pcm[i * 2 + 1] = ((s.toInt() ushr 8) and 0xFF).toByte()
-                }
-                val format = AudioFormat(sampleRate, 16, 1, true, false)
-                val line = AudioSystem.getSourceDataLine(format)
-                try {
-                    line.open(format)
-                    line.start()
-                    line.write(pcm, 0, pcm.size)
-                    line.drain()
-                } finally {
-                    runCatching { line.close() }
                 }
             }
         }

@@ -28,7 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.WbSunny
@@ -243,7 +243,7 @@ private fun WidgetListSwitcherSheetContent(
         SmartWidgetOption(SmartListType.IMPORTANT.stableId, stringResource(Res.string.smart_important), Icons.Rounded.StarOutline, Color(0xFFEC4899)),
         SmartWidgetOption(SmartListType.PLANNED.stableId, stringResource(Res.string.smart_planned), Icons.Rounded.CalendarMonth, DoFlowColors.Teal),
         SmartWidgetOption(SmartListType.ASSIGNED_TO_ME.stableId, stringResource(Res.string.smart_assigned), Icons.Rounded.PersonOutline, DoFlowColors.Emerald),
-        SmartWidgetOption(SmartListType.TASKS.stableId, stringResource(Res.string.smart_tasks), Icons.Rounded.Home, DoFlowColors.Cobalt)
+        SmartWidgetOption(SmartListType.TASKS.stableId, stringResource(Res.string.smart_tasks), Icons.Rounded.Inbox, DoFlowColors.Cobalt)
     )
 
     LazyColumn(

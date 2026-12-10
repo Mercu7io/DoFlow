@@ -39,6 +39,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import com.redpandaium.doflow.domain.model.ProjectItem
+import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.TaskListSelection
 import com.redpandaium.doflow.platform.PlatformBackHandler
 import com.redpandaium.doflow.platform.rememberAttachmentFileActions
@@ -119,6 +120,16 @@ fun DoFlowApp(
 
     LaunchedEffect(selectedTaskId) {
         detailVm.bindTaskId(selectedTaskId)
+    }
+
+    // Auto-close detail panel if the currently opened task was deleted or purged by remote sync
+    var hadLoadedSelectedTask by remember(selectedTaskId) { mutableStateOf(false) }
+    LaunchedEffect(selectedTaskId, selectedTask) {
+        if (selectedTask != null && selectedTask?.id == selectedTaskId) {
+            hadLoadedSelectedTask = true
+        } else if (hadLoadedSelectedTask && selectedTaskId != null && selectedTask == null) {
+            shellVm.selectTask(null)
+        }
     }
 
     LaunchedEffect(selectedTask?.id, selectedTask?.title) {
@@ -392,6 +403,15 @@ fun DoFlowApp(
                                             onUnlockE2eeRecoveryKey = shellVm::unlockE2eeWithRecoveryKey,
                                             onLockE2ee = shellVm::lockE2ee,
                                             onOpenAuth = { shellVm.setShowAuthModal(true) },
+                                            onSignOut = { clearLocalData, onDone ->
+                                                authVm.signOut(clearLocalData) {
+                                                    if (clearLocalData) {
+                                                        shellVm.selectTask(null)
+                                                        shellVm.selectList(TaskListSelection.Smart(SmartListType.MY_DAY))
+                                                    }
+                                                    onDone()
+                                                }
+                                            },
                                             onClose = { shellVm.setShowSettings(false) }
                                         )
                                     }
@@ -473,6 +493,15 @@ fun DoFlowApp(
                                         onUnlockE2eeRecoveryKey = shellVm::unlockE2eeWithRecoveryKey,
                                         onLockE2ee = shellVm::lockE2ee,
                                         onOpenAuth = { shellVm.setShowAuthModal(true) },
+                                        onSignOut = { clearLocalData, onDone ->
+                                            authVm.signOut(clearLocalData) {
+                                                if (clearLocalData) {
+                                                    shellVm.selectTask(null)
+                                                    shellVm.selectList(TaskListSelection.Smart(SmartListType.MY_DAY))
+                                                }
+                                                onDone()
+                                            }
+                                        },
                                         onClose = { shellVm.setShowSettings(false) }
                                     )
                                 }
@@ -575,7 +604,13 @@ fun DoFlowApp(
                     if (showAuthModal) {
                         AuthDialog(
                             viewModel = authVm,
-                            onDismiss = { shellVm.setShowAuthModal(false) }
+                            onDismiss = { shellVm.setShowAuthModal(false) },
+                            onSignedOut = { clearLocalData ->
+                                if (clearLocalData) {
+                                    shellVm.selectTask(null)
+                                    shellVm.selectList(TaskListSelection.Smart(SmartListType.MY_DAY))
+                                }
+                            }
                         )
                     }
 

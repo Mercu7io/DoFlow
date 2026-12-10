@@ -124,6 +124,19 @@ class SavedViewRepository(
         }
     }
 
+    internal fun purgeViewInTx(viewId: String) {
+        queries.deleteSavedViewRow(viewId)
+        syncQueueRepository.deleteQueuedForEntityInTx("view", viewId)
+    }
+
+    internal fun reconcileAbsentViewsInTx(remoteViewIds: Set<String>) {
+        queries.selectAllIds().executeAsList().forEach { localId ->
+            if (localId !in remoteViewIds && !syncQueueRepository.hasQueuedForEntityInTx("view", localId)) {
+                purgeViewInTx(localId)
+            }
+        }
+    }
+
     private fun SavedViews.toDomain(): SavedViewItem = SavedViewItem(
         id = id,
         name = name,

@@ -2,6 +2,8 @@ package com.redpandaium.doflow
 
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import androidx.work.Constraints
@@ -35,6 +37,25 @@ class DoFlowApplication : Application() {
         scheduleBackgroundSync()
         TaskReminderWorker.schedulePeriodicCheck(this)
         observeTasksForWidgetRefresh()
+        observeNetworkConnectivity()
+    }
+
+    private fun observeNetworkConnectivity() {
+        runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    appScope.launch {
+                        val koin = GlobalContext.getOrNull() ?: return@launch
+                        val auth = koin.get<com.redpandaium.doflow.data.repository.AuthRepository>()
+                        val sync = koin.get<DeltaSyncEngine>()
+                        if (auth.session.value != null) {
+                            runCatching { sync.syncNow(forceFullResync = false, reconcileSnapshot = true) }
+                        }
+                    }
+                }
+            })
+        }
     }
 
     @OptIn(kotlinx.coroutines.FlowPreview::class)

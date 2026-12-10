@@ -196,6 +196,10 @@ UPDATE Tasks
 SET sync_dirty = 0
 WHERE id = ?;
 
+selectAllIds:
+SELECT id
+FROM Tasks;
+
 deleteTaskRow:
 DELETE FROM Tasks
 WHERE id = ?;

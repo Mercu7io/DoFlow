@@ -53,7 +53,7 @@ class PomodoroRepository(
         return queries.selectTodayFocusSeconds(dayStart)
             .asFlow()
             .mapToOne(Dispatchers.IO)
-            .map { totalSec -> ((totalSec ?: 0L) / 60L).toInt() }
+            .map { totalSec -> (totalSec / 60L).toInt() }
     }
 
     suspend fun recordSession(
