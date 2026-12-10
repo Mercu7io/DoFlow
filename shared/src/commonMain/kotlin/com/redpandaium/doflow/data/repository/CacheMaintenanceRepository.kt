@@ -12,6 +12,9 @@ class CacheMaintenanceRepository(
         database.transaction {
             database.labelsQueries.hardDeleteAllTaskLabels()
             database.labelsQueries.hardDeleteAllLabels()
+            database.customFieldsQueries.hardDeleteAllCustomFieldValues()
+            database.customFieldsQueries.hardDeleteAllCustomFields()
+            database.projectMembersQueries.hardDeleteAllProjectMembers()
             database.taskCommentsQueries.hardDeleteAllTaskComments()
             database.taskAttachmentsQueries.hardDeleteAllTaskAttachments()
             database.subtasksQueries.hardDeleteAllSubtasks()

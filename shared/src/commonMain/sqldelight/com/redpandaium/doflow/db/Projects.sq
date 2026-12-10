@@ -74,7 +74,7 @@ INSERT OR REPLACE INTO Projects(
 
 updateProjectMeta:
 UPDATE Projects
-SET name = ?, color_hex = ?, icon_name = ?, updated_at = ?
+SET name = ?, color_hex = ?, icon_name = ?, parent_id = ?, updated_at = ?
 WHERE id = ?;
 
 updateProjectPosition:

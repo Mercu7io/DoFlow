@@ -86,15 +86,20 @@ class MainShellViewModel(
         .flatMapLatest { session -> taskRepository.observeSmartListCounts(session?.user?.id) }
         .stateIn(scope, SharingStarted.Eagerly, SmartListCounts())
 
+    private var explicitSelectionApplied = false
+
     init {
         syncEngine.startBackgroundLoop(scope)
         scope.launch {
             val savedDefault = settingsRepository.getSettings().defaultListId
-            selectListById(savedDefault)
+            if (!explicitSelectionApplied) {
+                selectListById(savedDefault)
+            }
         }
     }
 
     fun selectList(selection: TaskListSelection) {
+        explicitSelectionApplied = true
         _searchQuery.value = ""
         _selection.value = selection
         _selectedTaskId.value = null
@@ -146,9 +151,15 @@ class MainShellViewModel(
         }
     }
 
-    fun createProject(name: String, colorHex: String, iconName: String, onSuccess: (ProjectItem) -> Unit = {}) {
+    fun createProject(
+        name: String,
+        colorHex: String,
+        iconName: String,
+        parentId: String? = null,
+        onSuccess: (ProjectItem) -> Unit = {}
+    ) {
         scope.launch {
-            when (val res = projectRepository.createProject(name, colorHex, iconName)) {
+            when (val res = projectRepository.createProject(name, colorHex, iconName, parentId)) {
                 is ValidationResult.Valid -> {
                     _projectDialogError.value = null
                     selectList(TaskListSelection.CustomProject(res.value.id))
@@ -161,9 +172,16 @@ class MainShellViewModel(
         }
     }
 
-    fun updateProject(projectId: String, name: String, colorHex: String, iconName: String, onSuccess: () -> Unit = {}) {
+    fun updateProject(
+        projectId: String,
+        name: String,
+        colorHex: String,
+        iconName: String,
+        parentId: String? = null,
+        onSuccess: () -> Unit = {}
+    ) {
         scope.launch {
-            when (val res = projectRepository.updateProject(projectId, name, colorHex, iconName)) {
+            when (val res = projectRepository.updateProject(projectId, name, colorHex, iconName, parentId)) {
                 is ValidationResult.Valid -> {
                     _projectDialogError.value = null
                     onSuccess()

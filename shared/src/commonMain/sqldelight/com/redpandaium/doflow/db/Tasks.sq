@@ -160,6 +160,21 @@ UPDATE Tasks
 SET section_id = ?, updated_at = ?, sync_dirty = 1
 WHERE id = ?;
 
+updateTaskAssignee:
+UPDATE Tasks
+SET assignee_id = ?, updated_at = ?, sync_dirty = 1
+WHERE id = ?;
+
+updateTaskProject:
+UPDATE Tasks
+SET project_id = ?, section_id = NULL, updated_at = ?, sync_dirty = 1
+WHERE id = ?;
+
+updateTaskReminderAt:
+UPDATE Tasks
+SET reminder_at = ?, reminder_id = ?, updated_at = ?, sync_dirty = 1
+WHERE id = ?;
+
 selectTasksWithDueReminders:
 SELECT *
 FROM Tasks

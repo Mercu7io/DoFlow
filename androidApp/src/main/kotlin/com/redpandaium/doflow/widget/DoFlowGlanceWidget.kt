@@ -1,8 +1,16 @@
 package com.redpandaium.doflow.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +69,7 @@ import com.redpandaium.doflow.resources.smart_tasks
 import com.redpandaium.doflow.resources.widget_empty
 import com.redpandaium.doflow.resources.widget_quick_add
 import com.redpandaium.doflow.resources.widget_refresh
+import com.redpandaium.doflow.util.DateHelpers
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getString
 import org.koin.core.context.GlobalContext
@@ -78,29 +87,55 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
             GlanceAppWidgetManager(context).getAppWidgetId(id)
         }.getOrDefault(-1)
 
-        val listId = if (appWidgetId >= 0) {
+        val initialListId = if (appWidgetId >= 0) {
             WidgetConfigStore.getSelectedListId(context, appWidgetId)
         } else {
             SmartListType.MY_DAY.stableId
         }
+        val initialOverdueOnly = if (appWidgetId >= 0) {
+            WidgetConfigStore.isOverdueOnly(context, appWidgetId)
+        } else {
+            false
+        }
 
-        val selection = SmartListType.fromStableId(listId)
-            ?.let { TaskListSelection.Smart(it) }
-            ?: TaskListSelection.CustomProject(listId)
-
-        val listTitle = resolveLocalizedTitle(context, listId, projectRepository)
+        val initialListTitle = resolveLocalizedTitle(context, initialListId, projectRepository)
         val emptyText = getString(Res.string.widget_empty)
         val refreshDesc = getString(Res.string.widget_refresh)
         val quickAddDesc = getString(Res.string.widget_quick_add)
 
         val userId = authRepository.session.value?.user?.id
-        val tasks = taskRepository.getTasksSnapshotForSelection(selection, userId)
-            .filter { !it.isCompleted }
-            .take(25)
+        val initialTasks = loadWidgetTasks(taskRepository, initialListId, initialOverdueOnly, userId)
 
         provideContent {
+            val changeVersion by WidgetConfigStore.changeVersion.collectAsState()
+            var listId by remember { mutableStateOf(initialListId) }
+            var listTitle by remember { mutableStateOf(initialListTitle) }
+            var tasks by remember { mutableStateOf(initialTasks) }
+
+            LaunchedEffect(changeVersion) {
+                val updatedListId = if (appWidgetId >= 0) {
+                    WidgetConfigStore.getSelectedListId(context, appWidgetId)
+                } else {
+                    SmartListType.MY_DAY.stableId
+                }
+                val updatedOverdue = if (appWidgetId >= 0) {
+                    WidgetConfigStore.isOverdueOnly(context, appWidgetId)
+                } else {
+                    false
+                }
+                listId = updatedListId
+                listTitle = resolveLocalizedTitle(context, updatedListId, projectRepository)
+                tasks = loadWidgetTasks(
+                    taskRepository,
+                    updatedListId,
+                    updatedOverdue,
+                    authRepository.session.value?.user?.id
+                )
+            }
+
             GlanceTheme {
                 WidgetBody(
+                    appWidgetId = appWidgetId,
                     listId = listId,
                     listTitle = listTitle,
                     tasks = tasks,
@@ -111,6 +146,20 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
                 )
             }
         }
+    }
+
+    private suspend fun loadWidgetTasks(
+        taskRepository: TaskRepository,
+        listId: String,
+        overdueOnly: Boolean,
+        userId: String?
+    ): List<TaskItem> {
+        val selection = SmartListType.fromStableId(listId)
+            ?.let { TaskListSelection.Smart(it) }
+            ?: TaskListSelection.CustomProject(listId)
+        return taskRepository.getTasksSnapshotForSelection(selection, userId)
+            .filter { !it.isCompleted && (!overdueOnly || DateHelpers.isOverdue(it.dueDate, false)) }
+            .take(25)
     }
 
     private suspend fun resolveLocalizedTitle(
@@ -131,6 +180,7 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
 
 @Composable
 private fun WidgetBody(
+    appWidgetId: Int,
     listId: String,
     listTitle: String,
     tasks: List<TaskItem>,
@@ -142,6 +192,16 @@ private fun WidgetBody(
     val quickAddIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         putExtra(MainActivity.EXTRA_WIDGET_LIST_ID, listId)
+        data = Uri.parse("doflow://widget/quickadd/$listId")
+    }
+    val switchListIntent = if (appWidgetId >= 0) {
+        Intent(context, WidgetConfigureActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            data = Uri.parse("doflow://widget/configure/$appWidgetId")
+        }
+    } else {
+        null
     }
 
     Column(
@@ -160,15 +220,28 @@ private fun WidgetBody(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            Text(
-                text = listTitle,
-                style = TextStyle(
-                    color = GlanceTheme.colors.onPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                modifier = GlanceModifier.defaultWeight()
-            )
+            val titleContainerModifier = if (switchListIntent != null) {
+                GlanceModifier
+                    .defaultWeight()
+                    .cornerRadius(8.dp)
+                    .clickable(actionStartActivity(switchListIntent))
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
+            } else {
+                GlanceModifier.defaultWeight().padding(horizontal = 4.dp, vertical = 6.dp)
+            }
+            Row(
+                modifier = titleContainerModifier,
+                verticalAlignment = Alignment.Vertical.CenterVertically
+            ) {
+                Text(
+                    text = if (switchListIntent != null) "$listTitle ▾" else listTitle,
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            }
 
             Box(
                 modifier = GlanceModifier
@@ -256,6 +329,7 @@ class ToggleTaskWidgetAction : ActionCallback {
         if (completedNow && settingsRepo.getSettings().completionSoundEnabled) {
             sound.playCompletionChime()
         }
+        WidgetConfigStore.notifyChanged()
         DoFlowGlanceWidget().updateAll(context)
     }
 }
@@ -265,6 +339,7 @@ class RefreshWidgetAction : ActionCallback {
         DoFlowApplication.ensureKoinStarted(context)
         val syncEngine = GlobalContext.get().get<DeltaSyncEngine>()
         runCatching { syncEngine.syncNow(forceFullResync = false) }
+        WidgetConfigStore.notifyChanged()
         DoFlowGlanceWidget().updateAll(context)
     }
 }

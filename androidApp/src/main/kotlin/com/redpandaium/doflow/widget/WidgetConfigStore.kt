@@ -2,16 +2,39 @@ package com.redpandaium.doflow.widget
 
 import android.content.Context
 import com.redpandaium.doflow.domain.model.SmartListType
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 object WidgetConfigStore {
     private const val PREFS_NAME = "doflow_widget_config"
 
-    fun saveSelection(context: Context, appWidgetId: Int, listId: String, listTitle: String) {
+    private val _changeVersion = MutableStateFlow(0)
+    val changeVersion: StateFlow<Int> = _changeVersion.asStateFlow()
+
+    fun notifyChanged() {
+        _changeVersion.value += 1
+    }
+
+    fun saveSelection(
+        context: Context,
+        appWidgetId: Int,
+        listId: String,
+        listTitle: String,
+        overdueOnly: Boolean = false
+    ) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(keyId(appWidgetId), listId)
             .putString(keyTitle(appWidgetId), listTitle)
-            .apply()
+            .putBoolean(keyOverdue(appWidgetId), overdueOnly)
+            .commit()
+        notifyChanged()
+    }
+
+    fun isOverdueOnly(context: Context, appWidgetId: Int): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(keyOverdue(appWidgetId), false)
     }
 
     fun getSelectedListId(context: Context, appWidgetId: Int): String {
@@ -30,9 +53,12 @@ object WidgetConfigStore {
             .edit()
             .remove(keyId(appWidgetId))
             .remove(keyTitle(appWidgetId))
-            .apply()
+            .remove(keyOverdue(appWidgetId))
+            .commit()
+        notifyChanged()
     }
 
     private fun keyId(appWidgetId: Int) = "widget_list_id_$appWidgetId"
     private fun keyTitle(appWidgetId: Int) = "widget_list_title_$appWidgetId"
+    private fun keyOverdue(appWidgetId: Int) = "widget_overdue_only_$appWidgetId"
 }

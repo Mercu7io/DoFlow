@@ -21,10 +21,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -73,10 +78,15 @@ import com.redpandaium.doflow.domain.model.TaskSortOption
 import com.redpandaium.doflow.domain.validation.ValidationError
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.add_task_button
+import com.redpandaium.doflow.resources.bulk_cancel
+import com.redpandaium.doflow.resources.bulk_complete
+import com.redpandaium.doflow.resources.bulk_delete
+import com.redpandaium.doflow.resources.bulk_move
+import com.redpandaium.doflow.resources.bulk_priority
+import com.redpandaium.doflow.resources.bulk_selected_fmt
 import com.redpandaium.doflow.resources.completed_section
 import com.redpandaium.doflow.resources.dialog_cancel
 import com.redpandaium.doflow.resources.add_task_placeholder
-import com.redpandaium.doflow.resources.completed_section
 import com.redpandaium.doflow.resources.due_clear
 import com.redpandaium.doflow.resources.due_today
 import com.redpandaium.doflow.resources.due_tomorrow
@@ -116,12 +126,15 @@ import com.redpandaium.doflow.resources.section_add
 import com.redpandaium.doflow.resources.section_name_label
 import com.redpandaium.doflow.resources.section_new_title
 import com.redpandaium.doflow.resources.section_unsectioned
+import com.redpandaium.doflow.resources.view_mode_board
+import com.redpandaium.doflow.resources.view_mode_list
 import com.redpandaium.doflow.ui.i18n.toStringResource
 import com.redpandaium.doflow.ui.theme.DoFlowColors
 import com.redpandaium.doflow.ui.theme.isColorLight
 import com.redpandaium.doflow.ui.theme.parseColorHex
 import com.redpandaium.doflow.ui.viewmodel.PlannedGroupKey
 import com.redpandaium.doflow.ui.viewmodel.TaskCanvasState
+import com.redpandaium.doflow.ui.viewmodel.TaskViewLayout
 import com.redpandaium.doflow.util.DateHelpers
 import com.redpandaium.doflow.util.currentEpochMillis
 import org.jetbrains.compose.resources.stringResource
@@ -151,6 +164,15 @@ fun TaskCanvas(
     onMoveTask: (String, Int) -> Unit = { _, _ -> },
     onCreateSection: (String, String) -> Unit = { _, _ -> },
     onDeleteSection: (String) -> Unit = {},
+    onMoveTaskToSection: (String, String?) -> Unit = { _, _ -> },
+    onSetViewLayout: (TaskViewLayout) -> Unit = {},
+    multiSelectIds: Set<String> = emptySet(),
+    onToggleMultiSelectTask: (String) -> Unit = {},
+    onClearMultiSelect: () -> Unit = {},
+    onBulkComplete: () -> Unit = {},
+    onBulkSetPriority: (Int) -> Unit = {},
+    onBulkMoveToProject: (String?) -> Unit = {},
+    onBulkDelete: () -> Unit = {},
     onQuickAdd: (title: String, projectId: String?, dueDate: String?, reminderAt: Long?, priority: Int, clear: () -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -185,7 +207,7 @@ fun TaskCanvas(
     val headerSubtitle = when {
         selection == TaskListSelection.Smart(SmartListType.MY_DAY) -> DateHelpers.todayIso()
         selection is TaskListSelection.Search -> "\"${selection.query}\""
-        selection is TaskListSelection.SavedView && !activeView?.query.isNullOrBlank() -> activeView?.query
+        selection is TaskListSelection.SavedView && activeView != null && activeView.query.isNotBlank() -> activeView.query
         else -> null
     }
 
@@ -257,6 +279,23 @@ fun TaskCanvas(
                             text = stringResource(Res.string.nav_pin_mini_widget),
                             color = headerForeground,
                             style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+
+                if (selection is TaskListSelection.CustomProject) {
+                    val isBoard = canvasState.viewLayout == TaskViewLayout.BOARD
+                    IconButton(
+                        onClick = {
+                            onSetViewLayout(if (isBoard) TaskViewLayout.LIST else TaskViewLayout.BOARD)
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (isBoard) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.ViewColumn,
+                            contentDescription = stringResource(
+                                if (isBoard) Res.string.view_mode_list else Res.string.view_mode_board
+                            ),
+                            tint = headerForeground
                         )
                     }
                 }
@@ -345,12 +384,42 @@ fun TaskCanvas(
             onUnlockRecoveryKey = onUnlockE2eeRecoveryKey
         )
 
+        AnimatedVisibility(visible = multiSelectIds.isNotEmpty()) {
+            BulkActionToolbar(
+                selectedCount = multiSelectIds.size,
+                projects = projects,
+                onComplete = onBulkComplete,
+                onSetPriority = onBulkSetPriority,
+                onMoveToProject = onBulkMoveToProject,
+                onDelete = onBulkDelete,
+                onClear = onClearMultiSelect
+            )
+        }
+
         // Task List Content
+        val isMultiMode = multiSelectIds.isNotEmpty()
+        val rowClickFor: (String) -> Unit = { id ->
+            if (isMultiMode) onToggleMultiSelectTask(id) else onSelectTask(id)
+        }
         val isEmpty = canvasState.openTasks.isEmpty() &&
             canvasState.sections.isEmpty() &&
             (!canvasState.showCompleted || canvasState.completedTasks.isEmpty())
 
-        if (isEmpty) {
+        if (canvasState.viewLayout == TaskViewLayout.BOARD && selection is TaskListSelection.CustomProject) {
+            BoardView(
+                openTasks = canvasState.openTasks,
+                sections = canvasState.sections,
+                selectedTaskId = selectedTaskId,
+                accentColor = accentColor,
+                onSelectTask = onSelectTask,
+                onToggleComplete = onToggleTaskComplete,
+                onToggleImportant = onToggleTaskImportant,
+                onMoveTaskToSection = onMoveTaskToSection,
+                onDeleteSection = onDeleteSection,
+                onOpenCreateSection = { showAddSectionDialog = true },
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            )
+        } else if (isEmpty) {
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
                 contentAlignment = Alignment.Center
@@ -420,7 +489,10 @@ fun TaskCanvas(
                                 showListBadge = true,
                                 onToggleComplete = { onToggleTaskComplete(task.id) },
                                 onToggleImportant = { onToggleTaskImportant(task.id) },
-                                onClick = { onSelectTask(task.id) }
+                                onClick = { rowClickFor(task.id) },
+                                isMultiSelectMode = isMultiMode,
+                                isMultiSelected = task.id in multiSelectIds,
+                                onLongClick = { onToggleMultiSelectTask(task.id) }
                             )
                         }
                     }
@@ -446,7 +518,10 @@ fun TaskCanvas(
                                 showListBadge = false,
                                 onToggleComplete = { onToggleTaskComplete(task.id) },
                                 onToggleImportant = { onToggleTaskImportant(task.id) },
-                                onClick = { onSelectTask(task.id) }
+                                onClick = { rowClickFor(task.id) },
+                                isMultiSelectMode = isMultiMode,
+                                isMultiSelected = task.id in multiSelectIds,
+                                onLongClick = { onToggleMultiSelectTask(task.id) }
                             )
                         }
                     }
@@ -505,13 +580,16 @@ fun TaskCanvas(
                                     showListBadge = false,
                                     onToggleComplete = { onToggleTaskComplete(task.id) },
                                     onToggleImportant = { onToggleTaskImportant(task.id) },
-                                    onClick = { onSelectTask(task.id) }
+                                    onClick = { rowClickFor(task.id) },
+                                    isMultiSelectMode = isMultiMode,
+                                    isMultiSelected = task.id in multiSelectIds,
+                                    onLongClick = { onToggleMultiSelectTask(task.id) }
                                 )
                             }
                         }
                     }
                 } else {
-                    val enableDrag = canvasState.sortOption == TaskSortOption.MANUAL
+                    val enableDrag = canvasState.sortOption == TaskSortOption.MANUAL && !isMultiMode
                     items(canvasState.openTasks.size, key = { idx -> canvasState.openTasks[idx].id }) { idx ->
                         val task = canvasState.openTasks[idx]
                         TaskRowItem(
@@ -521,7 +599,10 @@ fun TaskCanvas(
                             showListBadge = showListBadges,
                             onToggleComplete = { onToggleTaskComplete(task.id) },
                             onToggleImportant = { onToggleTaskImportant(task.id) },
-                            onClick = { onSelectTask(task.id) },
+                            onClick = { rowClickFor(task.id) },
+                            isMultiSelectMode = isMultiMode,
+                            isMultiSelected = task.id in multiSelectIds,
+                            onLongClick = { onToggleMultiSelectTask(task.id) },
                             dragIndex = if (enableDrag) idx else null,
                             dragTotalCount = canvasState.openTasks.size,
                             onDragMoveStep = if (enableDrag) { dir -> onMoveTask(task.id, dir) } else null
@@ -673,6 +754,7 @@ private fun QuickAddBar(
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(focusNonce) {
         if (focusNonce > 0) {
+            kotlinx.coroutines.delay(80L)
             runCatching { focusRequester.requestFocus() }
         }
     }
@@ -856,6 +938,80 @@ private fun QuickAddBar(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BulkActionToolbar(
+    selectedCount: Int,
+    projects: List<ProjectItem>,
+    onComplete: () -> Unit,
+    onSetPriority: (Int) -> Unit,
+    onMoveToProject: (String?) -> Unit,
+    onDelete: () -> Unit,
+    onClear: () -> Unit
+) {
+    var showPriorityMenu by remember { mutableStateOf(false) }
+    var showMoveMenu by remember { mutableStateOf(false) }
+
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = stringResource(Res.string.bulk_selected_fmt, selectedCount),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onComplete) {
+                Icon(Icons.Rounded.CheckCircle, contentDescription = stringResource(Res.string.bulk_complete))
+            }
+            Box {
+                IconButton(onClick = { showPriorityMenu = true }) {
+                    Icon(Icons.Rounded.Flag, contentDescription = stringResource(Res.string.bulk_priority))
+                }
+                DropdownMenu(expanded = showPriorityMenu, onDismissRequest = { showPriorityMenu = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.priority_urgent)) }, onClick = { onSetPriority(1); showPriorityMenu = false })
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.priority_high)) }, onClick = { onSetPriority(2); showPriorityMenu = false })
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.priority_medium)) }, onClick = { onSetPriority(3); showPriorityMenu = false })
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.priority_normal)) }, onClick = { onSetPriority(4); showPriorityMenu = false })
+                }
+            }
+            Box {
+                IconButton(onClick = { showMoveMenu = true }) {
+                    Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = stringResource(Res.string.bulk_move))
+                }
+                DropdownMenu(expanded = showMoveMenu, onDismissRequest = { showMoveMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.smart_tasks)) },
+                        onClick = { onMoveToProject(null); showMoveMenu = false }
+                    )
+                    projects.forEach { p ->
+                        DropdownMenuItem(
+                            text = { Text(p.name) },
+                            onClick = { onMoveToProject(p.id); showMoveMenu = false }
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    Icons.Rounded.DeleteOutline,
+                    contentDescription = stringResource(Res.string.bulk_delete),
+                    tint = MaterialTheme.colorScheme.error
+                )
+            }
+            IconButton(onClick = onClear) {
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.bulk_cancel))
             }
         }
     }

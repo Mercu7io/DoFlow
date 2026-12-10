@@ -232,4 +232,54 @@
     <string name="notif_reminder_title">Promemoria DoFlow</string>
     <string name="notif_reminder_channel">Promemoria attività</string>
     <string name="settings_desktop_hotkey">Scorciatoia globale mini-widget desktop: Ctrl+Shift+Space</string>
+    <string name="notif_snooze_15m">Posticipa 15 min</string>
+    <string name="notif_snooze_1h">Posticipa 1 ora</string>
+
+    <string name="project_parent_label">Elenco principale (opzionale)</string>
+    <string name="project_no_parent">Elenco principale (nessun padre)</string>
+    <string name="nav_add_sublist">Aggiungi sottoelenco</string>
+    <string name="err_invalid_parent_project">Elenco padre non valido (riferimento circolare).</string>
+
+    <string name="detail_custom_fields">Campi personalizzati</string>
+    <string name="custom_field_add">+ Aggiungi campo</string>
+    <string name="custom_field_name_label">Nome campo</string>
+    <string name="custom_field_type_label">Tipo</string>
+    <string name="custom_field_type_text">Testo</string>
+    <string name="custom_field_type_number">Numero</string>
+    <string name="custom_field_type_checkbox">Casella di controllo</string>
+    <string name="custom_field_type_select">Selezione</string>
+    <string name="custom_field_type_date">Data</string>
+    <string name="custom_field_options_label">Opzioni (separate da virgola)</string>
+    <string name="custom_field_none">Nessun campo personalizzato definito.</string>
+    <string name="custom_field_create_title">Nuovo campo personalizzato</string>
+
+    <string name="detail_assignee">Assegnatario</string>
+    <string name="detail_unassigned">Non assegnato</string>
+
+    <string name="view_mode_list">Vista elenco</string>
+    <string name="view_mode_board">Vista bacheca</string>
+
+    <string name="detail_upload_file">Carica file</string>
+    <string name="attachment_download">Salva</string>
+    <string name="attachment_saved_msg">Allegato salvato sul dispositivo</string>
+    <string name="attachment_upload_failed">Caricamento fallito (verifica il server)</string>
+
+    <string name="pomodoro_history">Cronologia focus</string>
+    <string name="pomodoro_history_title">Cronologia Focus &amp; Pomodoro</string>
+    <string name="pomodoro_history_today_fmt">Oggi: %1$d min</string>
+    <string name="pomodoro_history_week_fmt">Ultimi 7 giorni: %1$d min</string>
+    <string name="pomodoro_history_empty">Nessuna sessione registrata.</string>
+    <string name="pomodoro_history_min_fmt">%1$d min</string>
+
+    <string name="recurrence_next_scheduled_fmt">Prossima \"%1$s\" programmata per %2$s</string>
+
+    <string name="bulk_selected_fmt">%1$d selezionate</string>
+    <string name="bulk_complete">Completa</string>
+    <string name="bulk_move">Sposta</string>
+    <string name="bulk_priority">Priorità</string>
+    <string name="bulk_delete">Elimina</string>
+    <string name="bulk_cancel">Deseleziona tutto</string>
+
+    <string name="widget_overdue_only">Mostra solo attività scadute</string>
+    <string name="widget_switch_list_cd">Cambia elenco</string>
 </resources>

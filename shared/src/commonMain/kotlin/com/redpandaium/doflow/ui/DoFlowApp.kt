@@ -3,14 +3,18 @@ package com.redpandaium.doflow.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
@@ -24,10 +28,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import com.redpandaium.doflow.domain.model.ProjectItem
+import com.redpandaium.doflow.platform.rememberAttachmentFileActions
+import com.redpandaium.doflow.resources.Res
+import com.redpandaium.doflow.resources.attachment_saved_msg
+import com.redpandaium.doflow.resources.attachment_upload_failed
+import com.redpandaium.doflow.resources.recurrence_next_scheduled_fmt
 import com.redpandaium.doflow.ui.components.NavigationSidebar
+import com.redpandaium.doflow.ui.components.PomodoroHistoryDialog
 import com.redpandaium.doflow.ui.components.ProjectEditorDialog
 import com.redpandaium.doflow.ui.components.SavedViewEditorDialog
 import com.redpandaium.doflow.ui.components.TaskCanvas
@@ -42,7 +60,10 @@ import com.redpandaium.doflow.ui.viewmodel.PomodoroViewModel
 import com.redpandaium.doflow.ui.viewmodel.SettingsViewModel
 import com.redpandaium.doflow.ui.viewmodel.TaskDetailViewModel
 import com.redpandaium.doflow.ui.viewmodel.TaskListViewModel
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
 @Composable
@@ -78,10 +99,17 @@ fun DoFlowApp(
     val projectSections by detailVm.projectSections.collectAsState()
     val taskComments by detailVm.comments.collectAsState()
     val taskAttachments by detailVm.attachments.collectAsState()
+    val customFields by detailVm.customFields.collectAsState()
+    val taskFieldValues by detailVm.taskFieldValues.collectAsState()
+    val projectMembers by detailVm.projectMembers.collectAsState()
     val allLabels by detailVm.allLabels.collectAsState()
     val calendarEvents by detailVm.calendarEvents.collectAsState()
     val detailError by detailVm.detailError.collectAsState()
     val pomodoroState by pomodoroVm.state.collectAsState()
+    val recentPomodoroSessions by pomodoroVm.recentSessions.collectAsState()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val outerScope = rememberCoroutineScope()
 
     LaunchedEffect(selection) {
         listVm.bindSelection(selection)
@@ -95,14 +123,96 @@ fun DoFlowApp(
         pomodoroVm.bindTask(selectedTask?.id, selectedTask?.title, selectedTask?.projectId)
     }
 
+    LaunchedEffect(listVm) {
+        listVm.recurrenceNextEvent.collectLatest { (title, nextDue) ->
+            val msg = runCatching {
+                getString(Res.string.recurrence_next_scheduled_fmt, title, nextDue)
+            }.getOrDefault("$title -> $nextDue")
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
     var showNewListDialog by remember { mutableStateOf(false) }
     var showNewViewDialog by remember { mutableStateOf(false) }
+    var showPomodoroHistory by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<ProjectItem?>(null) }
+    var newSublistParentId by remember { mutableStateOf<String?>(null) }
+    var focusSearchNonce by remember { mutableStateOf(0) }
+    var multiSelectIds by remember(selection.selectionId) { mutableStateOf<Set<String>>(emptySet()) }
 
     CompositionLocalProvider(*LocalAppLocale.provideValues(settings.language)) {
         key(settings.language.tag) {
             DoFlowTheme(themeMode = settings.themeMode) {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val uploadFailedMsg = stringResource(Res.string.attachment_upload_failed)
+                val attachmentSavedMsg = stringResource(Res.string.attachment_saved_msg)
+                val attachmentFileActions = rememberAttachmentFileActions(
+                    onFilePicked = { picked ->
+                        detailVm.uploadFileAttachment(picked.fileName, picked.mimeType, picked.bytes) { ok ->
+                            if (!ok) {
+                                outerScope.launch { snackbarHostState.showSnackbar(uploadFailedMsg) }
+                            }
+                        }
+                    },
+                    onFileSaved = { ok ->
+                        if (ok) {
+                            outerScope.launch { snackbarHostState.showSnackbar(attachmentSavedMsg) }
+                        }
+                    },
+                    onError = { msg ->
+                        outerScope.launch { snackbarHostState.showSnackbar(msg) }
+                    }
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onPreviewKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            val ctrlOrMeta = event.isCtrlPressed || event.isMetaPressed
+                            when {
+                                ctrlOrMeta && event.key == Key.N -> {
+                                    shellVm.openQuickAddForList(null)
+                                    true
+                                }
+                                ctrlOrMeta && event.key == Key.F -> {
+                                    focusSearchNonce += 1
+                                    true
+                                }
+                                ctrlOrMeta && event.key == Key.Comma -> {
+                                    shellVm.setShowSettings(true)
+                                    true
+                                }
+                                event.key == Key.Escape -> {
+                                    when {
+                                        multiSelectIds.isNotEmpty() -> {
+                                            multiSelectIds = emptySet()
+                                            true
+                                        }
+                                        selectedTaskId != null -> {
+                                            shellVm.selectTask(null)
+                                            true
+                                        }
+                                        showSettings -> {
+                                            shellVm.setShowSettings(false)
+                                            true
+                                        }
+                                        else -> false
+                                    }
+                                }
+                                event.key == Key.Delete && multiSelectIds.isNotEmpty() -> {
+                                    listVm.bulkDelete(multiSelectIds)
+                                    multiSelectIds = emptySet()
+                                    true
+                                }
+                                ctrlOrMeta && event.key == Key.Delete && selectedTaskId != null && !showSettings -> {
+                                    detailVm.deleteCurrentTask { shellVm.selectTask(null) }
+                                    true
+                                }
+                                else -> false
+                            }
+                        }
+                ) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val isCompact = maxWidth < 720.dp
                     val drawerState = rememberDrawerState(DrawerValue.Closed)
                     val scope = rememberCoroutineScope()
@@ -125,6 +235,7 @@ fun DoFlowApp(
                             onOpenNewList = {
                                 shellVm.clearProjectDialogError()
                                 editingProject = null
+                                newSublistParentId = null
                                 showNewListDialog = true
                             },
                             onOpenNewView = { showNewViewDialog = true },
@@ -132,9 +243,17 @@ fun DoFlowApp(
                             onEditProject = { proj ->
                                 shellVm.clearProjectDialogError()
                                 editingProject = proj
+                                newSublistParentId = proj.parentId
+                                showNewListDialog = true
+                            },
+                            onAddSublist = { parent ->
+                                shellVm.clearProjectDialogError()
+                                editingProject = null
+                                newSublistParentId = parent.id
                                 showNewListDialog = true
                             },
                             onMoveProject = shellVm::moveProject,
+                            focusSearchNonce = focusSearchNonce,
                             onOpenSettings = {
                                 shellVm.setShowSettings(true)
                                 if (isCompact) scope.launch { drawerState.close() }
@@ -156,6 +275,9 @@ fun DoFlowApp(
                                 sections = projectSections,
                                 comments = taskComments,
                                 attachments = taskAttachments,
+                                customFields = customFields,
+                                taskFieldValues = taskFieldValues,
+                                projectMembers = projectMembers,
                                 allLabels = allLabels,
                                 calendarEvents = calendarEvents,
                                 modules = settings.modules,
@@ -178,6 +300,11 @@ fun DoFlowApp(
                                 onSetPriority = detailVm::setPriority,
                                 onMoveToProject = detailVm::moveToProject,
                                 onSetSection = detailVm::setSection,
+                                onSetAssignee = detailVm::setAssignee,
+                                onSetCustomFieldValue = detailVm::setCustomFieldValue,
+                                onCreateCustomField = { name, type, opts ->
+                                    detailVm.createCustomField(name, type, opts)
+                                },
                                 onToggleLabel = detailVm::toggleLabel,
                                 onCreateLabel = detailVm::createAndAttachLabel,
                                 onLoadCalendarEvents = detailVm::loadCalendarEvents,
@@ -185,12 +312,25 @@ fun DoFlowApp(
                                 onAddComment = detailVm::addComment,
                                 onDeleteComment = detailVm::deleteComment,
                                 onAddLinkAttachment = detailVm::addLinkAttachment,
+                                onUploadFileAttachment = { attachmentFileActions.pickFileToUpload() },
+                                onDownloadAttachment = { att ->
+                                    detailVm.downloadAttachment(att) { bytes ->
+                                        if (bytes != null) {
+                                            attachmentFileActions.saveBytesToDisk(
+                                                att.name,
+                                                att.mime.ifBlank { "application/octet-stream" },
+                                                bytes
+                                            )
+                                        }
+                                    }
+                                },
                                 onDeleteAttachment = detailVm::deleteAttachment,
                                 onPomodoroMode = pomodoroVm::switchMode,
                                 onPomodoroStart = pomodoroVm::startOrResume,
                                 onPomodoroPause = pomodoroVm::pause,
                                 onPomodoroReset = pomodoroVm::reset,
                                 onPomodoroFinish = pomodoroVm::finishAndLogCurrentSession,
+                                onOpenPomodoroHistory = { showPomodoroHistory = true },
                                 onDeleteTask = {
                                     detailVm.deleteCurrentTask { shellVm.selectTask(null) }
                                 },
@@ -253,6 +393,29 @@ fun DoFlowApp(
                                         onMoveTask = listVm::moveTask,
                                         onCreateSection = listVm::createSection,
                                         onDeleteSection = listVm::deleteSection,
+                                        onMoveTaskToSection = listVm::moveTaskToSection,
+                                        onSetViewLayout = listVm::setViewLayout,
+                                        multiSelectIds = multiSelectIds,
+                                        onToggleMultiSelectTask = { tid ->
+                                            multiSelectIds = if (tid in multiSelectIds) multiSelectIds - tid else multiSelectIds + tid
+                                        },
+                                        onClearMultiSelect = { multiSelectIds = emptySet() },
+                                        onBulkComplete = {
+                                            listVm.bulkComplete(multiSelectIds)
+                                            multiSelectIds = emptySet()
+                                        },
+                                        onBulkSetPriority = { p ->
+                                            listVm.bulkSetPriority(multiSelectIds, p)
+                                            multiSelectIds = emptySet()
+                                        },
+                                        onBulkMoveToProject = { pid ->
+                                            listVm.bulkMoveToProject(multiSelectIds, pid)
+                                            multiSelectIds = emptySet()
+                                        },
+                                        onBulkDelete = {
+                                            listVm.bulkDelete(multiSelectIds)
+                                            multiSelectIds = emptySet()
+                                        },
                                         onQuickAdd = { title, projId, due, rem, prio, clear ->
                                             listVm.quickAddTask(title, selection, projId, due, rem, prio, clear)
                                         },
@@ -307,6 +470,29 @@ fun DoFlowApp(
                                     onMoveTask = listVm::moveTask,
                                     onCreateSection = listVm::createSection,
                                     onDeleteSection = listVm::deleteSection,
+                                    onMoveTaskToSection = listVm::moveTaskToSection,
+                                    onSetViewLayout = listVm::setViewLayout,
+                                    multiSelectIds = multiSelectIds,
+                                    onToggleMultiSelectTask = { tid ->
+                                        multiSelectIds = if (tid in multiSelectIds) multiSelectIds - tid else multiSelectIds + tid
+                                    },
+                                    onClearMultiSelect = { multiSelectIds = emptySet() },
+                                    onBulkComplete = {
+                                        listVm.bulkComplete(multiSelectIds)
+                                        multiSelectIds = emptySet()
+                                    },
+                                    onBulkSetPriority = { p ->
+                                        listVm.bulkSetPriority(multiSelectIds, p)
+                                        multiSelectIds = emptySet()
+                                    },
+                                    onBulkMoveToProject = { pid ->
+                                        listVm.bulkMoveToProject(multiSelectIds, pid)
+                                        multiSelectIds = emptySet()
+                                    },
+                                    onBulkDelete = {
+                                        listVm.bulkDelete(multiSelectIds)
+                                        multiSelectIds = emptySet()
+                                    },
                                     onQuickAdd = { title, projId, due, rem, prio, clear ->
                                         listVm.quickAddTask(title, selection, projId, due, rem, prio, clear)
                                     },
@@ -332,14 +518,16 @@ fun DoFlowApp(
                             existingProject = editingProject,
                             error = projectDialogError,
                             onDismiss = { showNewListDialog = false },
-                            onSave = { name, colorHex, iconName ->
+                            allProjects = projects,
+                            initialParentId = newSublistParentId,
+                            onSave = { name, colorHex, iconName, parentId ->
                                 val editing = editingProject
                                 if (editing == null) {
-                                    shellVm.createProject(name, colorHex, iconName) {
+                                    shellVm.createProject(name, colorHex, iconName, parentId) {
                                         showNewListDialog = false
                                     }
                                 } else {
-                                    shellVm.updateProject(editing.id, name, colorHex, iconName) {
+                                    shellVm.updateProject(editing.id, name, colorHex, iconName, parentId) {
                                         showNewListDialog = false
                                     }
                                 }
@@ -368,6 +556,26 @@ fun DoFlowApp(
                             }
                         )
                     }
+
+                    if (showPomodoroHistory) {
+                        val titleLookup = remember(canvasState.openTasks, canvasState.completedTasks) {
+                            (canvasState.openTasks + canvasState.completedTasks).associate { it.id to it.title }
+                        }
+                        PomodoroHistoryDialog(
+                            sessions = recentPomodoroSessions,
+                            todayMinutes = pomodoroState.todayFocusMinutes,
+                            taskTitleLookup = titleLookup,
+                            onDismiss = { showPomodoroHistory = false }
+                        )
+                    }
+                    }
+
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 68.dp)
+                    )
                 }
             }
         }

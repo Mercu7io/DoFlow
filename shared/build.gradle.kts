@@ -66,6 +66,7 @@ kotlin {
             implementation(libs.sqldelight.android.driver)
             implementation(libs.koin.android)
             implementation(libs.androidx.core.ktx)
+            implementation(libs.androidx.activity.compose)
         }
 
         val desktopMain by getting {

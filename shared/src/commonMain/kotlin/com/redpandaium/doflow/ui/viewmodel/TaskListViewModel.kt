@@ -1,6 +1,7 @@
 package com.redpandaium.doflow.ui.viewmodel
 
 import com.redpandaium.doflow.data.repository.AuthRepository
+import com.redpandaium.doflow.data.repository.LabelRepository
 import com.redpandaium.doflow.data.repository.SectionRepository
 import com.redpandaium.doflow.data.repository.SettingsRepository
 import com.redpandaium.doflow.data.repository.TaskRepository
@@ -9,6 +10,7 @@ import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.TaskItem
 import com.redpandaium.doflow.domain.model.TaskListSelection
 import com.redpandaium.doflow.domain.model.TaskSortOption
+import com.redpandaium.doflow.domain.parser.QuickAddParser
 import com.redpandaium.doflow.domain.validation.ValidationError
 import com.redpandaium.doflow.domain.validation.ValidationResult
 import com.redpandaium.doflow.platform.SoundEffects
@@ -18,19 +20,26 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class PlannedGroupKey {
     OVERDUE, TODAY, TOMORROW, THIS_WEEK, LATER
+}
+
+enum class TaskViewLayout {
+    LIST, BOARD
 }
 
 data class TaskCanvasState(
@@ -40,7 +49,8 @@ data class TaskCanvasState(
     val plannedGroups: Map<PlannedGroupKey, List<TaskItem>> = emptyMap(),
     val sortOption: TaskSortOption = TaskSortOption.MANUAL,
     val showCompleted: Boolean = true,
-    val completedSectionExpanded: Boolean = true
+    val completedSectionExpanded: Boolean = true,
+    val viewLayout: TaskViewLayout = TaskViewLayout.LIST
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -49,7 +59,8 @@ class TaskListViewModel(
     private val settingsRepository: SettingsRepository,
     private val authRepository: AuthRepository,
     private val soundEffects: SoundEffects,
-    private val sectionRepository: SectionRepository
+    private val sectionRepository: SectionRepository,
+    private val labelRepository: LabelRepository
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -57,8 +68,12 @@ class TaskListViewModel(
     private val _sortOption = MutableStateFlow(TaskSortOption.MANUAL)
     private val _showCompleted = MutableStateFlow(true)
     private val _completedSectionExpanded = MutableStateFlow(true)
+    private val _viewLayout = MutableStateFlow(TaskViewLayout.LIST)
     private val _quickAddError = MutableStateFlow<ValidationError?>(null)
     val quickAddError: StateFlow<ValidationError?> = _quickAddError.asStateFlow()
+
+    private val _recurrenceNextEvent = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 4)
+    val recurrenceNextEvent: SharedFlow<Pair<String, String>> = _recurrenceNextEvent.asSharedFlow()
 
     val canvasState: StateFlow<TaskCanvasState> = combine(
         currentSelection,
@@ -76,8 +91,9 @@ class TaskListViewModel(
         }
         combine(
             taskRepository.observeTasksForSelection(p.selection, p.userId),
-            sectionsFlow
-        ) { tasks, sections ->
+            sectionsFlow,
+            _viewLayout
+        ) { tasks, sections, layout ->
             val sortedOpen = sortTasks(tasks.filter { !it.isCompleted }, p.sortOption)
             val completed = tasks.filter { it.isCompleted }.sortedByDescending { it.completedAt ?: 0L }
             val plannedGroups = if (p.selection == TaskListSelection.Smart(SmartListType.PLANNED)) {
@@ -85,6 +101,7 @@ class TaskListViewModel(
             } else {
                 emptyMap()
             }
+            val effectiveLayout = if (p.selection is TaskListSelection.CustomProject) layout else TaskViewLayout.LIST
             TaskCanvasState(
                 openTasks = sortedOpen,
                 completedTasks = completed,
@@ -92,7 +109,8 @@ class TaskListViewModel(
                 plannedGroups = plannedGroups,
                 sortOption = p.sortOption,
                 showCompleted = p.showCompleted,
-                completedSectionExpanded = p.completedExpanded
+                completedSectionExpanded = p.completedExpanded,
+                viewLayout = effectiveLayout
             )
         }
     }.stateIn(scope, SharingStarted.Eagerly, TaskCanvasState())
@@ -116,6 +134,10 @@ class TaskListViewModel(
         _completedSectionExpanded.value = !_completedSectionExpanded.value
     }
 
+    fun setViewLayout(layout: TaskViewLayout) {
+        _viewLayout.value = layout
+    }
+
     fun quickAddTask(
         title: String,
         selection: TaskListSelection,
@@ -125,25 +147,29 @@ class TaskListViewModel(
         priority: Int = 4,
         onAdded: () -> Unit = {}
     ) {
+        val parsed = QuickAddParser.parse(title)
         val targetProjectId = overrideProjectId ?: when (selection) {
             is TaskListSelection.CustomProject -> selection.projectId
             else -> null
         }
         val isMyDay = selection == TaskListSelection.Smart(SmartListType.MY_DAY)
-        val isImportant = selection == TaskListSelection.Smart(SmartListType.IMPORTANT) || priority <= 2
-        val effectiveDueDate = dueDate ?: when (selection) {
+        val parsedPriority = parsed.priority ?: priority
+        val isImportant = selection == TaskListSelection.Smart(SmartListType.IMPORTANT) ||
+            parsed.isImportant ||
+            parsedPriority <= 2
+        val effectiveDueDate = dueDate ?: parsed.dueDate ?: when (selection) {
             is TaskListSelection.Smart -> when (selection.type) {
                 SmartListType.MY_DAY, SmartListType.PLANNED -> DateHelpers.todayIso()
                 else -> null
             }
             else -> null
         }
-        val effectivePriority = if (isImportant && priority > 2) 2 else priority
+        val effectivePriority = parsed.priority ?: if (isImportant && priority > 2) 2 else priority
 
         scope.launch {
             when (
                 val res = taskRepository.createTask(
-                    title = title,
+                    title = parsed.title,
                     projectId = targetProjectId,
                     priority = effectivePriority,
                     isImportant = isImportant,
@@ -153,6 +179,19 @@ class TaskListViewModel(
                 )
             ) {
                 is ValidationResult.Valid -> {
+                    if (parsed.labelNames.isNotEmpty()) {
+                        val existingLabels = runCatching { labelRepository.observeActiveLabels().first() }.getOrDefault(emptyList())
+                        for (labelName in parsed.labelNames) {
+                            val match = existingLabels.firstOrNull { it.name.equals(labelName, ignoreCase = true) }
+                                ?: when (val created = labelRepository.createLabel(labelName, "#2564CF")) {
+                                    is ValidationResult.Valid -> created.value
+                                    is ValidationResult.Invalid -> null
+                                }
+                            if (match != null) {
+                                labelRepository.setTaskLabelAttached(res.value.id, match.id, true)
+                            }
+                        }
+                    }
                     _quickAddError.value = null
                     onAdded()
                 }
@@ -164,12 +203,44 @@ class TaskListViewModel(
     }
 
     fun toggleTaskCompletion(taskId: String) {
+        val taskTitle = canvasState.value.openTasks.firstOrNull { it.id == taskId }?.title.orEmpty()
         scope.launch {
-            val completedNow = taskRepository.toggleTaskCompletion(taskId, authRepository.session.value?.user?.id)
+            val (completedNow, nextDue) = taskRepository.toggleTaskCompletionWithNextDue(
+                taskId,
+                authRepository.session.value?.user?.id
+            )
             if (completedNow && settingsRepository.getSettings().completionSoundEnabled) {
                 soundEffects.playCompletionChime()
             }
+            if (nextDue != null && taskTitle.isNotEmpty()) {
+                _recurrenceNextEvent.tryEmit(taskTitle to nextDue)
+            }
         }
+    }
+
+    fun bulkComplete(taskIds: Set<String>) {
+        if (taskIds.isEmpty()) return
+        scope.launch {
+            taskRepository.bulkCompleteTasks(taskIds, authRepository.session.value?.user?.id)
+            if (settingsRepository.getSettings().completionSoundEnabled) {
+                soundEffects.playCompletionChime()
+            }
+        }
+    }
+
+    fun bulkSetPriority(taskIds: Set<String>, priority: Int) {
+        if (taskIds.isEmpty()) return
+        scope.launch { taskRepository.bulkSetPriority(taskIds, priority) }
+    }
+
+    fun bulkMoveToProject(taskIds: Set<String>, projectId: String?) {
+        if (taskIds.isEmpty()) return
+        scope.launch { taskRepository.bulkMoveTasksToProject(taskIds, projectId) }
+    }
+
+    fun bulkDelete(taskIds: Set<String>) {
+        if (taskIds.isEmpty()) return
+        scope.launch { taskRepository.bulkDeleteTasks(taskIds) }
     }
 
     fun toggleImportant(taskId: String) {

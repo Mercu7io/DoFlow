@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.lifecycleScope
 import com.redpandaium.doflow.DoFlowApplication
 import com.redpandaium.doflow.data.repository.ProjectRepository
@@ -47,6 +49,7 @@ import com.redpandaium.doflow.resources.smart_planned
 import com.redpandaium.doflow.resources.smart_tasks
 import com.redpandaium.doflow.resources.widget_config_save
 import com.redpandaium.doflow.resources.widget_config_title
+import com.redpandaium.doflow.resources.widget_overdue_only
 import com.redpandaium.doflow.ui.i18n.LocalAppLocale
 import com.redpandaium.doflow.ui.theme.DoFlowTheme
 import kotlinx.coroutines.launch
@@ -98,6 +101,9 @@ class WidgetConfigureActivity : ComponentActivity() {
                     var selectedId by remember {
                         mutableStateOf(WidgetConfigStore.getSelectedListId(this@WidgetConfigureActivity, appWidgetId))
                     }
+                    var overdueOnly by remember {
+                        mutableStateOf(WidgetConfigStore.isOverdueOnly(this@WidgetConfigureActivity, appWidgetId))
+                    }
 
                     Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
                         Column(modifier = Modifier.fillMaxSize().padding(18.dp)) {
@@ -139,12 +145,38 @@ class WidgetConfigureActivity : ComponentActivity() {
                                 }
                             }
 
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { overdueOnly = !overdueOnly }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = stringResource(Res.string.widget_overdue_only),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Switch(
+                                        checked = overdueOnly,
+                                        onCheckedChange = { overdueOnly = it }
+                                    )
+                                }
+                            }
+
                             Spacer(modifier = Modifier.height(12.dp))
 
                             Button(
                                 onClick = {
                                     val chosen = allOptions.firstOrNull { it.id == selectedId } ?: smartOptions.first()
-                                    saveAndFinish(chosen.id, chosen.title)
+                                    saveAndFinish(chosen.id, chosen.title, overdueOnly)
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -157,12 +189,16 @@ class WidgetConfigureActivity : ComponentActivity() {
         }
     }
 
-    private fun saveAndFinish(listId: String, listTitle: String) {
-        WidgetConfigStore.saveSelection(this, appWidgetId, listId, listTitle)
+    private fun saveAndFinish(listId: String, listTitle: String, overdueOnly: Boolean) {
+        WidgetConfigStore.saveSelection(this, appWidgetId, listId, listTitle, overdueOnly)
         lifecycleScope.launch {
-            runCatching {
-                val glanceId = GlanceAppWidgetManager(this@WidgetConfigureActivity).getGlanceIdBy(appWidgetId)
-                DoFlowGlanceWidget().update(this@WidgetConfigureActivity, glanceId)
+            val updatedSpecific = runCatching {
+                val glanceId = GlanceAppWidgetManager(applicationContext).getGlanceIdBy(appWidgetId)
+                DoFlowGlanceWidget().update(applicationContext, glanceId)
+                true
+            }.getOrDefault(false)
+            if (!updatedSpecific) {
+                runCatching { DoFlowGlanceWidget().updateAll(applicationContext) }
             }
             val resultIntent = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             setResult(RESULT_OK, resultIntent)

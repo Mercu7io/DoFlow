@@ -245,5 +245,56 @@
     <string name="e2ee_recovery_label">56-character recovery key</string>
     <string name="notif_reminder_title">DoFlow Reminder</string>
     <string name="notif_reminder_channel">Task Reminders</string>
+    <string name="notif_snooze_15m">Snooze 15m</string>
+    <string name="notif_snooze_1h">Snooze 1h</string>
     <string name="settings_desktop_hotkey">Desktop global mini-widget shortcut: Ctrl+Shift+Space</string>
+
+    <!-- Sublists, Custom Fields, Board, Assignees, Bulk Actions & Quick Add -->
+    <string name="project_parent_label">Parent list (optional)</string>
+    <string name="project_no_parent">Top-level list (no parent)</string>
+    <string name="nav_add_sublist">Add sublist</string>
+    <string name="err_invalid_parent_project">Invalid parent list (cannot nest a list inside itself).</string>
+
+    <string name="detail_custom_fields">Custom fields</string>
+    <string name="custom_field_add">+ Add field</string>
+    <string name="custom_field_name_label">Field name</string>
+    <string name="custom_field_type_label">Type</string>
+    <string name="custom_field_type_text">Text</string>
+    <string name="custom_field_type_number">Number</string>
+    <string name="custom_field_type_checkbox">Checkbox</string>
+    <string name="custom_field_type_select">Select</string>
+    <string name="custom_field_type_date">Date</string>
+    <string name="custom_field_options_label">Options (comma separated)</string>
+    <string name="custom_field_none">No custom fields defined yet.</string>
+    <string name="custom_field_create_title">New Custom Field</string>
+
+    <string name="detail_assignee">Assignee</string>
+    <string name="detail_unassigned">Unassigned</string>
+
+    <string name="view_mode_list">List view</string>
+    <string name="view_mode_board">Board view</string>
+
+    <string name="detail_upload_file">Upload file</string>
+    <string name="attachment_download">Save</string>
+    <string name="attachment_saved_msg">Attachment saved to device</string>
+    <string name="attachment_upload_failed">Upload failed (check server connection)</string>
+
+    <string name="pomodoro_history">Focus history</string>
+    <string name="pomodoro_history_title">Focus &amp; Pomodoro History</string>
+    <string name="pomodoro_history_today_fmt">Today: %1$d min</string>
+    <string name="pomodoro_history_week_fmt">Last 7 days: %1$d min</string>
+    <string name="pomodoro_history_empty">No focus sessions logged yet.</string>
+    <string name="pomodoro_history_min_fmt">%1$d min</string>
+
+    <string name="recurrence_next_scheduled_fmt">Next \"%1$s\" scheduled for %2$s</string>
+
+    <string name="bulk_selected_fmt">%1$d selected</string>
+    <string name="bulk_complete">Complete</string>
+    <string name="bulk_move">Move</string>
+    <string name="bulk_priority">Priority</string>
+    <string name="bulk_delete">Delete</string>
+    <string name="bulk_cancel">Clear selection</string>
+
+    <string name="widget_overdue_only">Show overdue tasks only</string>
+    <string name="widget_switch_list_cd">Switch list</string>
 </resources>

@@ -1,0 +1,28 @@
+CREATE TABLE ProjectMembers (
+    project_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'member',
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (project_id, user_id)
+);
+
+CREATE INDEX idx_project_members_project ON ProjectMembers(project_id, name);
+
+selectMembersByProject:
+SELECT *
+FROM ProjectMembers
+WHERE project_id = ?
+ORDER BY name ASC;
+
+clearMembersForProject:
+DELETE FROM ProjectMembers
+WHERE project_id = ?;
+
+upsertProjectMember:
+INSERT OR REPLACE INTO ProjectMembers(project_id, user_id, name, email, role, updated_at)
+VALUES (?, ?, ?, ?, ?, ?);
+
+hardDeleteAllProjectMembers:
+DELETE FROM ProjectMembers;

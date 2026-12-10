@@ -232,4 +232,54 @@
     <string name="notif_reminder_title">DoFlow 提醒</string>
     <string name="notif_reminder_channel">任务提醒</string>
     <string name="settings_desktop_hotkey">桌面悬浮小窗全局快捷键：Ctrl+Shift+Space</string>
+    <string name="notif_snooze_15m">推迟 15 分钟</string>
+    <string name="notif_snooze_1h">推迟 1 小时</string>
+
+    <string name="project_parent_label">父清单（可选）</string>
+    <string name="project_no_parent">顶级清单（无父级）</string>
+    <string name="nav_add_sublist">添加子清单</string>
+    <string name="err_invalid_parent_project">无效的父清单（不可循环嵌套）。</string>
+
+    <string name="detail_custom_fields">自定义字段</string>
+    <string name="custom_field_add">+ 添加字段</string>
+    <string name="custom_field_name_label">字段名称</string>
+    <string name="custom_field_type_label">类型</string>
+    <string name="custom_field_type_text">文本</string>
+    <string name="custom_field_type_number">数字</string>
+    <string name="custom_field_type_checkbox">复选框</string>
+    <string name="custom_field_type_select">下拉选项</string>
+    <string name="custom_field_type_date">日期</string>
+    <string name="custom_field_options_label">选项（英文逗号分隔）</string>
+    <string name="custom_field_none">尚未定义自定义字段。</string>
+    <string name="custom_field_create_title">新建自定义字段</string>
+
+    <string name="detail_assignee">负责人</string>
+    <string name="detail_unassigned">未分配</string>
+
+    <string name="view_mode_list">列表视图</string>
+    <string name="view_mode_board">看板视图</string>
+
+    <string name="detail_upload_file">上传文件</string>
+    <string name="attachment_download">保存</string>
+    <string name="attachment_saved_msg">附件已保存到设备</string>
+    <string name="attachment_upload_failed">上传失败（请检查服务器连接）</string>
+
+    <string name="pomodoro_history">专注历史</string>
+    <string name="pomodoro_history_title">专注与番茄钟历史</string>
+    <string name="pomodoro_history_today_fmt">今日：%1$d 分钟</string>
+    <string name="pomodoro_history_week_fmt">近 7 天：%1$d 分钟</string>
+    <string name="pomodoro_history_empty">暂无专注记录。</string>
+    <string name="pomodoro_history_min_fmt">%1$d 分钟</string>
+
+    <string name="recurrence_next_scheduled_fmt">下一次“%1$s”已安排至 %2$s</string>
+
+    <string name="bulk_selected_fmt">已选择 %1$d 项</string>
+    <string name="bulk_complete">完成</string>
+    <string name="bulk_move">移动</string>
+    <string name="bulk_priority">优先级</string>
+    <string name="bulk_delete">删除</string>
+    <string name="bulk_cancel">清除选择</string>
+
+    <string name="widget_overdue_only">仅显示已逾期任务</string>
+    <string name="widget_switch_list_cd">切换清单</string>
 </resources>

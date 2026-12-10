@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -25,6 +26,8 @@ import com.redpandaium.doflow.data.repository.TaskRepository
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.notif_reminder_channel
 import com.redpandaium.doflow.resources.notif_reminder_title
+import com.redpandaium.doflow.resources.notif_snooze_15m
+import com.redpandaium.doflow.resources.notif_snooze_1h
 import com.redpandaium.doflow.util.currentEpochMillis
 import org.jetbrains.compose.resources.getString
 import org.koin.core.context.GlobalContext
@@ -52,18 +55,47 @@ class TaskReminderWorker(
         val manager = NotificationManagerCompat.from(applicationContext)
         val channelTitle = runCatching { getString(Res.string.notif_reminder_title) }
             .getOrDefault("DoFlow Reminder")
+        val snooze15Label = runCatching { getString(Res.string.notif_snooze_15m) }
+            .getOrDefault("Snooze 15m")
+        val snooze1hLabel = runCatching { getString(Res.string.notif_snooze_1h) }
+            .getOrDefault("Snooze 1h")
 
         for (task in dueTasks) {
             val remAt = task.reminderAt ?: continue
             val key = "rem_${task.id}_$remAt"
             if (remAt <= now && remAt >= now - 3_600_000L && !prefs.getBoolean(key, false)) {
+                val notifId = task.id.hashCode()
                 val tapIntent = Intent(applicationContext, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 }
                 val pending = PendingIntent.getActivity(
                     applicationContext,
-                    task.id.hashCode(),
+                    notifId,
                     tapIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val snooze15Intent = Intent(applicationContext, ReminderActionReceiver::class.java).apply {
+                    action = ReminderActionReceiver.ACTION_SNOOZE_15M
+                    putExtra(ReminderActionReceiver.EXTRA_TASK_ID, task.id)
+                    putExtra(ReminderActionReceiver.EXTRA_NOTIF_ID, notifId)
+                    data = Uri.parse("doflow://reminder/snooze/${task.id}/15m")
+                }
+                val pending15m = PendingIntent.getBroadcast(
+                    applicationContext,
+                    notifId * 31 + 1,
+                    snooze15Intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val snooze1hIntent = Intent(applicationContext, ReminderActionReceiver::class.java).apply {
+                    action = ReminderActionReceiver.ACTION_SNOOZE_1H
+                    putExtra(ReminderActionReceiver.EXTRA_TASK_ID, task.id)
+                    putExtra(ReminderActionReceiver.EXTRA_NOTIF_ID, notifId)
+                    data = Uri.parse("doflow://reminder/snooze/${task.id}/1h")
+                }
+                val pending1h = PendingIntent.getBroadcast(
+                    applicationContext,
+                    notifId * 31 + 2,
+                    snooze1hIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
@@ -73,9 +105,11 @@ class TaskReminderWorker(
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setAutoCancel(true)
                     .setContentIntent(pending)
+                    .addAction(0, snooze15Label, pending15m)
+                    .addAction(0, snooze1hLabel, pending1h)
                     .build()
 
-                runCatching { manager.notify(task.id.hashCode(), notification) }
+                runCatching { manager.notify(notifId, notification) }
                 prefs.edit().putBoolean(key, true).apply()
             }
         }

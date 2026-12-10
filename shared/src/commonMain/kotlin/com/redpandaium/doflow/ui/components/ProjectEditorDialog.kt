@@ -17,9 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +51,8 @@ import com.redpandaium.doflow.resources.dialog_list_icon
 import com.redpandaium.doflow.resources.dialog_list_name_hint
 import com.redpandaium.doflow.resources.dialog_new_list_title
 import com.redpandaium.doflow.resources.dialog_save
+import com.redpandaium.doflow.resources.project_no_parent
+import com.redpandaium.doflow.resources.project_parent_label
 import com.redpandaium.doflow.ui.i18n.toStringResource
 import com.redpandaium.doflow.ui.theme.DoFlowColors
 import com.redpandaium.doflow.ui.theme.parseColorHex
@@ -59,12 +65,36 @@ fun ProjectEditorDialog(
     existingProject: ProjectItem?,
     error: ValidationError?,
     onDismiss: () -> Unit,
-    onSave: (name: String, colorHex: String, iconName: String) -> Unit,
+    onSave: (name: String, colorHex: String, iconName: String, parentId: String?) -> Unit,
+    allProjects: List<ProjectItem> = emptyList(),
+    initialParentId: String? = existingProject?.parentId,
     onDelete: (() -> Unit)? = null
 ) {
     var name by remember(existingProject?.id) { mutableStateOf(existingProject?.name.orEmpty()) }
     var colorHex by remember(existingProject?.id) { mutableStateOf(existingProject?.colorHex ?: DoFlowColors.PresetListSwatches.first()) }
     var iconName by remember(existingProject?.id) { mutableStateOf(existingProject?.iconName ?: "dot") }
+    var selectedParentId by remember(existingProject?.id, initialParentId) {
+        mutableStateOf(existingProject?.parentId ?: initialParentId)
+    }
+    var parentMenuOpen by remember { mutableStateOf(false) }
+
+    val availableParents = remember(allProjects, existingProject?.id) {
+        val blockedIds = mutableSetOf<String>()
+        if (existingProject != null) {
+            blockedIds += existingProject.id
+            var added = true
+            while (added) {
+                added = false
+                for (p in allProjects) {
+                    if (p.parentId in blockedIds && p.id !in blockedIds) {
+                        blockedIds += p.id
+                        added = true
+                    }
+                }
+            }
+        }
+        allProjects.filter { it.id !in blockedIds }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -93,6 +123,58 @@ fun ProjectEditorDialog(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error
                     )
+                }
+
+                if (availableParents.isNotEmpty()) {
+                    Text(stringResource(Res.string.project_parent_label), style = MaterialTheme.typography.labelMedium)
+                    Box {
+                        val selectedParentName = availableParents.firstOrNull { it.id == selectedParentId }?.name
+                            ?: stringResource(Res.string.project_no_parent)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth().clickable { parentMenuOpen = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SubdirectoryArrowRight,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = selectedParentName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = parentMenuOpen,
+                            onDismissRequest = { parentMenuOpen = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.project_no_parent)) },
+                                onClick = {
+                                    selectedParentId = null
+                                    parentMenuOpen = false
+                                }
+                            )
+                            availableParents.forEach { cand ->
+                                DropdownMenuItem(
+                                    text = { Text(cand.name) },
+                                    onClick = {
+                                        selectedParentId = cand.id
+                                        parentMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
 
                 Text(stringResource(Res.string.dialog_list_color), style = MaterialTheme.typography.labelMedium)
@@ -185,7 +267,7 @@ fun ProjectEditorDialog(
                         Text(stringResource(Res.string.dialog_delete), color = MaterialTheme.colorScheme.error)
                     }
                 }
-                Button(onClick = { onSave(name, colorHex, iconName) }) {
+                Button(onClick = { onSave(name, colorHex, iconName, selectedParentId) }) {
                     Text(stringResource(Res.string.dialog_save))
                 }
             }

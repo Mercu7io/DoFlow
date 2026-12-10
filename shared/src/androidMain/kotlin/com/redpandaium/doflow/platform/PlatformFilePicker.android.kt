@@ -1,0 +1,118 @@
+package com.redpandaium.doflow.platform
+
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
+
+@Composable
+actual fun rememberAttachmentFileActions(
+    onFilePicked: (PickedFilePayload) -> Unit,
+    onFileSaved: (Boolean) -> Unit,
+    onError: (String) -> Unit
+): AttachmentFileActions {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentOnPicked by rememberUpdatedState(onFilePicked)
+    val currentOnSaved by rememberUpdatedState(onFileSaved)
+    val currentOnError by rememberUpdatedState(onError)
+    var pendingSaveBytes by remember { mutableStateOf<ByteArray?>(null) }
+
+    if (LocalActivityResultRegistryOwner.current == null) {
+        return remember {
+            object : AttachmentFileActions {
+                override fun pickFileToUpload() {
+                    currentOnError("File picker unavailable in this context")
+                }
+
+                override fun saveBytesToDisk(suggestedName: String, mimeType: String, bytes: ByteArray) {
+                    currentOnSaved(false)
+                }
+            }
+        }
+    }
+
+    val openLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val resolver = context.contentResolver
+                    val mime = resolver.getType(uri) ?: "application/octet-stream"
+                    var name: String? = null
+                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (idx >= 0) name = cursor.getString(idx)
+                        }
+                    }
+                    val bytes = resolver.openInputStream(uri)?.use { stream ->
+                        stream.readBytes()
+                    } ?: error("Unable to open selected file")
+                    if (bytes.size > MAX_ATTACHMENT_BYTES) {
+                        error("File exceeds 25 MB limit")
+                    }
+                    PickedFilePayload(
+                        fileName = (name ?: uri.lastPathSegment ?: "attachment").ifBlank { "attachment" },
+                        mimeType = mime,
+                        bytes = bytes
+                    )
+                }
+            }
+            result.onSuccess { currentOnPicked(it) }
+                .onFailure { currentOnError(it.message ?: "Failed to read file") }
+        }
+    }
+
+    val saveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { uri: Uri? ->
+        val bytes = pendingSaveBytes
+        pendingSaveBytes = null
+        if (uri == null || bytes == null) {
+            currentOnSaved(false)
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    } ?: error("Unable to open destination file")
+                    true
+                }.getOrDefault(false)
+            }
+            currentOnSaved(saved)
+        }
+    }
+
+    return remember(openLauncher, saveLauncher) {
+        object : AttachmentFileActions {
+            override fun pickFileToUpload() {
+                openLauncher.launch(arrayOf("*/*"))
+            }
+
+            override fun saveBytesToDisk(suggestedName: String, mimeType: String, bytes: ByteArray) {
+                pendingSaveBytes = bytes
+                saveLauncher.launch(suggestedName.ifBlank { "attachment" })
+            }
+        }
+    }
+}

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -34,6 +35,7 @@ import com.redpandaium.doflow.domain.model.PomodoroMode
 import com.redpandaium.doflow.domain.model.PomodoroTimerState
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.pomodoro_complete_log
+import com.redpandaium.doflow.resources.pomodoro_history
 import com.redpandaium.doflow.resources.pomodoro_mode_focus
 import com.redpandaium.doflow.resources.pomodoro_mode_long_break
 import com.redpandaium.doflow.resources.pomodoro_mode_short_break
@@ -54,6 +56,7 @@ fun PomodoroTimerCard(
     onPause: () -> Unit,
     onReset: () -> Unit,
     onFinishAndLog: () -> Unit,
+    onOpenHistory: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val minutes = state.remainingSeconds / 60
@@ -88,11 +91,26 @@ fun PomodoroTimerCard(
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
-                Text(
-                    text = stringResource(Res.string.pomodoro_today_fmt, state.todayFocusMinutes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(Res.string.pomodoro_today_fmt, state.todayFocusMinutes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (onOpenHistory != null) {
+                        IconButton(onClick = onOpenHistory, modifier = Modifier.size(24.dp)) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = stringResource(Res.string.pomodoro_history),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))

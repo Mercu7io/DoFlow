@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Star
@@ -72,11 +73,14 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.redpandaium.doflow.domain.model.CalendarEventItem
+import com.redpandaium.doflow.domain.model.CustomFieldDefinitionItem
+import com.redpandaium.doflow.domain.model.CustomFieldType
 import com.redpandaium.doflow.domain.model.LabelItem
 import com.redpandaium.doflow.domain.model.ModuleFlags
 import com.redpandaium.doflow.domain.model.PomodoroMode
 import com.redpandaium.doflow.domain.model.PomodoroTimerState
 import com.redpandaium.doflow.domain.model.ProjectItem
+import com.redpandaium.doflow.domain.model.ProjectMemberItem
 import com.redpandaium.doflow.domain.model.SectionItem
 import com.redpandaium.doflow.domain.model.TaskAttachmentItem
 import com.redpandaium.doflow.domain.model.TaskCommentItem
@@ -88,6 +92,7 @@ import com.redpandaium.doflow.resources.detail_add_due_date
 import com.redpandaium.doflow.resources.detail_add_step_placeholder
 import com.redpandaium.doflow.resources.detail_add_to_my_day
 import com.redpandaium.doflow.resources.detail_added_to_my_day
+import com.redpandaium.doflow.resources.detail_assignee
 import com.redpandaium.doflow.resources.detail_calendar_linked
 import com.redpandaium.doflow.resources.detail_calendar_none
 import com.redpandaium.doflow.resources.detail_calendar_unlink
@@ -107,6 +112,7 @@ import com.redpandaium.doflow.resources.detail_reminder_clear
 import com.redpandaium.doflow.resources.detail_reminder_in_1h
 import com.redpandaium.doflow.resources.detail_reminder_set
 import com.redpandaium.doflow.resources.detail_section
+import com.redpandaium.doflow.resources.detail_unassigned
 import com.redpandaium.doflow.resources.section_unsectioned
 import com.redpandaium.doflow.resources.detail_reminder_tomorrow_morning
 import com.redpandaium.doflow.resources.detail_reminder_tonight
@@ -146,6 +152,9 @@ fun TaskDetailPanel(
     sections: List<SectionItem> = emptyList(),
     comments: List<TaskCommentItem> = emptyList(),
     attachments: List<TaskAttachmentItem> = emptyList(),
+    customFields: List<CustomFieldDefinitionItem> = emptyList(),
+    taskFieldValues: Map<String, String> = emptyMap(),
+    projectMembers: List<ProjectMemberItem> = emptyList(),
     allLabels: List<LabelItem>,
     calendarEvents: List<CalendarEventItem>,
     modules: ModuleFlags,
@@ -168,6 +177,9 @@ fun TaskDetailPanel(
     onSetPriority: (Int) -> Unit,
     onMoveToProject: (String?) -> Unit,
     onSetSection: (String?) -> Unit = {},
+    onSetAssignee: (String?) -> Unit = {},
+    onSetCustomFieldValue: (CustomFieldDefinitionItem, String) -> Unit = { _, _ -> },
+    onCreateCustomField: (String, CustomFieldType, String) -> Unit = { _, _, _ -> },
     onToggleLabel: (String, Boolean) -> Unit,
     onCreateLabel: (String, String) -> Unit,
     onLoadCalendarEvents: () -> Unit,
@@ -175,12 +187,15 @@ fun TaskDetailPanel(
     onAddComment: (String) -> Unit = {},
     onDeleteComment: (String) -> Unit = {},
     onAddLinkAttachment: (String, String) -> Unit = { _, _ -> },
+    onUploadFileAttachment: (() -> Unit)? = null,
+    onDownloadAttachment: ((TaskAttachmentItem) -> Unit)? = null,
     onDeleteAttachment: (String) -> Unit = {},
     onPomodoroMode: (PomodoroMode) -> Unit,
     onPomodoroStart: () -> Unit,
     onPomodoroPause: () -> Unit,
     onPomodoroReset: () -> Unit,
     onPomodoroFinish: () -> Unit,
+    onOpenPomodoroHistory: (() -> Unit)? = null,
     onDeleteTask: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -706,6 +721,45 @@ fun TaskDetailPanel(
                             }
                         }
 
+                        if (projectMembers.isNotEmpty() || task.assigneeId != null) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            var showAssigneeMenu by remember { mutableStateOf(false) }
+                            val assigneeLabel = projectMembers.firstOrNull { it.userId == task.assigneeId }?.name
+                                ?: task.assigneeId
+                                ?: stringResource(Res.string.detail_unassigned)
+                            Box {
+                                DetailActionRow(
+                                    icon = Icons.Rounded.PersonOutline,
+                                    label = "${stringResource(Res.string.detail_assignee)}: $assigneeLabel",
+                                    highlighted = !task.assigneeId.isNullOrBlank(),
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    onClick = { showAssigneeMenu = true },
+                                    embedded = true
+                                )
+                                DropdownMenu(
+                                    expanded = showAssigneeMenu,
+                                    onDismissRequest = { showAssigneeMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.detail_unassigned)) },
+                                        onClick = {
+                                            onSetAssignee(null)
+                                            showAssigneeMenu = false
+                                        }
+                                    )
+                                    projectMembers.forEach { member ->
+                                        DropdownMenuItem(
+                                            text = { Text(member.name) },
+                                            onClick = {
+                                                onSetAssignee(member.userId)
+                                                showAssigneeMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         // Labels picker
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         DetailActionRow(
@@ -814,7 +868,18 @@ fun TaskDetailPanel(
                         onStartOrResume = onPomodoroStart,
                         onPause = onPomodoroPause,
                         onReset = onPomodoroReset,
-                        onFinishAndLog = onPomodoroFinish
+                        onFinishAndLog = onPomodoroFinish,
+                        onOpenHistory = onOpenPomodoroHistory
+                    )
+                }
+
+                // Custom Fields
+                if (customFields.isNotEmpty() || task.projectId != null) {
+                    CustomFieldsSection(
+                        fields = customFields,
+                        values = taskFieldValues,
+                        onSetValue = onSetCustomFieldValue,
+                        onCreateField = onCreateCustomField
                     )
                 }
 
@@ -833,7 +898,9 @@ fun TaskDetailPanel(
                 TaskAttachmentsSection(
                     attachments = attachments,
                     onAddLink = onAddLinkAttachment,
-                    onDeleteAttachment = onDeleteAttachment
+                    onDeleteAttachment = onDeleteAttachment,
+                    onUploadFile = onUploadFileAttachment,
+                    onDownloadAttachment = onDownloadAttachment
                 )
 
                 // Task Comments

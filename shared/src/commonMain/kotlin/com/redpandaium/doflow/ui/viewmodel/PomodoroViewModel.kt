@@ -4,6 +4,7 @@ import com.redpandaium.doflow.data.repository.PomodoroRepository
 import com.redpandaium.doflow.data.repository.SettingsRepository
 import com.redpandaium.doflow.domain.model.PomodoroConfig
 import com.redpandaium.doflow.domain.model.PomodoroMode
+import com.redpandaium.doflow.domain.model.PomodoroSessionItem
 import com.redpandaium.doflow.domain.model.PomodoroTimerState
 import com.redpandaium.doflow.platform.SoundEffects
 import com.redpandaium.doflow.util.currentEpochMillis
@@ -14,9 +15,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class PomodoroViewModel(
@@ -32,6 +35,9 @@ class PomodoroViewModel(
 
     private val _state = MutableStateFlow(PomodoroTimerState())
     val state: StateFlow<PomodoroTimerState> = _state.asStateFlow()
+
+    val recentSessions: StateFlow<List<PomodoroSessionItem>> = pomodoroRepository.observeRecentSessions()
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     init {
         scope.launch {

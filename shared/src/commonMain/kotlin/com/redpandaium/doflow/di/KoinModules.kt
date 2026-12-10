@@ -8,10 +8,12 @@ import com.redpandaium.doflow.data.repository.AttachmentRepository
 import com.redpandaium.doflow.data.repository.AuthRepository
 import com.redpandaium.doflow.data.repository.CacheMaintenanceRepository
 import com.redpandaium.doflow.data.repository.CommentRepository
+import com.redpandaium.doflow.data.repository.CustomFieldRepository
 import com.redpandaium.doflow.data.repository.DebugLogRepository
 import com.redpandaium.doflow.data.repository.E2eeRepository
 import com.redpandaium.doflow.data.repository.LabelRepository
 import com.redpandaium.doflow.data.repository.PomodoroRepository
+import com.redpandaium.doflow.data.repository.ProjectMemberRepository
 import com.redpandaium.doflow.data.repository.ProjectRepository
 import com.redpandaium.doflow.data.repository.SavedViewRepository
 import com.redpandaium.doflow.data.repository.SectionRepository
@@ -55,9 +57,11 @@ val sharedModule = module {
     single { LabelRepository(get(), get()) }
     single { SectionRepository(get(), get()) }
     single { SavedViewRepository(get(), get()) }
+    single { CustomFieldRepository(get(), get()) }
     single { PomodoroRepository(get(), get()) }
     single { CacheMaintenanceRepository(get(), get()) }
     single { AuthRepository(get(), get(), get(), get()) }
+    single { ProjectMemberRepository(get(), get(), get()) }
     single { E2eeRepository(get(), get(), get()) }
     single { CommentRepository(get(), get(), get(), get()) }
     single { AttachmentRepository(get(), get(), get(), get()) }
@@ -76,14 +80,15 @@ val sharedModule = module {
             debugLogRepository = get(),
             sectionRepository = get(),
             savedViewRepository = get(),
-            e2eeRepository = get()
+            e2eeRepository = get(),
+            customFieldRepository = get()
         )
     }
 
     // ViewModels
     single { MainShellViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
-    single { TaskListViewModel(get(), get(), get(), get(), get()) }
-    single { TaskDetailViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { TaskListViewModel(get(), get(), get(), get(), get(), get()) }
+    single { TaskDetailViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { PomodoroViewModel(get(), get(), get()) }
     single { SettingsViewModel(get(), get(), get(), get(), get()) }
     single { AuthViewModel(get(), get()) }

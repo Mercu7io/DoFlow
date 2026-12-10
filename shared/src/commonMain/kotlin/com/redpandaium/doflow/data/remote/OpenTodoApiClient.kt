@@ -6,6 +6,7 @@ import com.redpandaium.doflow.data.remote.dto.CreateLinkAttachmentRequestDto
 import com.redpandaium.doflow.data.remote.dto.CreateTimeEntryRequestDto
 import com.redpandaium.doflow.data.remote.dto.CreateTokenRequestDto
 import com.redpandaium.doflow.data.remote.dto.CreateTokenResponseDto
+import com.redpandaium.doflow.data.remote.dto.CustomFieldsListResponseDto
 import com.redpandaium.doflow.data.remote.dto.EncryptionKeysResponseDto
 import com.redpandaium.doflow.data.remote.dto.HealthResponseDto
 import com.redpandaium.doflow.data.remote.dto.LabelsListResponseDto
@@ -13,6 +14,7 @@ import com.redpandaium.doflow.data.remote.dto.LoginRequestDto
 import com.redpandaium.doflow.data.remote.dto.LoginResponseDto
 import com.redpandaium.doflow.data.remote.dto.MeResponseDto
 import com.redpandaium.doflow.data.remote.dto.OpenTodoErrorEnvelope
+import com.redpandaium.doflow.data.remote.dto.ProjectMembersResponseDto
 import com.redpandaium.doflow.data.remote.dto.ProjectsListResponseDto
 import com.redpandaium.doflow.data.remote.dto.RemindersListResponseDto
 import com.redpandaium.doflow.data.remote.dto.SavedViewsListResponseDto
@@ -217,6 +219,24 @@ class OpenTodoApiClient(
 
     suspend fun fetchViews(serverUrl: String, bearerToken: String): SavedViewsListResponseDto {
         val response = httpClient.get("${baseApiUrl(serverUrl)}/views") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+        }
+        return parseOrThrow(response)
+    }
+
+    suspend fun fetchFields(serverUrl: String, bearerToken: String): CustomFieldsListResponseDto {
+        val response = httpClient.get("${baseApiUrl(serverUrl)}/fields") {
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+        }
+        return parseOrThrow(response)
+    }
+
+    suspend fun fetchProjectMembers(
+        serverUrl: String,
+        bearerToken: String,
+        projectId: String
+    ): ProjectMembersResponseDto {
+        val response = httpClient.get("${baseApiUrl(serverUrl)}/projects/$projectId/members") {
             header(HttpHeaders.Authorization, "Bearer $bearerToken")
         }
         return parseOrThrow(response)

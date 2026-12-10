@@ -50,11 +50,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Decode Android upload keystore
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > "${{ runner.temp }}/release-upload.jks"
-          echo "DOFLOW_KEYSTORE_PATH=${{ runner.temp }}/release-upload.jks" >> "$GITHUB_ENV"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "${{ runner.temp }}/release-upload.jks"
+            echo "DOFLOW_KEYSTORE_PATH=${{ runner.temp }}/release-upload.jks" >> "$GITHUB_ENV"
+          else
+            echo "ANDROID_KEYSTORE_BASE64 is empty; building unsigned Android release."
+          fi
 
       - name: Resolve Android release version
         shell: bash
@@ -127,14 +132,18 @@ jobs:
         run: .\gradlew.bat :desktopApp:packageExe :desktopApp:packageMsi --no-daemon
 
       - name: Sign Windows Artifacts with PFX (if configured)
-        if: ${{ secrets.WINDOWS_PFX_BASE64 != '' && secrets.WINDOWS_PFX_PASSWORD != '' }}
         shell: pwsh
         env:
           PFX_B64: ${{ secrets.WINDOWS_PFX_BASE64 }}
           PFX_PASS: ${{ secrets.WINDOWS_PFX_PASSWORD }}
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:PFX_B64) -or [string]::IsNullOrWhiteSpace($env:PFX_PASS)) {
+            Write-Host "WINDOWS_PFX_BASE64 or WINDOWS_PFX_PASSWORD not configured; skipping Windows code signing."
+            exit 0
+          }
           $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
-          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:PFX_B64))
+          $cleanB64 = ($env:PFX_B64 -replace '\s+', '')
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($cleanB64))
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
             Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
             Sort-Object FullName -Descending |
@@ -146,7 +155,7 @@ jobs:
           $targets += Get-ChildItem "desktopApp\build\compose\binaries\main\msi\*.msi" -ErrorAction SilentlyContinue
           $targets += Get-ChildItem "desktopApp\build\compose\binaries\main\exe\*.exe" -ErrorAction SilentlyContinue
           foreach ($f in $targets) {
-            & $signtool sign /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 /f $pfxPath /p $PFX_PASS $f.FullName
+            & $signtool sign /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 /f $pfxPath /p $env:PFX_PASS $f.FullName
             if ($LASTEXITCODE -ne 0) { throw "signtool failed for $($f.Name)" }
           }
 

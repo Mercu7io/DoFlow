@@ -47,9 +47,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +72,7 @@ import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.app_name
 import com.redpandaium.doflow.resources.doflow_logo
 import com.redpandaium.doflow.resources.nav_account_connected
+import com.redpandaium.doflow.resources.nav_add_sublist
 import com.redpandaium.doflow.resources.nav_custom_lists
 import com.redpandaium.doflow.resources.nav_new_list
 import com.redpandaium.doflow.resources.nav_new_view
@@ -108,12 +113,20 @@ fun NavigationSidebar(
     onOpenNewView: () -> Unit = {},
     onDeleteSavedView: (String) -> Unit = {},
     onEditProject: (ProjectItem) -> Unit,
+    onAddSublist: (ProjectItem) -> Unit = {},
     onMoveProject: (String, Int) -> Unit,
+    focusSearchNonce: Int = 0,
     onOpenSettings: () -> Unit,
     onOpenAuth: () -> Unit,
     onSyncNow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val searchFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(focusSearchNonce) {
+        if (focusSearchNonce > 0) {
+            runCatching { searchFocusRequester.requestFocus() }
+        }
+    }
     Surface(
         modifier = modifier.fillMaxHeight(),
         color = MaterialTheme.colorScheme.surfaceContainerLow
@@ -226,7 +239,7 @@ fun NavigationSidebar(
                     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                 ),
                 textStyle = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester)
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -333,6 +346,7 @@ fun NavigationSidebar(
                         totalCount = orderedTree.size,
                         onClick = { onSelectList(TaskListSelection.CustomProject(project.id)) },
                         onEdit = { onEditProject(project) },
+                        onAddSublist = { onAddSublist(project) },
                         onMoveUp = { onMoveProject(project.id, -1) },
                         onMoveDown = { onMoveProject(project.id, +1) }
                     )
@@ -501,6 +515,7 @@ private fun CustomListRow(
     totalCount: Int,
     onClick: () -> Unit,
     onEdit: () -> Unit,
+    onAddSublist: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit
 ) {
@@ -562,6 +577,13 @@ private fun CustomListRow(
             }
             IconButton(onClick = onMoveDown, modifier = Modifier.size(22.dp)) {
                 Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+            IconButton(onClick = onAddSublist, modifier = Modifier.size(22.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = stringResource(Res.string.nav_add_sublist),
+                    modifier = Modifier.size(14.dp)
+                )
             }
             IconButton(onClick = onEdit, modifier = Modifier.size(22.dp)) {
                 Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp))

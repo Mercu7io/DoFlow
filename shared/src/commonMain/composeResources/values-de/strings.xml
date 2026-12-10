@@ -232,4 +232,54 @@
     <string name="notif_reminder_title">DoFlow-Erinnerung</string>
     <string name="notif_reminder_channel">Aufgabenerinnerungen</string>
     <string name="settings_desktop_hotkey">Globales Desktop-Mini-Widget-Kürzel: Ctrl+Shift+Space</string>
+    <string name="notif_snooze_15m">15 Min. schlummern</string>
+    <string name="notif_snooze_1h">1 Std. schlummern</string>
+
+    <string name="project_parent_label">Übergeordnete Liste (optional)</string>
+    <string name="project_no_parent">Oberste Ebene (kein Elternelement)</string>
+    <string name="nav_add_sublist">Unterliste hinzufügen</string>
+    <string name="err_invalid_parent_project">Ungültige übergeordnete Liste (Zyklus nicht erlaubt).</string>
+
+    <string name="detail_custom_fields">Benutzerdefinierte Felder</string>
+    <string name="custom_field_add">+ Feld hinzufügen</string>
+    <string name="custom_field_name_label">Feldname</string>
+    <string name="custom_field_type_label">Typ</string>
+    <string name="custom_field_type_text">Text</string>
+    <string name="custom_field_type_number">Zahl</string>
+    <string name="custom_field_type_checkbox">Kontrollkästchen</string>
+    <string name="custom_field_type_select">Auswahl</string>
+    <string name="custom_field_type_date">Datum</string>
+    <string name="custom_field_options_label">Optionen (kommagetrennt)</string>
+    <string name="custom_field_none">Noch keine benutzerdefinierten Felder.</string>
+    <string name="custom_field_create_title">Neues benutzerdefiniertes Feld</string>
+
+    <string name="detail_assignee">Zugewiesen an</string>
+    <string name="detail_unassigned">Nicht zugewiesen</string>
+
+    <string name="view_mode_list">Listenansicht</string>
+    <string name="view_mode_board">Board-Ansicht</string>
+
+    <string name="detail_upload_file">Datei hochladen</string>
+    <string name="attachment_download">Speichern</string>
+    <string name="attachment_saved_msg">Anhang auf dem Gerät gespeichert</string>
+    <string name="attachment_upload_failed">Upload fehlgeschlagen (Serververbindung prüfen)</string>
+
+    <string name="pomodoro_history">Fokusverlauf</string>
+    <string name="pomodoro_history_title">Fokus- &amp; Pomodoro-Verlauf</string>
+    <string name="pomodoro_history_today_fmt">Heute: %1$d Min.</string>
+    <string name="pomodoro_history_week_fmt">Letzte 7 Tage: %1$d Min.</string>
+    <string name="pomodoro_history_empty">Noch keine Sitzungen protokolliert.</string>
+    <string name="pomodoro_history_min_fmt">%1$d Min.</string>
+
+    <string name="recurrence_next_scheduled_fmt">Nächste \"%1$s\" geplant für %2$s</string>
+
+    <string name="bulk_selected_fmt">%1$d ausgewählt</string>
+    <string name="bulk_complete">Erledigen</string>
+    <string name="bulk_move">Verschieben</string>
+    <string name="bulk_priority">Priorität</string>
+    <string name="bulk_delete">Löschen</string>
+    <string name="bulk_cancel">Auswahl aufheben</string>
+
+    <string name="widget_overdue_only">Nur überfällige Aufgaben anzeigen</string>
+    <string name="widget_switch_list_cd">Liste wechseln</string>
 </resources>

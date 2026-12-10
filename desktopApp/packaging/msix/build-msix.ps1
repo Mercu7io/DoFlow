@@ -15,7 +15,18 @@ $StagingDir = Join-Path $MsixRoot "staging"
 $OutDir = Join-Path $MsixRoot "out"
 
 Write-Host "1. Generating Windows .ico and MSIX Store PNG assets from logo.jpeg / icon.jpeg..."
-python "$RepoRoot\scripts\generate_assets.py"
+$HasPillow = $false
+try {
+    python -c "import PIL" 2>$null
+    if ($LASTEXITCODE -eq 0) { $HasPillow = $true }
+} catch {
+    $HasPillow = $false
+}
+if ($HasPillow) {
+    python "$RepoRoot\scripts\generate_assets.py"
+} else {
+    Write-Host "Python Pillow not found; using pre-generated assets already in repository."
+}
 
 Write-Host "2. Building Compose Desktop Windows distributable..."
 if (-not $env:JAVA_HOME) {

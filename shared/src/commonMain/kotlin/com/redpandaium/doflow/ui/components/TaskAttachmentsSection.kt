@@ -14,7 +14,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,10 +38,12 @@ import androidx.compose.ui.unit.dp
 import com.redpandaium.doflow.domain.model.TaskAttachmentItem
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.add_task_button
+import com.redpandaium.doflow.resources.attachment_download
 import com.redpandaium.doflow.resources.detail_add_link
 import com.redpandaium.doflow.resources.detail_attachments
 import com.redpandaium.doflow.resources.detail_link_title_label
 import com.redpandaium.doflow.resources.detail_link_url_label
+import com.redpandaium.doflow.resources.detail_upload_file
 import com.redpandaium.doflow.resources.dialog_cancel
 import org.jetbrains.compose.resources.stringResource
 
@@ -48,6 +52,8 @@ fun TaskAttachmentsSection(
     attachments: List<TaskAttachmentItem>,
     onAddLink: (name: String, url: String) -> Unit,
     onDeleteAttachment: (String) -> Unit,
+    onUploadFile: (() -> Unit)? = null,
+    onDownloadAttachment: ((TaskAttachmentItem) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val uriHandler = LocalUriHandler.current
@@ -79,10 +85,19 @@ fun TaskAttachmentsSection(
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
-                TextButton(onClick = { showAddDialog = true }) {
-                    Icon(Icons.Rounded.AddLink, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(Res.string.detail_add_link), style = MaterialTheme.typography.labelMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onUploadFile != null) {
+                        TextButton(onClick = onUploadFile) {
+                            Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(Res.string.detail_upload_file), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    TextButton(onClick = { showAddDialog = true }) {
+                        Icon(Icons.Rounded.AddLink, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(Res.string.detail_add_link), style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
 
@@ -123,6 +138,19 @@ fun TaskAttachmentsSection(
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (!att.isLink && onDownloadAttachment != null) {
+                        IconButton(
+                            onClick = { onDownloadAttachment(att) },
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = stringResource(Res.string.attachment_download),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }

@@ -3,14 +3,19 @@ package com.redpandaium.doflow.ui.viewmodel
 import com.redpandaium.doflow.data.repository.AttachmentRepository
 import com.redpandaium.doflow.data.repository.AuthRepository
 import com.redpandaium.doflow.data.repository.CommentRepository
+import com.redpandaium.doflow.data.repository.CustomFieldRepository
 import com.redpandaium.doflow.data.repository.LabelRepository
+import com.redpandaium.doflow.data.repository.ProjectMemberRepository
 import com.redpandaium.doflow.data.repository.SectionRepository
 import com.redpandaium.doflow.data.repository.SettingsRepository
 import com.redpandaium.doflow.data.repository.SubtaskRepository
 import com.redpandaium.doflow.data.repository.TaskRepository
 import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.domain.model.CalendarEventItem
+import com.redpandaium.doflow.domain.model.CustomFieldDefinitionItem
+import com.redpandaium.doflow.domain.model.CustomFieldType
 import com.redpandaium.doflow.domain.model.LabelItem
+import com.redpandaium.doflow.domain.model.ProjectMemberItem
 import com.redpandaium.doflow.domain.model.SectionItem
 import com.redpandaium.doflow.domain.model.TaskAttachmentItem
 import com.redpandaium.doflow.domain.model.TaskCommentItem
@@ -27,8 +32,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -43,7 +51,9 @@ class TaskDetailViewModel(
     private val soundEffects: SoundEffects,
     private val commentRepository: CommentRepository,
     private val attachmentRepository: AttachmentRepository,
-    private val sectionRepository: SectionRepository
+    private val sectionRepository: SectionRepository,
+    private val customFieldRepository: CustomFieldRepository,
+    private val projectMemberRepository: ProjectMemberRepository
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -71,11 +81,38 @@ class TaskDetailViewModel(
         }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    val customFields: StateFlow<List<CustomFieldDefinitionItem>> = task
+        .flatMapLatest { t -> customFieldRepository.observeFieldsForProject(t?.projectId) }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    val taskFieldValues: StateFlow<Map<String, String>> = selectedTaskId
+        .flatMapLatest { id -> if (id == null) flowOf(emptyMap()) else customFieldRepository.observeValuesForTask(id) }
+        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    val projectMembers: StateFlow<List<ProjectMemberItem>> = task
+        .flatMapLatest { t ->
+            val pid = t?.projectId
+            if (pid == null) flowOf(emptyList()) else projectMemberRepository.observeMembersForProject(pid)
+        }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
     private val _calendarEvents = MutableStateFlow<List<CalendarEventItem>>(emptyList())
     val calendarEvents: StateFlow<List<CalendarEventItem>> = _calendarEvents.asStateFlow()
 
     private val _detailError = MutableStateFlow<ValidationError?>(null)
     val detailError: StateFlow<ValidationError?> = _detailError.asStateFlow()
+
+    init {
+        scope.launch {
+            task.map { it?.projectId }
+                .distinctUntilChanged()
+                .collectLatest { pid ->
+                    if (!pid.isNullOrBlank()) {
+                        projectMemberRepository.refreshMembers(pid)
+                    }
+                }
+        }
+    }
 
     fun bindTaskId(taskId: String?) {
         selectedTaskId.value = taskId
@@ -327,6 +364,52 @@ class TaskDetailViewModel(
 
     fun deleteAttachment(attachmentId: String) {
         scope.launch { attachmentRepository.deleteAttachment(attachmentId) }
+    }
+
+    fun uploadFileAttachment(
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+        onCompleted: (Boolean) -> Unit = {}
+    ) {
+        val t = task.value ?: return
+        scope.launch {
+            val created = attachmentRepository.uploadFileAttachment(t.id, fileName, mimeType, bytes)
+            onCompleted(created != null)
+        }
+    }
+
+    fun downloadAttachment(
+        attachment: TaskAttachmentItem,
+        onDownloaded: (ByteArray?) -> Unit
+    ) {
+        scope.launch {
+            val bytes = attachmentRepository.downloadAttachmentBytes(attachment.id)
+            onDownloaded(bytes)
+        }
+    }
+
+    fun setAssignee(assigneeId: String?) {
+        val t = task.value ?: return
+        scope.launch { taskRepository.setTaskAssignee(t.id, assigneeId) }
+    }
+
+    fun setCustomFieldValue(field: CustomFieldDefinitionItem, value: String) {
+        val t = task.value ?: return
+        scope.launch { customFieldRepository.setTaskFieldValue(t.id, field, value) }
+    }
+
+    fun createCustomField(
+        name: String,
+        type: CustomFieldType,
+        optionsText: String = "",
+        onCreated: () -> Unit = {}
+    ) {
+        val pid = task.value?.projectId.orEmpty()
+        scope.launch {
+            val created = customFieldRepository.createField(pid, name, type, optionsText)
+            if (created != null) onCreated()
+        }
     }
 
     fun toggleLabel(labelId: String, currentlyAttached: Boolean) {

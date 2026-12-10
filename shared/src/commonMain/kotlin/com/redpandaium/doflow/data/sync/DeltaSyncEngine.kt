@@ -4,6 +4,7 @@ import com.redpandaium.doflow.data.remote.HttpClientFactory
 import com.redpandaium.doflow.data.remote.OpenTodoApiClient
 import com.redpandaium.doflow.data.remote.OpenTodoApiException
 import com.redpandaium.doflow.data.remote.dto.CreateTimeEntryRequestDto
+import com.redpandaium.doflow.data.remote.dto.CustomFieldDto
 import com.redpandaium.doflow.data.remote.dto.LabelDto
 import com.redpandaium.doflow.data.remote.dto.ProjectDto
 import com.redpandaium.doflow.data.remote.dto.SavedViewDto
@@ -12,6 +13,7 @@ import com.redpandaium.doflow.data.remote.dto.SyncOpDto
 import com.redpandaium.doflow.data.remote.dto.SyncRequestDto
 import com.redpandaium.doflow.data.remote.dto.TaskDto
 import com.redpandaium.doflow.data.repository.AuthRepository
+import com.redpandaium.doflow.data.repository.CustomFieldRepository
 import com.redpandaium.doflow.data.repository.DebugLogRepository
 import com.redpandaium.doflow.data.repository.E2eeRepository
 import com.redpandaium.doflow.data.repository.LabelRepository
@@ -28,6 +30,8 @@ import com.redpandaium.doflow.domain.model.AuthSession
 import com.redpandaium.doflow.domain.model.CalendarEventItem
 import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
 import com.redpandaium.doflow.domain.model.ConnectionStatus
+import com.redpandaium.doflow.domain.model.CustomFieldDefinitionItem
+import com.redpandaium.doflow.domain.model.CustomFieldType
 import com.redpandaium.doflow.domain.model.LabelItem
 import com.redpandaium.doflow.domain.model.ProjectItem
 import com.redpandaium.doflow.domain.model.SavedViewItem
@@ -35,6 +39,7 @@ import com.redpandaium.doflow.domain.model.SectionItem
 import com.redpandaium.doflow.domain.model.SubtaskItem
 import com.redpandaium.doflow.domain.model.SyncStatusState
 import com.redpandaium.doflow.domain.model.SyncStrategy
+import com.redpandaium.doflow.domain.model.TaskCustomFieldValueItem
 import com.redpandaium.doflow.domain.model.TaskItem
 import com.redpandaium.doflow.util.currentEpochMillis
 import kotlinx.coroutines.CancellationException
@@ -78,7 +83,8 @@ class DeltaSyncEngine(
     private val debugLogRepository: DebugLogRepository,
     private val sectionRepository: SectionRepository? = null,
     private val savedViewRepository: SavedViewRepository? = null,
-    private val e2eeRepository: E2eeRepository? = null
+    private val e2eeRepository: E2eeRepository? = null,
+    private val customFieldRepository: CustomFieldRepository? = null
 ) {
     private val _syncStatus = MutableStateFlow(SyncStatusState())
     val syncStatus: StateFlow<SyncStatusState> = _syncStatus.asStateFlow()
@@ -349,6 +355,9 @@ class DeltaSyncEngine(
         val views = if (savedViewRepository != null) {
             runCatching { apiClient.fetchViews(session.serverUrl, session.bearerToken).views }.getOrDefault(emptyList())
         } else emptyList()
+        val fields = if (customFieldRepository != null) {
+            runCatching { apiClient.fetchFields(session.serverUrl, session.bearerToken).fields }.getOrDefault(emptyList())
+        } else emptyList()
 
         val byId = tasks.associateBy { it.id }
         val rootTasks = tasks.filter { it.parentId == null }
@@ -366,6 +375,9 @@ class DeltaSyncEngine(
             }
             for (v in views) {
                 savedViewRepository?.applyRemoteViewInTx(v.toDecryptedDomain())
+            }
+            for (cf in fields) {
+                customFieldRepository?.applyRemoteFieldInTx(cf.toDecryptedDomain())
             }
             for (t in rootTasks) {
                 subtaskRepository.removeSubtaskRowInTx(t.id)
@@ -485,6 +497,23 @@ class DeltaSyncEngine(
                         )
                         labelRepository.applyRemoteLabelInTx(label)
                     }
+                    "field" -> {
+                        val cfRepo = customFieldRepository ?: continue
+                        val existing = cfRepo.getFieldByIdIncludeDeletedInTx(entityId)
+                        val updated = CustomFieldDefinitionItem(
+                            id = entityId,
+                            projectId = fields["project_id"]?.asStrOrNull("") ?: existing?.projectId ?: "",
+                            workspaceId = if ("workspace_id" in fields) fields["workspace_id"]?.asStrOrNull(null) else existing?.workspaceId,
+                            name = fields["name"]?.asStr()?.let { dec("name", it) } ?: existing?.name ?: "Field",
+                            type = CustomFieldType.fromWire(fields["type"]?.asStr() ?: existing?.type?.wireName),
+                            optionsText = fields["options"]?.asStr()?.let { dec("options", it) } ?: existing?.optionsText ?: "",
+                            position = fields["position"]?.asDouble() ?: existing?.position ?: maxTs.toDouble(),
+                            createdAt = fields["created_at"]?.asLong() ?: existing?.createdAt ?: maxTs,
+                            updatedAt = maxTs,
+                            deletedAt = if ("deleted_at" in fields) fields["deleted_at"]?.asLongOrNull(null) else existing?.deletedAt
+                        )
+                        cfRepo.applyRemoteFieldInTx(updated)
+                    }
                     "task" -> {
                         val existingSubtask = subtaskRepository.getSubtaskByIdIncludeDeletedInTx(entityId)
                         val existingTask = taskRepository.getTaskByIdIncludeDeletedInTx(entityId)
@@ -591,6 +620,26 @@ class DeltaSyncEngine(
                             val labelIds = (fields["labels"] as? JsonArray)?.mapNotNull { it.asStr() }
                             if (labelIds != null) {
                                 labelRepository.replaceTaskLabelsFromRemoteInTx(entityId, labelIds)
+                            }
+                            val cfRepo = customFieldRepository
+                            if (cfRepo != null) {
+                                fields.filterKeys { it.startsWith("fields.") }.forEach { (fieldKey, elem) ->
+                                    val fieldId = fieldKey.removePrefix("fields.")
+                                    val decodedValue = when {
+                                        elem is JsonNull -> ""
+                                        elem is JsonPrimitive && elem.isString -> dec(fieldKey, elem.content)
+                                        elem is JsonPrimitive -> elem.content
+                                        else -> elem.toString()
+                                    }
+                                    cfRepo.applyRemoteTaskFieldValueInTx(
+                                        TaskCustomFieldValueItem(
+                                            taskId = entityId,
+                                            fieldId = fieldId,
+                                            value = decodedValue,
+                                            updatedAt = opByField[fieldKey]?.ts ?: maxTs
+                                        )
+                                    )
+                                }
                             }
                         }
                     }
@@ -725,6 +774,19 @@ class DeltaSyncEngine(
         pinned = pinned,
         position = position,
         workspaceId = workspaceId,
+        createdAt = createdAt,
+        updatedAt = createdAt,
+        deletedAt = deletedAt
+    )
+
+    private fun CustomFieldDto.toDecryptedDomain() = CustomFieldDefinitionItem(
+        id = id,
+        projectId = projectId,
+        workspaceId = workspaceId,
+        name = decrypt("field", id, "name", name),
+        type = CustomFieldType.fromWire(type),
+        optionsText = decrypt("field", id, "options", options),
+        position = position,
         createdAt = createdAt,
         updatedAt = createdAt,
         deletedAt = deletedAt

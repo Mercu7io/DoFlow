@@ -232,4 +232,54 @@
     <string name="notif_reminder_title">Rappel DoFlow</string>
     <string name="notif_reminder_channel">Rappels de tâches</string>
     <string name="settings_desktop_hotkey">Raccourci global du mini-widget bureau : Ctrl+Shift+Space</string>
+    <string name="notif_snooze_15m">Reporter 15 min</string>
+    <string name="notif_snooze_1h">Reporter 1 h</string>
+
+    <string name="project_parent_label">Liste parente (optionnel)</string>
+    <string name="project_no_parent">Liste principale (aucun parent)</string>
+    <string name="nav_add_sublist">Ajouter une sous-liste</string>
+    <string name="err_invalid_parent_project">Liste parente invalide (imbrication circulaire interdite).</string>
+
+    <string name="detail_custom_fields">Champs personnalisés</string>
+    <string name="custom_field_add">+ Ajouter un champ</string>
+    <string name="custom_field_name_label">Nom du champ</string>
+    <string name="custom_field_type_label">Type</string>
+    <string name="custom_field_type_text">Texte</string>
+    <string name="custom_field_type_number">Nombre</string>
+    <string name="custom_field_type_checkbox">Case à cocher</string>
+    <string name="custom_field_type_select">Liste déroulante</string>
+    <string name="custom_field_type_date">Date</string>
+    <string name="custom_field_options_label">Options (séparées par des virgules)</string>
+    <string name="custom_field_none">Aucun champ personnalisé défini.</string>
+    <string name="custom_field_create_title">Nouveau champ personnalisé</string>
+
+    <string name="detail_assignee">Responsable</string>
+    <string name="detail_unassigned">Non assignée</string>
+
+    <string name="view_mode_list">Vue liste</string>
+    <string name="view_mode_board">Vue tableau</string>
+
+    <string name="detail_upload_file">Importer un fichier</string>
+    <string name="attachment_download">Enregistrer</string>
+    <string name="attachment_saved_msg">Pièce jointe enregistrée sur l'appareil</string>
+    <string name="attachment_upload_failed">Échec de l'envoi (vérifiez la connexion serveur)</string>
+
+    <string name="pomodoro_history">Historique de concentration</string>
+    <string name="pomodoro_history_title">Historique Focus &amp; Pomodoro</string>
+    <string name="pomodoro_history_today_fmt">Aujourd'hui : %1$d min</string>
+    <string name="pomodoro_history_week_fmt">7 derniers jours : %1$d min</string>
+    <string name="pomodoro_history_empty">Aucune session enregistrée pour l'instant.</string>
+    <string name="pomodoro_history_min_fmt">%1$d min</string>
+
+    <string name="recurrence_next_scheduled_fmt">Prochaine occurrence « %1$s » prévue le %2$s</string>
+
+    <string name="bulk_selected_fmt">%1$d sélectionnée(s)</string>
+    <string name="bulk_complete">Terminer</string>
+    <string name="bulk_move">Déplacer</string>
+    <string name="bulk_priority">Priorité</string>
+    <string name="bulk_delete">Supprimer</string>
+    <string name="bulk_cancel">Effacer la sélection</string>
+
+    <string name="widget_overdue_only">Afficher uniquement les tâches en retard</string>
+    <string name="widget_switch_list_cd">Changer de liste</string>
 </resources>

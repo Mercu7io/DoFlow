@@ -57,6 +57,7 @@ actual class DatabaseDriverFactory(private val dbPath: String? = null) {
         // Repair databases created by builds that didn't stamp PRAGMA user_version after Schema.create()
         val hasV2Column = hasColumn(driver, "Tasks", "my_day_date")
         val hasV3Tables = hasTable(driver, "Sections") && hasTable(driver, "SavedViews")
+        val hasV4Tables = hasTable(driver, "CustomFieldDefinitions") && hasTable(driver, "ProjectMembers")
         val effectiveStart = if (currentVersion == 0L && hasV2Column) {
             driver.execute(
                 null,
@@ -69,7 +70,11 @@ actual class DatabaseDriverFactory(private val dbPath: String? = null) {
                 "DELETE FROM Tasks WHERE id IN (SELECT id FROM Subtasks WHERE deleted_at IS NULL);",
                 0
             )
-            if (hasV3Tables) targetVersion else 2L
+            when {
+                hasV4Tables -> targetVersion
+                hasV3Tables -> 3L
+                else -> 2L
+            }
         } else if (currentVersion == 0L) {
             1L
         } else {

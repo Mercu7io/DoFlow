@@ -332,3 +332,35 @@ data class CreateLinkAttachmentRequestDto(
 data class SyncEventCursorPayload(
     val cursor: Long = 0L
 )
+
+@Serializable
+data class CustomFieldDto(
+    val id: String,
+    @SerialName("project_id") val projectId: String = "",
+    @SerialName("workspace_id") val workspaceId: String? = null,
+    val name: String = "",
+    val type: String = "text",
+    val options: String = "",
+    val position: Double = 0.0,
+    @SerialName("created_at") val createdAt: Long = 0L,
+    @SerialName("deleted_at") val deletedAt: Long? = null
+)
+
+@Serializable
+data class CustomFieldsListResponseDto(
+    val fields: List<CustomFieldDto> = emptyList()
+)
+
+@Serializable
+data class ProjectMemberDto(
+    val userId: String = "",
+    val name: String = "",
+    val email: String = "",
+    val role: String = "member"
+)
+
+@Serializable
+data class ProjectMembersResponseDto(
+    val projectId: String = "",
+    val members: List<ProjectMemberDto> = emptyList()
+)

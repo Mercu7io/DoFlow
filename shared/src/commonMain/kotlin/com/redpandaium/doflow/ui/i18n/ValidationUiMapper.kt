@@ -5,6 +5,7 @@ import com.redpandaium.doflow.domain.validation.ValidationErrorCode
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.err_invalid_date
 import com.redpandaium.doflow.resources.err_invalid_email
+import com.redpandaium.doflow.resources.err_invalid_parent_project
 import com.redpandaium.doflow.resources.err_invalid_pomodoro
 import com.redpandaium.doflow.resources.err_invalid_recurrence
 import com.redpandaium.doflow.resources.err_invalid_url
@@ -45,4 +46,5 @@ fun ValidationError.toStringResource(): StringResource = when (code) {
     ValidationErrorCode.COMMENT_BODY_BLANK,
     ValidationErrorCode.COMMENT_BODY_TOO_LONG -> Res.string.err_task_title_blank
     ValidationErrorCode.INVALID_ATTACHMENT_LINK -> Res.string.err_invalid_url
+    ValidationErrorCode.INVALID_PARENT_PROJECT -> Res.string.err_invalid_parent_project
 }

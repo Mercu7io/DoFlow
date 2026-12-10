@@ -6,6 +6,8 @@ import com.redpandaium.doflow.db.DoFlowDatabase
 import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
 import com.redpandaium.doflow.domain.model.ProjectItem
 import com.redpandaium.doflow.domain.validation.InputValidators
+import com.redpandaium.doflow.domain.validation.ValidationError
+import com.redpandaium.doflow.domain.validation.ValidationErrorCode
 import com.redpandaium.doflow.domain.validation.ValidationResult
 import com.redpandaium.doflow.util.UuidGenerator
 import com.redpandaium.doflow.util.currentEpochMillis
@@ -96,11 +98,13 @@ class ProjectRepository(
     suspend fun createProject(
         name: String,
         colorHex: String = "#2564CF",
-        iconName: String = "list"
+        iconName: String = "list",
+        parentId: String? = null
     ): ValidationResult<ProjectItem> {
         val validated = InputValidators.validateProject(name, colorHex, iconName)
         if (validated is ValidationResult.Invalid) return validated
         val input = (validated as ValidationResult.Valid).value
+        val cleanParentId = parentId?.trim()?.takeIf { it.isNotEmpty() }
         val now = currentEpochMillis()
         val id = UuidGenerator.nextUuid()
         val item = ProjectItem(
@@ -109,6 +113,7 @@ class ProjectRepository(
             colorHex = input.colorHex,
             iconName = input.iconName,
             position = now.toDouble(),
+            parentId = cleanParentId,
             createdAt = now,
             updatedAt = now
         )
@@ -123,7 +128,7 @@ class ProjectRepository(
                     position = item.position,
                     archived = false,
                     status = "active",
-                    parent_id = null,
+                    parent_id = cleanParentId,
                     workspace_id = null,
                     created_at = item.createdAt,
                     updated_at = item.updatedAt,
@@ -133,6 +138,9 @@ class ProjectRepository(
                 syncQueueRepository.enqueueInTransaction("project", id, "color", JsonPrimitive(item.colorHex).toString(), "CRDT_OP", now)
                 val iconJson = if (item.iconName == "dot" || item.iconName.isBlank()) JsonNull else JsonPrimitive(item.iconName)
                 syncQueueRepository.enqueueInTransaction("project", id, "icon", iconJson.toString(), "CRDT_OP", now)
+                if (cleanParentId != null) {
+                    syncQueueRepository.enqueueInTransaction("project", id, "parent_id", JsonPrimitive(cleanParentId).toString(), "CRDT_OP", now)
+                }
                 syncQueueRepository.enqueueInTransaction("project", id, "position", JsonPrimitive(item.position).toString(), "CRDT_OP", now)
                 syncQueueRepository.enqueueInTransaction("project", id, "created_at", JsonPrimitive(item.createdAt).toString(), "CRDT_OP", now)
                 syncQueueRepository.enqueueInTransaction("project", id, "archived", JsonPrimitive(false).toString(), "CRDT_OP", now)
@@ -145,11 +153,16 @@ class ProjectRepository(
         projectId: String,
         name: String,
         colorHex: String,
-        iconName: String
+        iconName: String,
+        parentId: String? = null
     ): ValidationResult<Unit> {
         val validated = InputValidators.validateProject(name, colorHex, iconName)
         if (validated is ValidationResult.Invalid) return validated
         val input = (validated as ValidationResult.Valid).value
+        val cleanParentId = parentId?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanParentId != null && wouldCreateCycle(projectId, cleanParentId)) {
+            return ValidationResult.Invalid(listOf(ValidationError("parentId", ValidationErrorCode.INVALID_PARENT_PROJECT)))
+        }
         val now = currentEpochMillis()
         withContext(Dispatchers.IO) {
             database.transaction {
@@ -157,6 +170,7 @@ class ProjectRepository(
                     name = input.name,
                     color_hex = input.colorHex,
                     icon_name = input.iconName,
+                    parent_id = cleanParentId,
                     updated_at = now,
                     id = projectId
                 )
@@ -164,10 +178,23 @@ class ProjectRepository(
                 syncQueueRepository.enqueueInTransaction("project", projectId, "color", JsonPrimitive(input.colorHex).toString(), "CRDT_OP", now)
                 val iconJson = if (input.iconName == "dot" || input.iconName.isBlank()) JsonNull else JsonPrimitive(input.iconName)
                 syncQueueRepository.enqueueInTransaction("project", projectId, "icon", iconJson.toString(), "CRDT_OP", now)
+                val parentJson = cleanParentId?.let { JsonPrimitive(it) } ?: JsonNull
+                syncQueueRepository.enqueueInTransaction("project", projectId, "parent_id", parentJson.toString(), "CRDT_OP", now)
             }
         }
         return ValidationResult.Valid(Unit)
     }
+
+    private suspend fun wouldCreateCycle(projectId: String, candidateParentId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            var cursor: String? = candidateParentId
+            val visited = hashSetOf(projectId)
+            while (cursor != null) {
+                if (!visited.add(cursor)) return@withContext true
+                cursor = queries.selectById(cursor).executeAsOneOrNull()?.parent_id
+            }
+            false
+        }
 
     suspend fun reorderProjects(orderedProjectIds: List<String>) = withContext(Dispatchers.IO) {
         val now = currentEpochMillis()

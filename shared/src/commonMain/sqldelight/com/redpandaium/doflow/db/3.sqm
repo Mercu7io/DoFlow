@@ -1,0 +1,36 @@
+CREATE TABLE CustomFieldDefinitions (
+    id TEXT NOT NULL PRIMARY KEY,
+    project_id TEXT NOT NULL DEFAULT '',
+    workspace_id TEXT,
+    name TEXT NOT NULL,
+    field_type TEXT NOT NULL DEFAULT 'text',
+    options_text TEXT NOT NULL DEFAULT '',
+    position REAL NOT NULL DEFAULT 0.0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_custom_fields_project ON CustomFieldDefinitions(project_id, deleted_at, position);
+
+CREATE TABLE TaskCustomFieldValues (
+    task_id TEXT NOT NULL,
+    field_id TEXT NOT NULL,
+    value_text TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (task_id, field_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_task_field_values_task ON TaskCustomFieldValues(task_id);
+
+CREATE TABLE ProjectMembers (
+    project_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'member',
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (project_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_members_project ON ProjectMembers(project_id, name);

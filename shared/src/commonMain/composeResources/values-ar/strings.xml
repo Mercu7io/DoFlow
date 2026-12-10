@@ -232,4 +232,54 @@
     <string name="notif_reminder_title">تذكير DoFlow</string>
     <string name="notif_reminder_channel">تذكيرات المهام</string>
     <string name="settings_desktop_hotkey">اختصار الأداة المصغرة على سطح المكتب: Ctrl+Shift+Space</string>
+    <string name="notif_snooze_15m">غفوة 15 د</string>
+    <string name="notif_snooze_1h">غفوة 1 س</string>
+
+    <string name="project_parent_label">القائمة الرئيسية (اختياري)</string>
+    <string name="project_no_parent">قائمة عليا (بدون أصل)</string>
+    <string name="nav_add_sublist">إضافة قائمة فرعية</string>
+    <string name="err_invalid_parent_project">قائمة أصلية غير صالحة (لا يمكن التداخل الدائري).</string>
+
+    <string name="detail_custom_fields">حقول مخصصة</string>
+    <string name="custom_field_add">+ إضافة حقل</string>
+    <string name="custom_field_name_label">اسم الحقل</string>
+    <string name="custom_field_type_label">النوع</string>
+    <string name="custom_field_type_text">نص</string>
+    <string name="custom_field_type_number">رقم</string>
+    <string name="custom_field_type_checkbox">مربع اختيار</string>
+    <string name="custom_field_type_select">قائمة اختيار</string>
+    <string name="custom_field_type_date">تاريخ</string>
+    <string name="custom_field_options_label">الخيارات (مفصولة بفواصل)</string>
+    <string name="custom_field_none">لا توجد حقول مخصصة بعد.</string>
+    <string name="custom_field_create_title">حقل مخصص جديد</string>
+
+    <string name="detail_assignee">المكلف</string>
+    <string name="detail_unassigned">غير معين</string>
+
+    <string name="view_mode_list">عرض القائمة</string>
+    <string name="view_mode_board">عرض اللوحة</string>
+
+    <string name="detail_upload_file">رفع ملف</string>
+    <string name="attachment_download">حفظ</string>
+    <string name="attachment_saved_msg">تم حفظ المرفق على الجهاز</string>
+    <string name="attachment_upload_failed">فشل الرفع (تحقق من الاتصال بالخادم)</string>
+
+    <string name="pomodoro_history">سجل التركيز</string>
+    <string name="pomodoro_history_title">سجل التركيز وبومودورو</string>
+    <string name="pomodoro_history_today_fmt">اليوم: %1$d د</string>
+    <string name="pomodoro_history_week_fmt">آخر 7 أيام: %1$d د</string>
+    <string name="pomodoro_history_empty">لا توجد جلسات مسجلة بعد.</string>
+    <string name="pomodoro_history_min_fmt">%1$d د</string>
+
+    <string name="recurrence_next_scheduled_fmt">المهمة التالية \"%1$s\" مجدولة لـ %2$s</string>
+
+    <string name="bulk_selected_fmt">تم تحديد %1$d</string>
+    <string name="bulk_complete">إكمال</string>
+    <string name="bulk_move">نقل</string>
+    <string name="bulk_priority">الأولوية</string>
+    <string name="bulk_delete">حذف</string>
+    <string name="bulk_cancel">مسح التحديد</string>
+
+    <string name="widget_overdue_only">عرض المهام المتأخرة فقط</string>
+    <string name="widget_switch_list_cd">تبديل القائمة</string>
 </resources>

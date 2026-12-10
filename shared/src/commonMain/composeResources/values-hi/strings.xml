@@ -232,4 +232,54 @@
     <string name="notif_reminder_title">DoFlow रिमाइंडर</string>
     <string name="notif_reminder_channel">कार्य रिमाइंडर</string>
     <string name="settings_desktop_hotkey">डेस्कटॉप मिनी-विजेट शॉर्टकट: Ctrl+Shift+Space</string>
+    <string name="notif_snooze_15m">15 मि स्नूज़</string>
+    <string name="notif_snooze_1h">1 घं स्नूज़</string>
+
+    <string name="project_parent_label">पैरेंट सूची (वैकल्पिक)</string>
+    <string name="project_no_parent">शीर्ष-स्तरीय सूची (कोई पैरेंट नहीं)</string>
+    <string name="nav_add_sublist">उपसूची जोड़ें</string>
+    <string name="err_invalid_parent_project">अमान्य पैरेंट सूची (स्वयं में नेस्ट नहीं किया जा सकता).</string>
+
+    <string name="detail_custom_fields">कस्टम फ़ील्ड</string>
+    <string name="custom_field_add">+ फ़ील्ड जोड़ें</string>
+    <string name="custom_field_name_label">फ़ील्ड नाम</string>
+    <string name="custom_field_type_label">प्रकार</string>
+    <string name="custom_field_type_text">टेक्स्ट</string>
+    <string name="custom_field_type_number">संख्या</string>
+    <string name="custom_field_type_checkbox">चेकबॉक्स</string>
+    <string name="custom_field_type_select">चयन</string>
+    <string name="custom_field_type_date">तारीख</string>
+    <string name="custom_field_options_label">विकल्प (अल्पविराम से अलग करें)</string>
+    <string name="custom_field_none">अभी तक कोई कस्टम फ़ील्ड नहीं है।</string>
+    <string name="custom_field_create_title">नया कस्टम फ़ील्ड</string>
+
+    <string name="detail_assignee">सौंपा गया</string>
+    <string name="detail_unassigned">अनिर्दिष्ट</string>
+
+    <string name="view_mode_list">सूची दृश्य</string>
+    <string name="view_mode_board">बोर्ड दृश्य</string>
+
+    <string name="detail_upload_file">फ़ाइल अपलोड करें</string>
+    <string name="attachment_download">सहेजें</string>
+    <string name="attachment_saved_msg">अटैचमेंट डिवाइस पर सहेजा गया</string>
+    <string name="attachment_upload_failed">अपलोड विफल (सर्वर कनेक्शन जांचें)</string>
+
+    <string name="pomodoro_history">फ़ोकस इतिहास</string>
+    <string name="pomodoro_history_title">फ़ोकस और पोमोडोरो इतिहास</string>
+    <string name="pomodoro_history_today_fmt">आज: %1$d मिनट</string>
+    <string name="pomodoro_history_week_fmt">पिछले 7 दिन: %1$d मिनट</string>
+    <string name="pomodoro_history_empty">अभी तक कोई सत्र दर्ज नहीं हुआ।</string>
+    <string name="pomodoro_history_min_fmt">%1$d मिनट</string>
+
+    <string name="recurrence_next_scheduled_fmt">अगला \"%1$s\" %2$s के लिए निर्धारित</string>
+
+    <string name="bulk_selected_fmt">%1$d चयनित</string>
+    <string name="bulk_complete">पूर्ण करें</string>
+    <string name="bulk_move">ले जाएं</string>
+    <string name="bulk_priority">प्राथमिकता</string>
+    <string name="bulk_delete">हटाएं</string>
+    <string name="bulk_cancel">चयन साफ़ करें</string>
+
+    <string name="widget_overdue_only">केवल समय-सीमा पार कार्य दिखाएं</string>
+    <string name="widget_switch_list_cd">सूची बदलें</string>
 </resources>

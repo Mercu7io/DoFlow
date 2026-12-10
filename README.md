@@ -86,6 +86,15 @@ Outputs are generated under `desktopApp/packaging/msix/out/`.
    .\gradlew.bat :androidApp:assembleRelease :androidApp:bundleRelease
    ```
 
+## Android Beta Testing (Google Play)
+
+To join the Android closed beta test:
+
+1. Join the Google Group with your Google Play account: [groups.google.com/g/redpandiaum-testers](https://groups.google.com/g/redpandiaum-testers)
+2. Opt in and download DoFlow on Google Play: [play.google.com/store/apps/details?id=com.redpandaium.doflow](https://play.google.com/store/apps/details?id=com.redpandaium.doflow)
+
+Full bilingual instructions (EN/FR) are available in [`docs/testers.html`](docs/testers.html).
+
 ## Support
 
 If you find DoFlow useful, you can support development at [redpandaium.com/donate.html](https://www.redpandaium.com/donate.html).

@@ -308,12 +308,19 @@ class TaskRepository(
     }
 
     suspend fun toggleTaskCompletion(taskId: String, currentUserId: String? = null): Boolean =
+        toggleTaskCompletionWithNextDue(taskId, currentUserId).first
+
+    suspend fun toggleTaskCompletionWithNextDue(
+        taskId: String,
+        currentUserId: String? = null
+    ): Pair<Boolean, String?> =
         withContext(Dispatchers.IO) {
-            val existing = taskQueries.selectById(taskId).executeAsOneOrNull() ?: return@withContext false
+            val existing = taskQueries.selectById(taskId).executeAsOneOrNull() ?: return@withContext (false to null)
             val now = currentEpochMillis()
             val completing = existing.completed_at == null
             val completedAt = if (completing) now else null
             val completedBy = if (completing) currentUserId else null
+            var createdNextDue: String? = null
 
             database.transaction {
                 taskQueries.toggleTaskCompletion(
@@ -348,6 +355,7 @@ class TaskRepository(
                         completionDate = DateHelpers.today()
                     )
                     if (nextDue != null) {
+                        createdNextDue = nextDue
                         val nextId = UuidGenerator.nextUuid()
                         val nextItem = TaskItem(
                             id = nextId,
@@ -374,7 +382,7 @@ class TaskRepository(
                     }
                 }
             }
-            completing
+            completing to createdNextDue
         }
 
     suspend fun toggleImportant(taskId: String) = withContext(Dispatchers.IO) {
@@ -541,6 +549,74 @@ class TaskRepository(
             taskQueries.updateTaskSection(cleanSectionId, now, taskId)
             val sectionJson = cleanSectionId?.let { JsonPrimitive(it) } ?: JsonNull
             syncQueueRepository.enqueueInTransaction("task", taskId, "section_id", sectionJson.toString(), "CRDT_OP", now)
+        }
+    }
+
+    suspend fun setTaskAssignee(taskId: String, assigneeId: String?) = withContext(Dispatchers.IO) {
+        val now = currentEpochMillis()
+        val cleanAssignee = assigneeId?.trim()?.takeIf { it.isNotEmpty() }
+        database.transaction {
+            taskQueries.updateTaskAssignee(cleanAssignee, now, taskId)
+            val json = cleanAssignee?.let { JsonPrimitive(it) } ?: JsonNull
+            syncQueueRepository.enqueueInTransaction("task", taskId, "assignee_id", json.toString(), "CRDT_OP", now)
+        }
+    }
+
+    suspend fun bulkCompleteTasks(taskIds: Collection<String>, currentUserId: String? = null) = withContext(Dispatchers.IO) {
+        val now = currentEpochMillis()
+        database.transaction {
+            taskIds.forEach { id ->
+                val existing = taskQueries.selectById(id).executeAsOneOrNull() ?: return@forEach
+                if (existing.completed_at == null) {
+                    taskQueries.toggleTaskCompletion(now, currentUserId, now, id)
+                    syncQueueRepository.enqueueInTransaction("task", id, "completed_at", JsonPrimitive(now).toString(), "CRDT_OP", now)
+                }
+            }
+        }
+    }
+
+    suspend fun bulkSetPriority(taskIds: Collection<String>, priority: Int) = withContext(Dispatchers.IO) {
+        val clamped = priority.coerceIn(1, 4)
+        val important = clamped <= 2
+        val now = currentEpochMillis()
+        database.transaction {
+            taskIds.forEach { id ->
+                taskQueries.toggleTaskImportant(important, clamped, now, id)
+                syncQueueRepository.enqueueInTransaction("task", id, "priority", JsonPrimitive(clamped).toString(), "CRDT_OP", now)
+            }
+        }
+    }
+
+    suspend fun bulkDeleteTasks(taskIds: Collection<String>) = withContext(Dispatchers.IO) {
+        val now = currentEpochMillis()
+        database.transaction {
+            taskIds.forEach { id ->
+                taskQueries.softDeleteTask(now, now, id)
+                syncQueueRepository.enqueueInTransaction("task", id, "deleted_at", JsonPrimitive(now).toString(), "CRDT_OP", now)
+            }
+        }
+    }
+
+    suspend fun bulkMoveTasksToProject(taskIds: Collection<String>, projectId: String?) = withContext(Dispatchers.IO) {
+        val now = currentEpochMillis()
+        val cleanProjectId = projectId?.trim()?.takeIf { it.isNotEmpty() }
+        database.transaction {
+            val projectJson = cleanProjectId?.let { JsonPrimitive(it) } ?: JsonNull
+            taskIds.forEach { id ->
+                taskQueries.updateTaskProject(cleanProjectId, now, id)
+                syncQueueRepository.enqueueInTransaction("task", id, "project_id", projectJson.toString(), "CRDT_OP", now)
+                syncQueueRepository.enqueueInTransaction("task", id, "section_id", JsonNull.toString(), "CRDT_OP", now)
+            }
+        }
+    }
+
+    suspend fun snoozeTaskReminder(taskId: String, newReminderAtMillis: Long) = withContext(Dispatchers.IO) {
+        val existing = taskQueries.selectById(taskId).executeAsOneOrNull() ?: return@withContext
+        val now = currentEpochMillis()
+        val reminderId = existing.reminder_id ?: UuidGenerator.nextUuid()
+        database.transaction {
+            taskQueries.updateTaskReminderAt(newReminderAtMillis, reminderId, now, taskId)
+            enqueueReminderOps(reminderId, taskId, newReminderAtMillis, now)
         }
     }
 

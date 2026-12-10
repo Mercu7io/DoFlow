@@ -27,7 +27,8 @@ enum class ValidationErrorCode {
     VIEW_NAME_BLANK,
     COMMENT_BODY_BLANK,
     COMMENT_BODY_TOO_LONG,
-    INVALID_ATTACHMENT_LINK
+    INVALID_ATTACHMENT_LINK,
+    INVALID_PARENT_PROJECT
 }
 
 data class ValidationError(

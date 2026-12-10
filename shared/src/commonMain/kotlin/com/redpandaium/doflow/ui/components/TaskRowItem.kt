@@ -3,9 +3,11 @@ package com.redpandaium.doflow.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,7 +63,7 @@ import com.redpandaium.doflow.ui.theme.parseColorHex
 import com.redpandaium.doflow.util.DateHelpers
 import org.jetbrains.compose.resources.stringResource
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun TaskRowItem(
     task: TaskItem,
@@ -70,6 +73,9 @@ fun TaskRowItem(
     onToggleComplete: () -> Unit,
     onToggleImportant: () -> Unit,
     onClick: () -> Unit,
+    isMultiSelectMode: Boolean = false,
+    isMultiSelected: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     dragIndex: Int? = null,
     dragTotalCount: Int = 0,
     onDragMoveStep: ((Int) -> Unit)? = null,
@@ -77,7 +83,7 @@ fun TaskRowItem(
 ) {
     val isCompleted = task.isCompleted
     val isImportant = task.isImportant || task.priority <= 2
-    val borderStroke = if (isSelected) {
+    val borderStroke = if (isSelected || isMultiSelected) {
         BorderStroke(1.5.dp, accentColor)
     } else {
         BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -87,9 +93,12 @@ fun TaskRowItem(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
         shape = RoundedCornerShape(10.dp),
-        color = if (isSelected) {
+        color = if (isSelected || isMultiSelected) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
         } else {
             MaterialTheme.colorScheme.surface
@@ -101,48 +110,56 @@ fun TaskRowItem(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (dragIndex != null && onDragMoveStep != null && dragTotalCount > 1) {
-                DragReorderHandle(
-                    index = dragIndex,
-                    itemCount = dragTotalCount,
-                    onMoveStep = onDragMoveStep
+            if (isMultiSelectMode) {
+                Checkbox(
+                    checked = isMultiSelected,
+                    onCheckedChange = { onClick() },
+                    modifier = Modifier.size(24.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-            // Circular MS To Do completion checkbox
-            val checkFill by animateColorAsState(
-                if (isCompleted) accentColor else Color.Transparent
-            )
-            val checkScale by animateFloatAsState(if (isCompleted) 1.05f else 1f)
-
-            val checkCircleColor = when {
-                isCompleted -> accentColor
-                task.priority == 1 -> DoFlowColors.Crimson
-                task.priority == 2 -> DoFlowColors.Amber
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .scale(checkScale)
-                    .clip(CircleShape)
-                    .background(checkFill)
-                    .border(
-                        width = if (!isCompleted && task.priority <= 2) 2.2.dp else 1.8.dp,
-                        color = checkCircleColor,
-                        shape = CircleShape
+            } else {
+                if (dragIndex != null && onDragMoveStep != null && dragTotalCount > 1) {
+                    DragReorderHandle(
+                        index = dragIndex,
+                        itemCount = dragTotalCount,
+                        onMoveStep = onDragMoveStep
                     )
-                    .clickable(onClick = onToggleComplete),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isCompleted) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(15.dp)
-                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                // Circular MS To Do completion checkbox
+                val checkFill by animateColorAsState(
+                    if (isCompleted) accentColor else Color.Transparent
+                )
+                val checkScale by animateFloatAsState(if (isCompleted) 1.05f else 1f)
+
+                val checkCircleColor = when {
+                    isCompleted -> accentColor
+                    task.priority == 1 -> DoFlowColors.Crimson
+                    task.priority == 2 -> DoFlowColors.Amber
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .scale(checkScale)
+                        .clip(CircleShape)
+                        .background(checkFill)
+                        .border(
+                            width = if (!isCompleted && task.priority <= 2) 2.2.dp else 1.8.dp,
+                            color = checkCircleColor,
+                            shape = CircleShape
+                        )
+                        .clickable(onClick = onToggleComplete),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isCompleted) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             }
 

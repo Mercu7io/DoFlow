@@ -1,0 +1,80 @@
+CREATE TABLE CustomFieldDefinitions (
+    id TEXT NOT NULL PRIMARY KEY,
+    project_id TEXT NOT NULL DEFAULT '',
+    workspace_id TEXT,
+    name TEXT NOT NULL,
+    field_type TEXT NOT NULL DEFAULT 'text',
+    options_text TEXT NOT NULL DEFAULT '',
+    position REAL NOT NULL DEFAULT 0.0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX idx_custom_fields_project ON CustomFieldDefinitions(project_id, deleted_at, position);
+
+CREATE TABLE TaskCustomFieldValues (
+    task_id TEXT NOT NULL,
+    field_id TEXT NOT NULL,
+    value_text TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (task_id, field_id)
+);
+
+CREATE INDEX idx_task_field_values_task ON TaskCustomFieldValues(task_id);
+
+selectAllActiveFields:
+SELECT *
+FROM CustomFieldDefinitions
+WHERE deleted_at IS NULL
+ORDER BY position ASC, created_at ASC;
+
+selectFieldsForProjectOrGlobal:
+SELECT *
+FROM CustomFieldDefinitions
+WHERE deleted_at IS NULL
+  AND (project_id = ? OR project_id = '')
+ORDER BY position ASC, created_at ASC;
+
+selectFieldByIdIncludeDeleted:
+SELECT *
+FROM CustomFieldDefinitions
+WHERE id = ?;
+
+upsertFieldDefinition:
+INSERT OR REPLACE INTO CustomFieldDefinitions(
+    id,
+    project_id,
+    workspace_id,
+    name,
+    field_type,
+    options_text,
+    position,
+    created_at,
+    updated_at,
+    deleted_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+softDeleteFieldDefinition:
+UPDATE CustomFieldDefinitions
+SET deleted_at = ?, updated_at = ?
+WHERE id = ?;
+
+selectValuesForTask:
+SELECT *
+FROM TaskCustomFieldValues
+WHERE task_id = ?;
+
+upsertTaskFieldValue:
+INSERT OR REPLACE INTO TaskCustomFieldValues(task_id, field_id, value_text, updated_at)
+VALUES (?, ?, ?, ?);
+
+deleteTaskFieldValue:
+DELETE FROM TaskCustomFieldValues
+WHERE task_id = ? AND field_id = ?;
+
+hardDeleteAllCustomFieldValues:
+DELETE FROM TaskCustomFieldValues;
+
+hardDeleteAllCustomFields:
+DELETE FROM CustomFieldDefinitions;
