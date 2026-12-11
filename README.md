@@ -55,6 +55,25 @@
 
 ---
 
+## Support DoFlow
+
+DoFlow is free, ad-free, and built independently. If it helps you stay organized every day, consider supporting its ongoing development and infrastructure costs:
+
+- **Self-hosted server & storage** for running and testing the OpenTodo sync backend
+- **Domain name & hosting** (`redpandaium.com`) for documentation, privacy policy, and beta pages
+- **AI & development tools** (such as Gemini Pro) used to build, test, and maintain cross-platform features
+- **App store & signing fees** (Google Play & Microsoft Store publishing)
+
+<p>
+  <a href="https://www.redpandaium.com/donate.html">
+    <img alt="Support DoFlow" src="https://img.shields.io/badge/Support%20DoFlow-Donate-FF5E5B?style=for-the-badge&logo=heart&logoColor=white" />
+  </a>
+</p>
+
+Every contribution—big or small—helps keep DoFlow fast, private, and actively maintained. Thank you!
+
+---
+
 ## Privacy, Beta Testing & Building from Source
 
 - **Privacy Policy**: [docs/privacy-policy.html](docs/privacy-policy.html) · [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
