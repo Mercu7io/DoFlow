@@ -81,6 +81,9 @@ class TaskListViewModel(
     private val _recurrenceNextEvent = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 4)
     val recurrenceNextEvent: SharedFlow<Pair<String, String>> = _recurrenceNextEvent.asSharedFlow()
 
+    private val _taskDeletedUndoEvent = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 8)
+    val taskDeletedUndoEvent: SharedFlow<Pair<String, String>> = _taskDeletedUndoEvent.asSharedFlow()
+
     val canvasState: StateFlow<TaskCanvasState> = combine(
         currentSelection,
         authRepository.session,
@@ -159,6 +162,7 @@ class TaskListViewModel(
         selection: TaskListSelection,
         overrideProjectId: String? = null,
         dueDate: String? = null,
+        dueTime: String? = null,
         reminderAt: Long? = null,
         priority: Int = 4,
         onAdded: () -> Unit = {}
@@ -180,6 +184,7 @@ class TaskListViewModel(
             }
             else -> null
         }
+        val effectiveDueTime = dueTime ?: parsed.dueTime
         val effectivePriority = parsed.priority ?: if (isImportant && priority > 2) 2 else priority
 
         scope.launch {
@@ -191,6 +196,7 @@ class TaskListViewModel(
                     isImportant = isImportant,
                     isMyDay = isMyDay,
                     dueDate = effectiveDueDate,
+                    dueTime = effectiveDueTime,
                     reminderAt = reminderAt
                 )
             ) {
@@ -257,6 +263,22 @@ class TaskListViewModel(
     fun bulkDelete(taskIds: Set<String>) {
         if (taskIds.isEmpty()) return
         scope.launch { taskRepository.bulkDeleteTasks(taskIds) }
+    }
+
+    fun deleteTaskWithUndo(taskId: String) {
+        val knownTitle = (canvasState.value.openTasks + canvasState.value.completedTasks)
+            .firstOrNull { it.id == taskId }?.title.orEmpty()
+        scope.launch {
+            val resolvedTitle = knownTitle.ifBlank {
+                taskRepository.getTaskByIdIncludeDeleted(taskId)?.title.orEmpty()
+            }
+            taskRepository.deleteTask(taskId)
+            _taskDeletedUndoEvent.tryEmit(taskId to resolvedTitle)
+        }
+    }
+
+    fun restoreTask(taskId: String) {
+        scope.launch { taskRepository.restoreTask(taskId) }
     }
 
     fun toggleImportant(taskId: String) {

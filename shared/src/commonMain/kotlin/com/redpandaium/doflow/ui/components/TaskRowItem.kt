@@ -55,6 +55,7 @@ import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.due_today
 import com.redpandaium.doflow.resources.due_tomorrow
 import com.redpandaium.doflow.resources.priority_high
+import com.redpandaium.doflow.resources.priority_medium
 import com.redpandaium.doflow.resources.priority_urgent
 import com.redpandaium.doflow.resources.smart_my_day
 import com.redpandaium.doflow.resources.steps_progress_fmt
@@ -135,6 +136,7 @@ fun TaskRowItem(
                     isCompleted -> accentColor
                     task.priority == 1 -> DoFlowColors.Crimson
                     task.priority == 2 -> DoFlowColors.Amber
+                    task.priority == 3 -> DoFlowColors.Cobalt
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
 
@@ -181,7 +183,7 @@ fun TaskRowItem(
                 )
 
                 val hasMetadata = task.totalSteps > 0 ||
-                    task.priority <= 2 ||
+                    task.priority <= 3 ||
                     !task.dueDate.isNullOrBlank() ||
                     !task.recurrence.isNullOrBlank() ||
                     task.hasNotes ||
@@ -208,6 +210,12 @@ fun TaskRowItem(
                                 icon = Icons.Rounded.Flag,
                                 text = stringResource(Res.string.priority_high),
                                 tint = DoFlowColors.Amber
+                            )
+                        } else if (task.priority == 3) {
+                            MetaChip(
+                                icon = Icons.Rounded.Flag,
+                                text = stringResource(Res.string.priority_medium),
+                                tint = DoFlowColors.Cobalt
                             )
                         }
                         if (showListBadge && !task.projectName.isNullOrBlank()) {

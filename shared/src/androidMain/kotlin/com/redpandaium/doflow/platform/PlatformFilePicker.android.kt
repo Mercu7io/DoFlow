@@ -1,5 +1,7 @@
 package com.redpandaium.doflow.platform
 
+import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -12,13 +14,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 
 private const val MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
+
+actual fun decodeImageBitmapOrNull(bytes: ByteArray): ImageBitmap? = runCatching {
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+}.getOrNull()
 
 @Composable
 actual fun rememberAttachmentFileActions(
@@ -42,6 +52,10 @@ actual fun rememberAttachmentFileActions(
 
                 override fun saveBytesToDisk(suggestedName: String, mimeType: String, bytes: ByteArray) {
                     currentOnSaved(false)
+                }
+
+                override fun openAttachmentExternally(fileName: String, mimeType: String, bytes: ByteArray) {
+                    currentOnError("File preview unavailable in this context")
                 }
             }
         }
@@ -128,6 +142,33 @@ actual fun rememberAttachmentFileActions(
             override fun saveBytesToDisk(suggestedName: String, mimeType: String, bytes: ByteArray) {
                 pendingSaveBytes = bytes
                 saveLauncher.launch(suggestedName.ifBlank { "attachment" })
+            }
+
+            override fun openAttachmentExternally(fileName: String, mimeType: String, bytes: ByteArray) {
+                scope.launch {
+                    val launched = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val dir = File(context.cacheDir, "attachments").apply { mkdirs() }
+                            val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "attachment" }
+                            val file = File(dir, safeName)
+                            file.writeBytes(bytes)
+                            val uri = FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.fileprovider",
+                                file
+                            )
+                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, mimeType.ifBlank { "*/*" })
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(Intent.createChooser(intent, safeName))
+                            true
+                        }.getOrElse { false }
+                    }
+                    if (!launched) {
+                        currentOnError("No viewer found for this file")
+                    }
+                }
             }
         }
     }

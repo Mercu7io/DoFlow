@@ -47,8 +47,11 @@ class PomodoroViewModel(
                     val sec = durationSecondsFor(_state.value.mode)
                     _state.value = _state.value.copy(
                         remainingSeconds = sec,
-                        totalSeconds = sec
+                        totalSeconds = sec,
+                        finishChimeEnabled = config.finishChimeEnabled
                     )
+                } else {
+                    _state.value = _state.value.copy(finishChimeEnabled = config.finishChimeEnabled)
                 }
             }
         }
@@ -103,6 +106,13 @@ class PomodoroViewModel(
         )
     }
 
+    fun toggleFinishChime() {
+        val next = !_state.value.finishChimeEnabled
+        config = config.copy(finishChimeEnabled = next)
+        _state.value = _state.value.copy(finishChimeEnabled = next)
+        scope.launch { settingsRepository.updatePomodoroChime(next) }
+    }
+
     fun finishAndLogCurrentSession() {
         val current = _state.value
         val elapsed = (current.totalSeconds - current.remainingSeconds).coerceAtLeast(0)
@@ -153,7 +163,7 @@ class PomodoroViewModel(
             endedAt = currentEpochMillis(),
             completed = true
         )
-        if (settingsRepository.getSettings().completionSoundEnabled) {
+        if (config.finishChimeEnabled) {
             soundEffects.playCompletionChime()
         }
         advanceAfterCompletion(completedNaturally = true)

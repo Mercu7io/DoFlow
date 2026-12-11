@@ -1,7 +1,12 @@
 package com.redpandaium.doflow.platform
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -89,6 +94,19 @@ actual class ExternalBrowserLauncher(private val context: Context) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+        }
+    }
+}
+
+@Composable
+actual fun rememberCopyToClipboard(): (text: String) -> Unit {
+    val context = LocalContext.current
+    return remember(context) {
+        { text: String ->
+            runCatching {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("DoFlow", text))
+            }
         }
     }
 }

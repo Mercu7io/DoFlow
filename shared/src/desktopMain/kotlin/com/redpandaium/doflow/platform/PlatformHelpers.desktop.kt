@@ -1,6 +1,10 @@
 package com.redpandaium.doflow.platform
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import java.awt.Desktop
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
 import java.net.URI
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -71,6 +75,18 @@ actual class ExternalBrowserLauncher {
         runCatching {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
                 Desktop.getDesktop().browse(URI(url))
+            }
+        }
+    }
+}
+
+@Composable
+actual fun rememberCopyToClipboard(): (text: String) -> Unit {
+    return remember {
+        { text: String ->
+            runCatching {
+                val selection = StringSelection(text)
+                Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, selection)
             }
         }
     }

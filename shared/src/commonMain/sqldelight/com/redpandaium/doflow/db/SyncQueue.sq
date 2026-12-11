@@ -52,6 +52,11 @@ deletePendingByKey:
 DELETE FROM SyncQueue
 WHERE entity_type = ? AND entity_id = ? AND field_name = ? AND operation_kind = ? AND status IN ('PENDING', 'FAILED');
 
+countPendingByKey:
+SELECT COUNT(*)
+FROM SyncQueue
+WHERE entity_type = ? AND entity_id = ? AND field_name = ? AND operation_kind = ? AND status IN ('PENDING', 'FAILED');
+
 enqueueMutation:
 INSERT OR REPLACE INTO SyncQueue(
     id,

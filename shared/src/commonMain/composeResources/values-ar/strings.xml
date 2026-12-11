@@ -55,10 +55,10 @@
     <string name="steps_progress_fmt">%1$d/%2$d</string>
 
     <string name="priority_label">الأولوية</string>
-    <string name="priority_urgent">عاجلة (P1)</string>
-    <string name="priority_high">عالية (P2)</string>
-    <string name="priority_medium">متوسطة (P3)</string>
-    <string name="priority_normal">عادية (P4)</string>
+    <string name="priority_urgent">عاجلة</string>
+    <string name="priority_high">عالية</string>
+    <string name="priority_medium">متوسطة</string>
+    <string name="priority_normal">عادية</string>
 
     <string name="detail_close">إغلاق</string>
     <string name="detail_steps_title">الخطوات</string>
@@ -297,4 +297,40 @@
     <string name="auth_sign_out_remove_data_label">إزالة جميع البيانات المحلية من هذا الجهاز</string>
     <string name="auth_sign_out_remove_data_hint">موصى به عند تبديل الحسابات لمسح القوائم والمهام السابقة قبل مزامنة الحساب الجديد.</string>
     <string name="auth_http_warning">تحذير: يُرسل HTTP الرموز بدون تشفير. يُفضّل استخدام HTTPS خارج الشبكات المحلية الموثوقة.</string>
+    <string name="attachment_preview">معاينة</string>
+    <string name="attachment_open_external">فتح بتطبيق خارجي</string>
+    <string name="due_time_label">تضمين الوقت</string>
+    <string name="due_suggestion_fmt">تعيين الموعد: %1$s؟</string>
+    <string name="due_apply">تطبيق</string>
+    <string name="detail_reminder_pick">اختيار التاريخ والوقت…</string>
+    <string name="repeat_custom_title">تكرار مخصص</string>
+    <string name="repeat_every_label">تكرار كل</string>
+    <string name="repeat_unit_days">أيام</string>
+    <string name="repeat_unit_weeks">أسابيع</string>
+    <string name="repeat_unit_months">أشهر</string>
+    <string name="repeat_unit_years">سنوات</string>
+    <string name="repeat_after_completion">التكرار بعد الإنجاز</string>
+    <string name="repeat_until_label">ينتهي في</string>
+    <string name="repeat_no_end">أبدًا</string>
+    <string name="repeat_preview_label">القاعدة الناتجة</string>
+    <string name="task_action_copy_title">نسخ المهمة</string>
+    <string name="task_action_copy_with_steps">نسخ المهمة والخطوات</string>
+    <string name="task_action_select_multiple">تحديد متعدد</string>
+    <string name="task_copied_msg">تم النسخ إلى الحافظة</string>
+    <string name="task_deleted_undo_fmt">تم حذف «%1$s»</string>
+    <string name="undo_action">تراجع</string>
+    <string name="pomodoro_focus_mode">وضع التركيز</string>
+    <string name="pomodoro_focus_free">جلسة تركيز</string>
+    <string name="pomodoro_chime_label">تنبيه صوتي عند انتهاء المؤقت</string>
+    <string name="cal_title">التقويم</string>
+    <string name="cal_today_btn">اليوم</string>
+    <string name="cal_manage_sources">التقويمات</string>
+    <string name="cal_show_tasks">إظهار مهام DoFlow</string>
+    <string name="cal_show_remote">إظهار تقويمات OpenTodo</string>
+    <string name="cal_show_device">إظهار تقويم Google والجهاز</string>
+    <string name="cal_connect_google_btn">ربط تقويم Google</string>
+    <string name="cal_connect_google_desc">زامن تقويمات Google والهاتف مباشرة على أندرويد دون تسجيل دخول خارجي.</string>
+    <string name="cal_empty_day">لا توجد مهام أو أحداث لهذا اليوم.</string>
+    <string name="cal_all_day">طوال اليوم</string>
+    <string name="dialog_done">تم</string>
 </resources>

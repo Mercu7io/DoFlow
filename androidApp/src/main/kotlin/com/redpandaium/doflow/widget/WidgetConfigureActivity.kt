@@ -56,7 +56,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.lifecycleScope
 import com.redpandaium.doflow.DoFlowApplication
 import com.redpandaium.doflow.data.repository.ProjectRepository
 import com.redpandaium.doflow.data.repository.SettingsRepository
@@ -84,7 +83,6 @@ import com.redpandaium.doflow.ui.theme.DoFlowColors
 import com.redpandaium.doflow.ui.theme.DoFlowTheme
 import com.redpandaium.doflow.ui.theme.parseColorHex
 import com.redpandaium.doflow.ui.theme.resolveListIconOrNull
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.android.ext.android.inject
 
@@ -101,6 +99,7 @@ class WidgetConfigureActivity : ComponentActivity() {
 
     private val activeAppWidgetId = mutableStateOf(AppWidgetManager.INVALID_APPWIDGET_ID)
     private val activeSheetMode = mutableStateOf(MODE_LISTS)
+    private var isCommitting = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -216,13 +215,13 @@ class WidgetConfigureActivity : ComponentActivity() {
     }
 
     private fun commitAndFinish(appWidgetId: Int, config: WidgetConfig) {
+        if (isCommitting) return
+        isCommitting = true
         WidgetConfigStore.saveConfig(this, appWidgetId, config)
-        lifecycleScope.launch {
-            DoFlowApplication.refreshWidgetsSuspend(applicationContext, appWidgetId)
-            val resultIntent = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-            setResult(RESULT_OK, resultIntent)
-            finish()
-        }
+        DoFlowApplication.refreshWidgetsAsync(applicationContext, appWidgetId)
+        val resultIntent = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        setResult(RESULT_OK, resultIntent)
+        finish()
     }
 
     companion object {

@@ -191,6 +191,11 @@ UPDATE Tasks
 SET deleted_at = ?, updated_at = ?, sync_dirty = 1
 WHERE id = ?;
 
+restoreTask:
+UPDATE Tasks
+SET deleted_at = NULL, updated_at = ?, sync_dirty = 1
+WHERE id = ?;
+
 markTaskSynced:
 UPDATE Tasks
 SET sync_dirty = 0

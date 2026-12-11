@@ -97,6 +97,11 @@ class TaskRepository(
         }
     }
 
+    fun observeScheduledTasks(): Flow<List<TaskItem>> =
+        observeAllEnrichedTasks().map { all ->
+            all.filter { !it.dueDate.isNullOrBlank() || !it.startDate.isNullOrBlank() }
+        }
+
     fun observeTasksForSelection(
         selection: TaskListSelection,
         currentUserId: String?
@@ -850,6 +855,25 @@ class TaskRepository(
                 subtaskQueries.selectByTaskId(taskId).executeAsList().forEach { sub ->
                     subtaskQueries.softDeleteSubtask(now, now, sub.id)
                     syncQueueRepository.enqueueInTransaction("task", sub.id, "deleted_at", JsonPrimitive(now).toString(), "CRDT_OP", now)
+                }
+            }
+        }
+    }
+
+    /** Restores a recently soft-deleted task and any steps cascade-deleted in the same operation. */
+    suspend fun restoreTask(taskId: String) = writeMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val now = currentEpochMillis()
+            database.transaction {
+                val existing = taskQueries.selectByIdIncludeDeleted(taskId).executeAsOneOrNull() ?: return@transaction
+                val deletedAt = existing.deleted_at ?: return@transaction
+                taskQueries.restoreTask(now, taskId)
+                syncQueueRepository.cancelOrUndoDeleteInTx("task", taskId, now)
+                subtaskQueries.selectByTaskIdIncludeDeleted(taskId).executeAsList().forEach { sub ->
+                    if (sub.deleted_at == deletedAt) {
+                        subtaskQueries.restoreSubtask(now, sub.id)
+                        syncQueueRepository.cancelOrUndoDeleteInTx("task", sub.id, now)
+                    }
                 }
             }
         }

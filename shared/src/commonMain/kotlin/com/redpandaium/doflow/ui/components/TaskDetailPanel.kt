@@ -110,6 +110,7 @@ import com.redpandaium.doflow.resources.detail_promote_step
 import com.redpandaium.doflow.resources.detail_remind_me
 import com.redpandaium.doflow.resources.detail_reminder_clear
 import com.redpandaium.doflow.resources.detail_reminder_in_1h
+import com.redpandaium.doflow.resources.detail_reminder_pick
 import com.redpandaium.doflow.resources.detail_reminder_set
 import com.redpandaium.doflow.resources.detail_section
 import com.redpandaium.doflow.resources.detail_unassigned
@@ -138,6 +139,7 @@ import com.redpandaium.doflow.resources.priority_urgent
 import com.redpandaium.doflow.resources.smart_tasks
 import com.redpandaium.doflow.ui.i18n.toStringResource
 import com.redpandaium.doflow.ui.theme.DoFlowColors
+import com.redpandaium.doflow.ui.theme.priorityVisualFor
 import com.redpandaium.doflow.ui.theme.parseColorHex
 import com.redpandaium.doflow.util.DateHelpers
 import com.redpandaium.doflow.util.currentEpochMillis
@@ -188,6 +190,7 @@ fun TaskDetailPanel(
     onDeleteComment: (String) -> Unit = {},
     onAddLinkAttachment: (String, String) -> Unit = { _, _ -> },
     onUploadFileAttachment: (() -> Unit)? = null,
+    onPreviewAttachment: ((TaskAttachmentItem) -> Unit)? = null,
     onDownloadAttachment: ((TaskAttachmentItem) -> Unit)? = null,
     onDeleteAttachment: (String) -> Unit = {},
     onPomodoroMode: (PomodoroMode) -> Unit,
@@ -196,6 +199,7 @@ fun TaskDetailPanel(
     onPomodoroReset: () -> Unit,
     onPomodoroFinish: () -> Unit,
     onOpenPomodoroHistory: (() -> Unit)? = null,
+    onOpenPomodoroFocus: (() -> Unit)? = null,
     onDeleteTask: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -205,10 +209,11 @@ fun TaskDetailPanel(
     var newLabelName by remember { mutableStateOf("") }
 
     var showReminderMenu by remember { mutableStateOf(false) }
+    var showReminderPickerDialog by remember { mutableStateOf(false) }
     var showDueMenu by remember { mutableStateOf(false) }
-    var customDueText by remember(task.id, task.dueDate) { mutableStateOf(task.dueDate.orEmpty()) }
+    var showDuePickerDialog by remember { mutableStateOf(false) }
     var showRepeatMenu by remember { mutableStateOf(false) }
-    var customRuleText by remember(task.id, task.recurrence) { mutableStateOf(task.recurrence.orEmpty()) }
+    var showCustomRepeatDialog by remember { mutableStateOf(false) }
     var showPriorityMenu by remember { mutableStateOf(false) }
     var showMoveMenu by remember { mutableStateOf(false) }
     var showLabelsEditor by remember { mutableStateOf(false) }
@@ -512,6 +517,13 @@ fun TaskDetailPanel(
                                         showReminderMenu = false
                                     }
                                 )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.detail_reminder_pick)) },
+                                    onClick = {
+                                        showReminderMenu = false
+                                        showReminderPickerDialog = true
+                                    }
+                                )
                                 if (task.reminderAt != null) {
                                     DropdownMenuItem(
                                         text = { Text(stringResource(Res.string.detail_reminder_clear)) },
@@ -525,9 +537,14 @@ fun TaskDetailPanel(
 
                         // Due date
                         Box {
+                            val dueLabel = if (!task.dueDate.isNullOrBlank()) {
+                                listOfNotNull(task.dueDate, task.dueTime).joinToString(" ")
+                            } else {
+                                stringResource(Res.string.detail_add_due_date)
+                            }
                             DetailActionRow(
                                 icon = Icons.Rounded.CalendarMonth,
-                                label = task.dueDate ?: stringResource(Res.string.detail_add_due_date),
+                                label = dueLabel,
                                 highlighted = !task.dueDate.isNullOrBlank(),
                                 accentColor = DoFlowColors.Teal,
                                 onClick = { showDueMenu = true },
@@ -543,27 +560,11 @@ fun TaskDetailPanel(
                                     onClick = { onSetDueDate(DateHelpers.tomorrowIso(), task.dueTime); showDueMenu = false }
                                 )
                                 DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(stringResource(Res.string.due_pick_date), style = MaterialTheme.typography.labelMedium)
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                OutlinedTextField(
-                                                    value = customDueText,
-                                                    onValueChange = { customDueText = it },
-                                                    placeholder = { Text("YYYY-MM-DD") },
-                                                    singleLine = true,
-                                                    modifier = Modifier.width(150.dp)
-                                                )
-                                                IconButton(onClick = {
-                                                    onSetDueDate(customDueText, task.dueTime)
-                                                    showDueMenu = false
-                                                }) {
-                                                    Icon(Icons.Rounded.Add, contentDescription = null)
-                                                }
-                                            }
-                                        }
-                                    },
-                                    onClick = {}
+                                    text = { Text(stringResource(Res.string.due_pick_date)) },
+                                    onClick = {
+                                        showDueMenu = false
+                                        showDuePickerDialog = true
+                                    }
                                 )
                                 if (!task.dueDate.isNullOrBlank()) {
                                     DropdownMenuItem(
@@ -612,27 +613,11 @@ fun TaskDetailPanel(
                                         onClick = { onSetRecurrence(RecurrencePreset.YEARLY.rule); showRepeatMenu = false }
                                     )
                                     DropdownMenuItem(
-                                        text = {
-                                            Column {
-                                                Text(stringResource(Res.string.detail_repeat_custom), style = MaterialTheme.typography.labelMedium)
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    OutlinedTextField(
-                                                        value = customRuleText,
-                                                        onValueChange = { customRuleText = it },
-                                                        placeholder = { Text("every 3 days") },
-                                                        singleLine = true,
-                                                        modifier = Modifier.width(160.dp)
-                                                    )
-                                                    IconButton(onClick = {
-                                                        onSetRecurrence(customRuleText)
-                                                        showRepeatMenu = false
-                                                    }) {
-                                                        Icon(Icons.Rounded.Add, contentDescription = null)
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onClick = {}
+                                        text = { Text(stringResource(Res.string.detail_repeat_custom)) },
+                                        onClick = {
+                                            showRepeatMenu = false
+                                            showCustomRepeatDialog = true
+                                        }
                                     )
                                 }
                             }
@@ -642,25 +627,32 @@ fun TaskDetailPanel(
 
                         // Priority
                         Box {
-                            val priorityText = when (task.priority) {
-                                1 -> stringResource(Res.string.priority_urgent)
-                                2 -> stringResource(Res.string.priority_high)
-                                3 -> stringResource(Res.string.priority_medium)
-                                else -> stringResource(Res.string.priority_normal)
-                            }
+                            val priorityVis = priorityVisualFor(task.priority)
+                            val priorityText = stringResource(priorityVis.labelRes)
                             DetailActionRow(
                                 icon = Icons.Rounded.Flag,
                                 label = "${stringResource(Res.string.priority_label)}: $priorityText",
-                                highlighted = task.priority <= 2,
-                                accentColor = DoFlowColors.Crimson,
+                                highlighted = task.priority != 4,
+                                accentColor = priorityVis.color,
                                 onClick = { showPriorityMenu = true },
                                 embedded = true
                             )
                             DropdownMenu(expanded = showPriorityMenu, onDismissRequest = { showPriorityMenu = false }) {
-                                DropdownMenuItem(text = { Text(stringResource(Res.string.priority_urgent)) }, onClick = { onSetPriority(1); showPriorityMenu = false })
-                                DropdownMenuItem(text = { Text(stringResource(Res.string.priority_high)) }, onClick = { onSetPriority(2); showPriorityMenu = false })
-                                DropdownMenuItem(text = { Text(stringResource(Res.string.priority_medium)) }, onClick = { onSetPriority(3); showPriorityMenu = false })
-                                DropdownMenuItem(text = { Text(stringResource(Res.string.priority_normal)) }, onClick = { onSetPriority(4); showPriorityMenu = false })
+                                listOf(1, 2, 3, 4).forEach { level ->
+                                    val pv = priorityVisualFor(level)
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(pv.labelRes)) },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Flag,
+                                                contentDescription = null,
+                                                tint = pv.color,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        onClick = { onSetPriority(level); showPriorityMenu = false }
+                                    )
+                                }
                             }
                         }
 
@@ -869,7 +861,8 @@ fun TaskDetailPanel(
                         onPause = onPomodoroPause,
                         onReset = onPomodoroReset,
                         onFinishAndLog = onPomodoroFinish,
-                        onOpenHistory = onOpenPomodoroHistory
+                        onOpenHistory = onOpenPomodoroHistory,
+                        onOpenFocus = onOpenPomodoroFocus
                     )
                 }
 
@@ -900,6 +893,7 @@ fun TaskDetailPanel(
                     onAddLink = onAddLinkAttachment,
                     onDeleteAttachment = onDeleteAttachment,
                     onUploadFile = onUploadFileAttachment,
+                    onPreviewAttachment = onPreviewAttachment,
                     onDownloadAttachment = onDownloadAttachment
                 )
 
@@ -936,6 +930,33 @@ fun TaskDetailPanel(
                 }
             }
         }
+    }
+
+    if (showDuePickerDialog) {
+        DueDateTimePickerDialog(
+            initialDateIso = task.dueDate,
+            initialTimeHhMm = task.dueTime,
+            onConfirm = { dateIso, timeHhMm -> onSetDueDate(dateIso, timeHhMm) },
+            onClear = { onSetDueDate(null, null) },
+            onDismiss = { showDuePickerDialog = false }
+        )
+    }
+
+    if (showReminderPickerDialog) {
+        ReminderDateTimePickerDialog(
+            initialReminderAtMillis = task.reminderAt,
+            onConfirm = { millis -> onSetReminder(millis) },
+            onClear = { onSetReminder(null) },
+            onDismiss = { showReminderPickerDialog = false }
+        )
+    }
+
+    if (showCustomRepeatDialog) {
+        CustomRecurrenceDialog(
+            initialRule = task.recurrence,
+            onSave = { rule -> onSetRecurrence(rule) },
+            onDismiss = { showCustomRepeatDialog = false }
+        )
     }
 }
 

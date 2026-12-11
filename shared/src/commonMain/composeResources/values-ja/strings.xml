@@ -55,10 +55,10 @@
     <string name="steps_progress_fmt">%1$d/%2$d</string>
 
     <string name="priority_label">優先度</string>
-    <string name="priority_urgent">緊急 (P1)</string>
-    <string name="priority_high">高 (P2)</string>
-    <string name="priority_medium">中 (P3)</string>
-    <string name="priority_normal">通常 (P4)</string>
+    <string name="priority_urgent">緊急</string>
+    <string name="priority_high">高</string>
+    <string name="priority_medium">中</string>
+    <string name="priority_normal">通常</string>
 
     <string name="detail_close">閉じる</string>
     <string name="detail_steps_title">ステップ</string>
@@ -297,4 +297,40 @@
     <string name="auth_sign_out_remove_data_label">このデバイスからすべてのローカルデータを削除する</string>
     <string name="auth_sign_out_remove_data_hint">アカウントを切り替える場合に推奨されます。新しいアカウントを同期する前に古いデータを消去します。</string>
     <string name="auth_http_warning">警告: HTTP はトークンを暗号化せずに送信します。信頼できるローカルネットワーク外では HTTPS を使用してください。</string>
+    <string name="attachment_preview">プレビュー</string>
+    <string name="attachment_open_external">外部アプリで開く</string>
+    <string name="due_time_label">時刻を含める</string>
+    <string name="due_suggestion_fmt">期限を設定：%1$s？</string>
+    <string name="due_apply">適用</string>
+    <string name="detail_reminder_pick">日時を選択…</string>
+    <string name="repeat_custom_title">カスタム繰り返し</string>
+    <string name="repeat_every_label">間隔</string>
+    <string name="repeat_unit_days">日</string>
+    <string name="repeat_unit_weeks">週</string>
+    <string name="repeat_unit_months">か月</string>
+    <string name="repeat_unit_years">年</string>
+    <string name="repeat_after_completion">完了後に繰り返す</string>
+    <string name="repeat_until_label">終了</string>
+    <string name="repeat_no_end">なし</string>
+    <string name="repeat_preview_label">生成されたルール</string>
+    <string name="task_action_copy_title">タスクをコピー</string>
+    <string name="task_action_copy_with_steps">タスクとステップをコピー</string>
+    <string name="task_action_select_multiple">複数選択</string>
+    <string name="task_copied_msg">クリップボードにコピーしました</string>
+    <string name="task_deleted_undo_fmt">「%1$s」を削除しました</string>
+    <string name="undo_action">元に戻す</string>
+    <string name="pomodoro_focus_mode">集中モード</string>
+    <string name="pomodoro_focus_free">集中セッション</string>
+    <string name="pomodoro_chime_label">終了時にチャイムを鳴らす</string>
+    <string name="cal_title">カレンダー</string>
+    <string name="cal_today_btn">今日</string>
+    <string name="cal_manage_sources">カレンダー設定</string>
+    <string name="cal_show_tasks">DoFlow タスクを表示</string>
+    <string name="cal_show_remote">OpenTodo カレンダーを表示</string>
+    <string name="cal_show_device">Google・端末カレンダーを表示</string>
+    <string name="cal_connect_google_btn">Google カレンダーを連携</string>
+    <string name="cal_connect_google_desc">外部ログイン不要で Android 端末の Google カレンダーをそのまま同期できます。</string>
+    <string name="cal_empty_day">この日の予定はありません。</string>
+    <string name="cal_all_day">終日</string>
+    <string name="dialog_done">完了</string>
 </resources>

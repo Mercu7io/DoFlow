@@ -311,7 +311,7 @@ data class CreateCommentRequestDto(
 
 @Serializable
 data class TaskAttachmentDto(
-    val id: String,
+    val id: String = "",
     @SerialName("task_id") val taskId: String = "",
     val name: String = "",
     val kind: String = "file",
@@ -322,6 +322,11 @@ data class TaskAttachmentDto(
     val uploaded: Boolean = true,
     @SerialName("created_at") val createdAt: Long = 0L,
     @SerialName("deleted_at") val deletedAt: Long? = null
+)
+
+@Serializable
+data class TaskAttachmentEnvelopeDto(
+    val attachment: TaskAttachmentDto? = null
 )
 
 @Serializable

@@ -23,6 +23,7 @@ import com.redpandaium.doflow.data.repository.SyncQueueRepository
 import com.redpandaium.doflow.data.repository.TaskRepository
 import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.ui.viewmodel.AuthViewModel
+import com.redpandaium.doflow.ui.viewmodel.CalendarViewModel
 import com.redpandaium.doflow.ui.viewmodel.MainShellViewModel
 import com.redpandaium.doflow.ui.viewmodel.PomodoroViewModel
 import com.redpandaium.doflow.ui.viewmodel.SettingsViewModel
@@ -64,7 +65,7 @@ val sharedModule = module {
     single { ProjectMemberRepository(get(), get(), get()) }
     single { E2eeRepository(get(), get(), get()) }
     single { CommentRepository(get(), get(), get(), get(), get()) }
-    single { AttachmentRepository(get(), get(), get(), get(), get()) }
+    single { AttachmentRepository(get(), get(), get(), get(), get(), get()) }
 
     single {
         DeltaSyncEngine(
@@ -94,6 +95,7 @@ val sharedModule = module {
     single { PomodoroViewModel(get(), get(), get()) }
     single { SettingsViewModel(get(), get(), get(), get(), get()) }
     single { AuthViewModel(get(), get(), get(), get()) }
+    single { CalendarViewModel(get(), get(), get()) }
 }
 
 fun initDoFlowKoin(appDeclaration: KoinAppDeclaration = {}): KoinApplication {

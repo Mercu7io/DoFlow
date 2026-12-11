@@ -25,7 +25,8 @@ class AttachmentRepository(
     private val apiClient: OpenTodoApiClient,
     private val authRepository: AuthRepository,
     private val e2eeRepository: E2eeRepository,
-    private val syncQueueRepository: SyncQueueRepository? = null
+    private val syncQueueRepository: SyncQueueRepository? = null,
+    private val debugLogRepository: DebugLogRepository? = null
 ) {
     private val queries = database.taskAttachmentsQueries
 
@@ -38,24 +39,34 @@ class AttachmentRepository(
         val session = authRepository.session.value ?: return
         val remote = runCatching {
             apiClient.fetchTaskAttachments(session.serverUrl, session.bearerToken, taskId).attachments
+        }.onFailure { err ->
+            debugLogRepository?.log("WARN", "Attachments", "Refresh attachments failed for $taskId: ${err.message}")
         }.getOrNull() ?: return
 
         withContext(Dispatchers.IO) {
             database.transaction {
                 val remoteIds = hashSetOf<String>()
                 remote.forEach { dto ->
+                    if (dto.id.isBlank()) return@forEach
                     remoteIds.add(dto.id)
                     if (syncQueueRepository?.hasQueuedForEntityInTx("attachment", dto.id) != true) {
                         val name = e2eeRepository.decryptField("attachment", dto.id, "name", dto.name)
                         val mime = e2eeRepository.decryptField("attachment", dto.id, "mime", dto.mime)
-                        val url = e2eeRepository.decryptField("attachment", dto.id, "url", dto.url)
+                        val rawUrl = e2eeRepository.decryptField("attachment", dto.id, "url", dto.url)
+                        val normalizedUrl = when {
+                            rawUrl.isBlank() && dto.kind != "link" ->
+                                "${session.serverUrl.trimEnd('/')}/api/v1/attachments/${dto.id}/content"
+                            rawUrl.startsWith("/") ->
+                                "${session.serverUrl.trimEnd('/')}$rawUrl"
+                            else -> rawUrl
+                        }
                         queries.upsertTaskAttachment(
                             id = dto.id,
                             task_id = dto.taskId.ifBlank { taskId },
                             name = name,
-                            kind = dto.kind,
+                            kind = dto.kind.ifBlank { "file" },
                             mime = mime,
-                            url = url,
+                            url = normalizedUrl,
                             size = dto.size,
                             sha256 = dto.sha256,
                             uploaded = dto.uploaded,
@@ -166,7 +177,7 @@ class AttachmentRepository(
         bytes: ByteArray
     ): TaskAttachmentItem? {
         val session = authRepository.session.value ?: return null
-        val created = runCatching {
+        val uploadResult = runCatching {
             apiClient.uploadFileAttachment(
                 serverUrl = session.serverUrl,
                 bearerToken = session.bearerToken,
@@ -175,15 +186,44 @@ class AttachmentRepository(
                 mimeType = mimeType,
                 bytes = bytes
             )
-        }.getOrNull() ?: return null
+        }
+        val created = uploadResult.getOrElse { err ->
+            debugLogRepository?.log("ERROR", "Attachments", "Upload failed for $fileName: ${err.message}")
+            // Verify whether server persisted the attachment despite a transport/timeout hiccup
+            refreshAttachments(taskId)
+            val recovered = withContext(Dispatchers.IO) {
+                queries.selectAttachmentsByTask(taskId).executeAsList()
+                    .firstOrNull { it.name == fileName }
+                    ?.toDomain()
+            }
+            return recovered
+        }
+        if (created.id.isBlank()) {
+            // Upload succeeded (HTTP 2xx) with minimal/empty body -> fetch authoritative list from server
+            refreshAttachments(taskId)
+            val refreshed = withContext(Dispatchers.IO) {
+                queries.selectAttachmentsByTask(taskId).executeAsList()
+                    .firstOrNull { it.name == fileName }
+                    ?.toDomain()
+            }
+            if (refreshed != null) return refreshed
+        }
+        val effectiveId = created.id.ifBlank { UuidGenerator.nextUuid() }
         val now = currentEpochMillis()
+        val rawUrl = created.url
+        val resolvedUrl = when {
+            rawUrl.startsWith("http://") || rawUrl.startsWith("https://") -> rawUrl
+            rawUrl.startsWith("/") -> "${session.serverUrl.trimEnd('/')}$rawUrl"
+            created.id.isNotBlank() -> "${session.serverUrl.trimEnd('/')}/api/v1/attachments/${created.id}/content"
+            else -> ""
+        }
         val item = TaskAttachmentItem(
-            id = created.id,
+            id = effectiveId,
             taskId = taskId,
-            name = fileName,
+            name = created.name.ifBlank { fileName },
             kind = created.kind.ifBlank { "file" },
-            mime = mimeType,
-            url = "${session.serverUrl.trimEnd('/')}/api/v1/attachments/${created.id}/content",
+            mime = created.mime.ifBlank { mimeType },
+            url = resolvedUrl,
             size = created.size.takeIf { it > 0L } ?: bytes.size.toLong(),
             sha256 = created.sha256,
             uploaded = created.uploaded,

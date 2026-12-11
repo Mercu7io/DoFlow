@@ -217,6 +217,9 @@ class AuthRepository(
         }
     }
 
+    suspend fun getStoredUsernameHint(): String? =
+        credentialStore.loadCredentials()?.usernameOrEmail?.takeIf { it.isNotBlank() }
+
     suspend fun getStoredE2eeKeyB64(): String? = credentialStore.loadCredentials()?.e2eeAccountKeyB64
 
     suspend fun saveStoredE2eeKeyB64(keyB64: String?) {

@@ -60,6 +60,9 @@ class MainShellViewModel(
     private val _showSettings = MutableStateFlow(false)
     val showSettings: StateFlow<Boolean> = _showSettings.asStateFlow()
 
+    private val _showCalendar = MutableStateFlow(false)
+    val showCalendar: StateFlow<Boolean> = _showCalendar.asStateFlow()
+
     private val _showAuthModal = MutableStateFlow(false)
     val showAuthModal: StateFlow<Boolean> = _showAuthModal.asStateFlow()
 
@@ -119,6 +122,7 @@ class MainShellViewModel(
         _selection.value = selection
         _selectedTaskId.value = null
         _showSettings.value = false
+        _showCalendar.value = false
     }
 
     fun selectListById(stableOrProjectId: String) {
@@ -146,13 +150,26 @@ class MainShellViewModel(
             explicitSelectionApplied = true
         }
         _showSettings.value = false
+        _showCalendar.value = false
         _selectedTaskId.value = taskId
+    }
+
+    fun openListFromWidget(listId: String?) {
+        if (!listId.isNullOrBlank()) {
+            selectListById(listId)
+        } else {
+            explicitSelectionApplied = true
+        }
+        _showSettings.value = false
+        _showCalendar.value = false
+        _selectedTaskId.value = null
     }
 
     fun updateSearchQuery(query: String) {
         explicitSelectionApplied = true
         _searchQuery.value = query
         if (query.isNotBlank()) {
+            _showCalendar.value = false
             _selection.value = TaskListSelection.Search(query)
         } else if (_selection.value is TaskListSelection.Search) {
             _selection.value = TaskListSelection.Smart(SmartListType.MY_DAY)
@@ -165,6 +182,15 @@ class MainShellViewModel(
 
     fun setShowSettings(visible: Boolean) {
         _showSettings.value = visible
+        if (visible) _showCalendar.value = false
+    }
+
+    fun setShowCalendar(visible: Boolean) {
+        _showCalendar.value = visible
+        if (visible) {
+            _showSettings.value = false
+            _selectedTaskId.value = null
+        }
     }
 
     fun setShowAuthModal(visible: Boolean) {

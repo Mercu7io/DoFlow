@@ -22,6 +22,7 @@ object HttpClientFactory {
         isLenient = true
         encodeDefaults = true
         explicitNulls = false
+        coerceInputValues = true
     }
 
     fun create(engine: HttpClientEngine = createPlatformHttpEngine()): HttpClient {

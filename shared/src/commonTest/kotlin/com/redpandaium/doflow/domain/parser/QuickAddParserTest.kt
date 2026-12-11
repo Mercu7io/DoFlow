@@ -54,4 +54,25 @@ class QuickAddParserTest {
         assertEquals("2026-12-10", modifierOnly.dueDate)
         assertTrue(modifierOnly.isImportant)
     }
+
+    @Test
+    fun detectDateSuggestion_recognizesMultilingualDatesAndTimes() {
+        val frTomorrow = QuickAddParser.detectDateSuggestion("Appeler le plombier demain 14h30", fixedToday)
+        assertEquals("2026-12-11", frTomorrow?.dateIso)
+        assertEquals("14:30", frTomorrow?.timeHhMm)
+        assertEquals("Appeler le plombier", frTomorrow?.cleanedTitle)
+
+        // 2026-12-10 is Thursday -> next Monday is 2026-12-14
+        val weekday = QuickAddParser.detectDateSuggestion("Dentist monday 9:30am", fixedToday)
+        assertEquals("2026-12-14", weekday?.dateIso)
+        assertEquals("09:30", weekday?.timeHhMm)
+        assertEquals("Dentist", weekday?.cleanedTitle)
+
+        val slash = QuickAddParser.detectDateSuggestion("Tax filing 15/12", fixedToday)
+        assertEquals("2026-12-15", slash?.dateIso)
+        assertNull(slash?.timeHhMm)
+
+        val none = QuickAddParser.detectDateSuggestion("Fix error 2026 in code", fixedToday)
+        assertNull(none)
+    }
 }

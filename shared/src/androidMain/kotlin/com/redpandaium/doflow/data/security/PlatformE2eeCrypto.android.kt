@@ -34,17 +34,17 @@ actual object PlatformE2eeCrypto {
     actual fun sha256(data: ByteArray): ByteArray =
         MessageDigest.getInstance("SHA-256").digest(data)
 
-    actual fun aesEcbEncryptBlock(key: ByteArray, block16: ByteArray): ByteArray {
-        val cipher = Cipher.getInstance("AES/ECB/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"))
-        return cipher.doFinal(block16)
+    actual fun aesKeyWrap(kek: ByteArray, key: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance("AESWrap")
+        cipher.init(Cipher.WRAP_MODE, SecretKeySpec(kek, "AES"))
+        return cipher.wrap(SecretKeySpec(key, "AES"))
     }
 
-    actual fun aesEcbDecryptBlock(key: ByteArray, block16: ByteArray): ByteArray {
-        val cipher = Cipher.getInstance("AES/ECB/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"))
-        return cipher.doFinal(block16)
-    }
+    actual fun aesKeyUnwrap(kek: ByteArray, wrapped: ByteArray): ByteArray? = runCatching {
+        val cipher = Cipher.getInstance("AESWrap")
+        cipher.init(Cipher.UNWRAP_MODE, SecretKeySpec(kek, "AES"))
+        cipher.unwrap(wrapped, "AES", Cipher.SECRET_KEY).encoded
+    }.getOrNull()
 
     actual fun aesGcmEncrypt(key: ByteArray, nonce12: ByteArray, plaintext: ByteArray, aad: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

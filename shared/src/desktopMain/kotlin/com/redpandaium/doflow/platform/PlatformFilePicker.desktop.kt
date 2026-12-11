@@ -5,6 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
@@ -13,8 +16,13 @@ import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Image as SkiaImage
 
 private const val MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
+
+actual fun decodeImageBitmapOrNull(bytes: ByteArray): ImageBitmap? = runCatching {
+    SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
+}.getOrNull()
 
 @Composable
 actual fun rememberAttachmentFileActions(
@@ -83,6 +91,26 @@ actual fun rememberAttachmentFileActions(
                         }.getOrDefault(false)
                     }
                     currentOnSaved(saved)
+                }
+            }
+
+            override fun openAttachmentExternally(fileName: String, mimeType: String, bytes: ByteArray) {
+                scope.launch {
+                    val opened = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val dir = Files.createTempDirectory("doflow-att").toFile()
+                            val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "attachment" }
+                            val file = File(dir, safeName).apply { deleteOnExit() }
+                            file.writeBytes(bytes)
+                            if (Desktop.isDesktopSupported()) {
+                                Desktop.getDesktop().open(file)
+                                true
+                            } else false
+                        }.getOrDefault(false)
+                    }
+                    if (!opened) {
+                        currentOnError("Unable to open file externally")
+                    }
                 }
             }
         }

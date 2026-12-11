@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,8 +29,11 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -36,6 +41,7 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ViewColumn
 import androidx.compose.material.icons.rounded.Visibility
@@ -50,8 +56,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,8 +82,10 @@ import com.redpandaium.doflow.domain.model.E2eeState
 import com.redpandaium.doflow.domain.model.ProjectItem
 import com.redpandaium.doflow.domain.model.SavedViewItem
 import com.redpandaium.doflow.domain.model.SmartListType
+import com.redpandaium.doflow.domain.model.TaskItem
 import com.redpandaium.doflow.domain.model.TaskListSelection
 import com.redpandaium.doflow.domain.model.TaskSortOption
+import com.redpandaium.doflow.domain.parser.QuickAddParser
 import com.redpandaium.doflow.domain.validation.ValidationError
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.add_task_button
@@ -85,9 +96,13 @@ import com.redpandaium.doflow.resources.bulk_move
 import com.redpandaium.doflow.resources.bulk_priority
 import com.redpandaium.doflow.resources.bulk_selected_fmt
 import com.redpandaium.doflow.resources.completed_section
+import com.redpandaium.doflow.resources.detail_delete_task
 import com.redpandaium.doflow.resources.dialog_cancel
 import com.redpandaium.doflow.resources.add_task_placeholder
+import com.redpandaium.doflow.resources.due_apply
 import com.redpandaium.doflow.resources.due_clear
+import com.redpandaium.doflow.resources.due_pick_date
+import com.redpandaium.doflow.resources.due_suggestion_fmt
 import com.redpandaium.doflow.resources.due_today
 import com.redpandaium.doflow.resources.due_tomorrow
 import com.redpandaium.doflow.resources.empty_list_subtitle
@@ -101,10 +116,7 @@ import com.redpandaium.doflow.resources.group_today
 import com.redpandaium.doflow.resources.group_tomorrow
 import com.redpandaium.doflow.resources.nav_menu
 import com.redpandaium.doflow.resources.nav_pin_mini_widget
-import com.redpandaium.doflow.resources.priority_high
-import com.redpandaium.doflow.resources.priority_medium
-import com.redpandaium.doflow.resources.priority_normal
-import com.redpandaium.doflow.resources.priority_urgent
+import com.redpandaium.doflow.resources.priority_label
 import com.redpandaium.doflow.resources.search_empty
 import com.redpandaium.doflow.resources.search_results_title
 import com.redpandaium.doflow.resources.smart_assigned
@@ -118,8 +130,12 @@ import com.redpandaium.doflow.resources.sort_created
 import com.redpandaium.doflow.resources.sort_due_date
 import com.redpandaium.doflow.resources.sort_manual
 import com.redpandaium.doflow.resources.sort_priority
+import com.redpandaium.doflow.resources.task_action_copy_title
+import com.redpandaium.doflow.resources.task_action_copy_with_steps
+import com.redpandaium.doflow.resources.task_action_select_multiple
 import com.redpandaium.doflow.resources.detail_reminder_clear
 import com.redpandaium.doflow.resources.detail_reminder_in_1h
+import com.redpandaium.doflow.resources.detail_reminder_pick
 import com.redpandaium.doflow.resources.detail_reminder_tonight
 import com.redpandaium.doflow.resources.detail_reminder_tomorrow_morning
 import com.redpandaium.doflow.resources.section_add
@@ -128,6 +144,8 @@ import com.redpandaium.doflow.resources.section_new_title
 import com.redpandaium.doflow.resources.section_unsectioned
 import com.redpandaium.doflow.resources.view_mode_board
 import com.redpandaium.doflow.resources.view_mode_list
+import com.redpandaium.doflow.ui.theme.priorityVisualFor
+import com.redpandaium.doflow.util.formatLocalDateTimeShort
 import com.redpandaium.doflow.ui.i18n.toStringResource
 import com.redpandaium.doflow.ui.theme.DoFlowColors
 import com.redpandaium.doflow.ui.theme.isColorLight
@@ -161,6 +179,8 @@ fun TaskCanvas(
     onSelectTask: (String) -> Unit,
     onToggleTaskComplete: (String) -> Unit,
     onToggleTaskImportant: (String) -> Unit,
+    onDeleteTask: (String) -> Unit = {},
+    onCopyText: (String) -> Unit = {},
     onMoveTask: (String, Int) -> Unit = { _, _ -> },
     onCreateSection: (String, String) -> Unit = { _, _ -> },
     onDeleteSection: (String) -> Unit = {},
@@ -173,7 +193,7 @@ fun TaskCanvas(
     onBulkSetPriority: (Int) -> Unit = {},
     onBulkMoveToProject: (String?) -> Unit = {},
     onBulkDelete: () -> Unit = {},
-    onQuickAdd: (title: String, projectId: String?, dueDate: String?, reminderAt: Long?, priority: Int, clear: () -> Unit) -> Unit,
+    onQuickAdd: (title: String, projectId: String?, dueDate: String?, dueTime: String?, reminderAt: Long?, priority: Int, clear: () -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activeProject = (selection as? TaskListSelection.CustomProject)?.let { sel ->
@@ -215,6 +235,7 @@ fun TaskCanvas(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var showAddSectionDialog by remember { mutableStateOf(false) }
     var collapsedSections by remember(selection.selectionId) { mutableStateOf(setOf<String>()) }
+    var contextMenuTask by remember { mutableStateOf<TaskItem?>(null) }
 
     Column(
         modifier = modifier
@@ -482,17 +503,20 @@ fun TaskCanvas(
                             )
                         }
                         items(groupTasks, key = { it.id }) { task ->
-                            TaskRowItem(
+                            SwipeableTaskRow(
                                 task = task,
                                 accentColor = accentColor,
                                 isSelected = task.id == selectedTaskId,
                                 showListBadge = true,
+                                isMultiMode = isMultiMode,
+                                isMultiSelected = task.id in multiSelectIds,
                                 onToggleComplete = { onToggleTaskComplete(task.id) },
                                 onToggleImportant = { onToggleTaskImportant(task.id) },
+                                onDelete = { onDeleteTask(task.id) },
                                 onClick = { rowClickFor(task.id) },
-                                isMultiSelectMode = isMultiMode,
-                                isMultiSelected = task.id in multiSelectIds,
-                                onLongClick = { onToggleMultiSelectTask(task.id) }
+                                onLongClick = {
+                                    if (isMultiMode) onToggleMultiSelectTask(task.id) else contextMenuTask = task
+                                }
                             )
                         }
                     }
@@ -511,17 +535,20 @@ fun TaskCanvas(
                         }
                         items(unsectioned.size, key = { idx -> unsectioned[idx].id }) { idx ->
                             val task = unsectioned[idx]
-                            TaskRowItem(
+                            SwipeableTaskRow(
                                 task = task,
                                 accentColor = accentColor,
                                 isSelected = task.id == selectedTaskId,
                                 showListBadge = false,
+                                isMultiMode = isMultiMode,
+                                isMultiSelected = task.id in multiSelectIds,
                                 onToggleComplete = { onToggleTaskComplete(task.id) },
                                 onToggleImportant = { onToggleTaskImportant(task.id) },
+                                onDelete = { onDeleteTask(task.id) },
                                 onClick = { rowClickFor(task.id) },
-                                isMultiSelectMode = isMultiMode,
-                                isMultiSelected = task.id in multiSelectIds,
-                                onLongClick = { onToggleMultiSelectTask(task.id) }
+                                onLongClick = {
+                                    if (isMultiMode) onToggleMultiSelectTask(task.id) else contextMenuTask = task
+                                }
                             )
                         }
                     }
@@ -573,17 +600,20 @@ fun TaskCanvas(
                         if (!isCollapsed) {
                             items(secTasks.size, key = { idx -> secTasks[idx].id }) { idx ->
                                 val task = secTasks[idx]
-                                TaskRowItem(
+                                SwipeableTaskRow(
                                     task = task,
                                     accentColor = accentColor,
                                     isSelected = task.id == selectedTaskId,
                                     showListBadge = false,
+                                    isMultiMode = isMultiMode,
+                                    isMultiSelected = task.id in multiSelectIds,
                                     onToggleComplete = { onToggleTaskComplete(task.id) },
                                     onToggleImportant = { onToggleTaskImportant(task.id) },
+                                    onDelete = { onDeleteTask(task.id) },
                                     onClick = { rowClickFor(task.id) },
-                                    isMultiSelectMode = isMultiMode,
-                                    isMultiSelected = task.id in multiSelectIds,
-                                    onLongClick = { onToggleMultiSelectTask(task.id) }
+                                    onLongClick = {
+                                        if (isMultiMode) onToggleMultiSelectTask(task.id) else contextMenuTask = task
+                                    }
                                 )
                             }
                         }
@@ -592,17 +622,20 @@ fun TaskCanvas(
                     val enableDrag = canvasState.sortOption == TaskSortOption.MANUAL && !isMultiMode
                     items(canvasState.openTasks.size, key = { idx -> canvasState.openTasks[idx].id }) { idx ->
                         val task = canvasState.openTasks[idx]
-                        TaskRowItem(
+                        SwipeableTaskRow(
                             task = task,
                             accentColor = accentColor,
                             isSelected = task.id == selectedTaskId,
                             showListBadge = showListBadges,
+                            isMultiMode = isMultiMode,
+                            isMultiSelected = task.id in multiSelectIds,
                             onToggleComplete = { onToggleTaskComplete(task.id) },
                             onToggleImportant = { onToggleTaskImportant(task.id) },
+                            onDelete = { onDeleteTask(task.id) },
                             onClick = { rowClickFor(task.id) },
-                            isMultiSelectMode = isMultiMode,
-                            isMultiSelected = task.id in multiSelectIds,
-                            onLongClick = { onToggleMultiSelectTask(task.id) },
+                            onLongClick = {
+                                if (isMultiMode) onToggleMultiSelectTask(task.id) else contextMenuTask = task
+                            },
                             dragIndex = if (enableDrag) idx else null,
                             dragTotalCount = canvasState.openTasks.size,
                             onDragMoveStep = if (enableDrag) { dir -> onMoveTask(task.id, dir) } else null
@@ -651,14 +684,18 @@ fun TaskCanvas(
 
                     if (canvasState.completedSectionExpanded) {
                         items(canvasState.completedTasks, key = { "done_${it.id}" }) { task ->
-                            TaskRowItem(
+                            SwipeableTaskRow(
                                 task = task,
                                 accentColor = accentColor,
                                 isSelected = task.id == selectedTaskId,
                                 showListBadge = showListBadges,
+                                isMultiMode = isMultiMode,
+                                isMultiSelected = task.id in multiSelectIds,
                                 onToggleComplete = { onToggleTaskComplete(task.id) },
                                 onToggleImportant = { onToggleTaskImportant(task.id) },
-                                onClick = { onSelectTask(task.id) }
+                                onDelete = { onDeleteTask(task.id) },
+                                onClick = { onSelectTask(task.id) },
+                                onLongClick = { contextMenuTask = task }
                             )
                         }
                     }
@@ -711,6 +748,182 @@ fun TaskCanvas(
             }
         )
     }
+    contextMenuTask?.let { t ->
+        AlertDialog(
+            onDismissRequest = { contextMenuTask = null },
+            title = {
+                Text(
+                    text = t.title,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ContextActionRow(
+                        icon = Icons.Rounded.ContentCopy,
+                        label = stringResource(Res.string.task_action_copy_title),
+                        onClick = {
+                            onCopyText(t.title)
+                            contextMenuTask = null
+                        }
+                    )
+                    ContextActionRow(
+                        icon = Icons.Rounded.Checklist,
+                        label = stringResource(Res.string.task_action_copy_with_steps),
+                        onClick = {
+                            val formatted = buildString {
+                                append(t.title)
+                                if (t.subtasks.isNotEmpty()) {
+                                    append('\n')
+                                    t.subtasks.forEachIndexed { i, sub ->
+                                        if (i > 0) append('\n')
+                                        append(if (sub.isCompleted) "- [x] " else "- [ ] ")
+                                        append(sub.title)
+                                    }
+                                }
+                            }
+                            onCopyText(formatted)
+                            contextMenuTask = null
+                        }
+                    )
+                    ContextActionRow(
+                        icon = Icons.Rounded.CheckCircle,
+                        label = stringResource(Res.string.task_action_select_multiple),
+                        onClick = {
+                            onToggleMultiSelectTask(t.id)
+                            contextMenuTask = null
+                        }
+                    )
+                    ContextActionRow(
+                        icon = Icons.Rounded.DeleteOutline,
+                        label = stringResource(Res.string.detail_delete_task),
+                        tint = MaterialTheme.colorScheme.error,
+                        onClick = {
+                            onDeleteTask(t.id)
+                            contextMenuTask = null
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { contextMenuTask = null }) {
+                    Text(stringResource(Res.string.dialog_cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ContextActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = tint)
+    }
+}
+
+@Composable
+private fun SwipeableTaskRow(
+    task: TaskItem,
+    accentColor: Color,
+    isSelected: Boolean,
+    showListBadge: Boolean,
+    isMultiMode: Boolean,
+    isMultiSelected: Boolean,
+    onToggleComplete: () -> Unit,
+    onToggleImportant: () -> Unit,
+    onDelete: () -> Unit,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    dragIndex: Int? = null,
+    dragTotalCount: Int = 0,
+    onDragMoveStep: ((Int) -> Unit)? = null
+) {
+    val dismissState = rememberSwipeToDismissBoxState()
+    LaunchedEffect(dismissState.currentValue) {
+        when (dismissState.currentValue) {
+            SwipeToDismissBoxValue.StartToEnd -> {
+                onToggleComplete()
+                dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+            }
+            SwipeToDismissBoxValue.EndToStart -> {
+                onDelete()
+                dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+            }
+            SwipeToDismissBoxValue.Settled -> Unit
+        }
+    }
+
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = !isMultiMode,
+        enableDismissFromEndToStart = !isMultiMode,
+        backgroundContent = {
+            val dir = dismissState.dismissDirection
+            val bgColor = when (dir) {
+                SwipeToDismissBoxValue.StartToEnd -> DoFlowColors.Emerald.copy(alpha = 0.85f)
+                SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.error.copy(alpha = 0.88f)
+                SwipeToDismissBoxValue.Settled -> Color.Transparent
+            }
+            val align = when (dir) {
+                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                else -> Alignment.CenterEnd
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(bgColor)
+                    .padding(horizontal = 18.dp),
+                contentAlignment = align
+            ) {
+                if (dir == SwipeToDismissBoxValue.StartToEnd) {
+                    Icon(
+                        imageVector = if (task.isCompleted) Icons.Rounded.Replay else Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = Color.White
+                    )
+                } else if (dir == SwipeToDismissBoxValue.EndToStart) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = null,
+                        tint = Color.White
+                    )
+                }
+            }
+        }
+    ) {
+        TaskRowItem(
+            task = task,
+            accentColor = accentColor,
+            isSelected = isSelected,
+            showListBadge = showListBadge,
+            onToggleComplete = onToggleComplete,
+            onToggleImportant = onToggleImportant,
+            onClick = onClick,
+            isMultiSelectMode = isMultiMode,
+            isMultiSelected = isMultiSelected,
+            onLongClick = onLongClick,
+            dragIndex = dragIndex,
+            dragTotalCount = dragTotalCount,
+            onDragMoveStep = onDragMoveStep
+        )
+    }
 }
 
 @Composable
@@ -731,6 +944,7 @@ private fun SortMenuOption(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickAddBar(
     accentColor: Color,
@@ -738,18 +952,26 @@ private fun QuickAddBar(
     activeProject: ProjectItem?,
     quickAddError: ValidationError?,
     focusNonce: Int,
-    onSubmit: (title: String, projectId: String?, dueDate: String?, reminderAt: Long?, priority: Int, clear: () -> Unit) -> Unit
+    onSubmit: (title: String, projectId: String?, dueDate: String?, dueTime: String?, reminderAt: Long?, priority: Int, clear: () -> Unit) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var chosenDueDate by remember { mutableStateOf<String?>(null) }
+    var chosenDueTime by remember { mutableStateOf<String?>(null) }
     var chosenReminderAt by remember { mutableStateOf<Long?>(null) }
     var chosenPriority by remember { mutableStateOf(4) }
     var chosenProjectId by remember(activeProject?.id) { mutableStateOf(activeProject?.id) }
+    var dismissedSuggestionMatch by remember { mutableStateOf<String?>(null) }
 
     var showDueMenu by remember { mutableStateOf(false) }
+    var showDuePickerDialog by remember { mutableStateOf(false) }
     var showReminderMenu by remember { mutableStateOf(false) }
+    var showReminderPickerDialog by remember { mutableStateOf(false) }
     var showPriorityMenu by remember { mutableStateOf(false) }
     var showListMenu by remember { mutableStateOf(false) }
+
+    val detectedDateSuggestion = remember(title, chosenDueDate) {
+        if (chosenDueDate == null) QuickAddParser.detectDateSuggestion(title) else null
+    }
 
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(focusNonce) {
@@ -757,6 +979,15 @@ private fun QuickAddBar(
             kotlinx.coroutines.delay(80L)
             runCatching { focusRequester.requestFocus() }
         }
+    }
+
+    val resetQuickAdd = {
+        title = ""
+        chosenDueDate = null
+        chosenDueTime = null
+        chosenReminderAt = null
+        chosenPriority = 4
+        dismissedSuggestionMatch = null
     }
 
     Surface(
@@ -767,13 +998,68 @@ private fun QuickAddBar(
         shadowElevation = 2.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
+            if (detectedDateSuggestion != null && dismissedSuggestionMatch != detectedDateSuggestion.matchedText) {
+                val preview = listOfNotNull(detectedDateSuggestion.dateIso, detectedDateSuggestion.timeHhMm).joinToString(" ")
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = accentColor.copy(alpha = 0.12f),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Rounded.CalendarMonth,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(Res.string.due_suggestion_fmt, preview),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                chosenDueDate = detectedDateSuggestion.dateIso
+                                chosenDueTime = detectedDateSuggestion.timeHhMm
+                                title = detectedDateSuggestion.cleanedTitle
+                            }) {
+                                Text(stringResource(Res.string.due_apply), style = MaterialTheme.typography.labelMedium)
+                            }
+                            IconButton(
+                                onClick = { dismissedSuggestionMatch = detectedDateSuggestion.matchedText },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
                     value = title,
-                    onValueChange = { title = it },
+                    onValueChange = {
+                        title = it
+                        if (dismissedSuggestionMatch != null && it.isEmpty()) {
+                            dismissedSuggestionMatch = null
+                        }
+                    },
                     placeholder = {
                         Text(
                             text = stringResource(Res.string.add_task_placeholder),
@@ -784,12 +1070,7 @@ private fun QuickAddBar(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(
                         onDone = {
-                            onSubmit(title, chosenProjectId, chosenDueDate, chosenReminderAt, chosenPriority) {
-                                title = ""
-                                chosenDueDate = null
-                                chosenReminderAt = null
-                                chosenPriority = 4
-                            }
+                            onSubmit(title, chosenProjectId, chosenDueDate, chosenDueTime, chosenReminderAt, chosenPriority, resetQuickAdd)
                         }
                     ),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -801,12 +1082,7 @@ private fun QuickAddBar(
 
                 TextButton(
                     onClick = {
-                        onSubmit(title, chosenProjectId, chosenDueDate, chosenReminderAt, chosenPriority) {
-                            title = ""
-                            chosenDueDate = null
-                            chosenReminderAt = null
-                            chosenPriority = 4
-                        }
+                        onSubmit(title, chosenProjectId, chosenDueDate, chosenDueTime, chosenReminderAt, chosenPriority, resetQuickAdd)
                     }
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, tint = accentColor)
@@ -816,20 +1092,23 @@ private fun QuickAddBar(
             }
 
             AnimatedVisibility(visible = title.isNotBlank() || chosenDueDate != null || chosenReminderAt != null || chosenPriority != 4) {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp, start = 4.dp, end = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     // Due Date Quick Trigger
                     Box {
+                        val dueChipText = if (chosenDueDate != null) {
+                            listOfNotNull(chosenDueDate, chosenDueTime).joinToString(" ")
+                        } else {
+                            stringResource(Res.string.due_today)
+                        }
                         FilterChip(
                             selected = chosenDueDate != null,
                             onClick = { showDueMenu = true },
                             leadingIcon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                            label = {
-                                Text(chosenDueDate ?: stringResource(Res.string.due_today), style = MaterialTheme.typography.labelSmall)
-                            }
+                            label = { Text(dueChipText, style = MaterialTheme.typography.labelSmall) }
                         )
                         DropdownMenu(expanded = showDueMenu, onDismissRequest = { showDueMenu = false }) {
                             DropdownMenuItem(
@@ -840,10 +1119,17 @@ private fun QuickAddBar(
                                 text = { Text(stringResource(Res.string.due_tomorrow)) },
                                 onClick = { chosenDueDate = DateHelpers.tomorrowIso(); showDueMenu = false }
                             )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.due_pick_date)) },
+                                onClick = {
+                                    showDueMenu = false
+                                    showDuePickerDialog = true
+                                }
+                            )
                             if (chosenDueDate != null) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(Res.string.due_clear)) },
-                                    onClick = { chosenDueDate = null; showDueMenu = false }
+                                    onClick = { chosenDueDate = null; chosenDueTime = null; showDueMenu = false }
                                 )
                             }
                         }
@@ -851,11 +1137,13 @@ private fun QuickAddBar(
 
                     // Reminder Quick Trigger
                     Box {
+                        val remLabel = chosenReminderAt?.let { formatLocalDateTimeShort(it) }
+                            ?: stringResource(Res.string.detail_reminder_in_1h)
                         FilterChip(
                             selected = chosenReminderAt != null,
                             onClick = { showReminderMenu = true },
                             leadingIcon = { Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                            label = { Text("1h", style = MaterialTheme.typography.labelSmall) }
+                            label = { Text(remLabel, style = MaterialTheme.typography.labelSmall) }
                         )
                         DropdownMenu(expanded = showReminderMenu, onDismissRequest = { showReminderMenu = false }) {
                             DropdownMenuItem(
@@ -879,6 +1167,13 @@ private fun QuickAddBar(
                                     showReminderMenu = false
                                 }
                             )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.detail_reminder_pick)) },
+                                onClick = {
+                                    showReminderMenu = false
+                                    showReminderPickerDialog = true
+                                }
+                            )
                             if (chosenReminderAt != null) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(Res.string.detail_reminder_clear)) },
@@ -890,17 +1185,41 @@ private fun QuickAddBar(
 
                     // Priority Trigger
                     Box {
+                        val pv = priorityVisualFor(chosenPriority)
+                        val chipText = if (chosenPriority == 4) {
+                            stringResource(Res.string.priority_label)
+                        } else {
+                            stringResource(pv.labelRes)
+                        }
                         FilterChip(
-                            selected = chosenPriority <= 2,
+                            selected = chosenPriority != 4,
                             onClick = { showPriorityMenu = true },
-                            leadingIcon = { Icon(Icons.Rounded.Flag, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                            label = { Text("P$chosenPriority", style = MaterialTheme.typography.labelSmall) }
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.Flag,
+                                    contentDescription = null,
+                                    tint = pv.color,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            label = { Text(chipText, style = MaterialTheme.typography.labelSmall) }
                         )
                         DropdownMenu(expanded = showPriorityMenu, onDismissRequest = { showPriorityMenu = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(Res.string.priority_urgent)) }, onClick = { chosenPriority = 1; showPriorityMenu = false })
-                            DropdownMenuItem(text = { Text(stringResource(Res.string.priority_high)) }, onClick = { chosenPriority = 2; showPriorityMenu = false })
-                            DropdownMenuItem(text = { Text(stringResource(Res.string.priority_medium)) }, onClick = { chosenPriority = 3; showPriorityMenu = false })
-                            DropdownMenuItem(text = { Text(stringResource(Res.string.priority_normal)) }, onClick = { chosenPriority = 4; showPriorityMenu = false })
+                            listOf(1, 2, 3, 4).forEach { level ->
+                                val itemVis = priorityVisualFor(level)
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(itemVis.labelRes)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Flag,
+                                            contentDescription = null,
+                                            tint = itemVis.color,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = { chosenPriority = level; showPriorityMenu = false }
+                                )
+                            }
                         }
                     }
 
@@ -941,6 +1260,31 @@ private fun QuickAddBar(
             }
         }
     }
+
+    if (showDuePickerDialog) {
+        DueDateTimePickerDialog(
+            initialDateIso = chosenDueDate,
+            initialTimeHhMm = chosenDueTime,
+            onConfirm = { dateIso, timeHhMm ->
+                chosenDueDate = dateIso
+                chosenDueTime = timeHhMm
+            },
+            onClear = {
+                chosenDueDate = null
+                chosenDueTime = null
+            },
+            onDismiss = { showDuePickerDialog = false }
+        )
+    }
+
+    if (showReminderPickerDialog) {
+        ReminderDateTimePickerDialog(
+            initialReminderAtMillis = chosenReminderAt,
+            onConfirm = { millis -> chosenReminderAt = millis },
+            onClear = { chosenReminderAt = null },
+            onDismiss = { showReminderPickerDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -980,10 +1324,21 @@ private fun BulkActionToolbar(
                     Icon(Icons.Rounded.Flag, contentDescription = stringResource(Res.string.bulk_priority))
                 }
                 DropdownMenu(expanded = showPriorityMenu, onDismissRequest = { showPriorityMenu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(Res.string.priority_urgent)) }, onClick = { onSetPriority(1); showPriorityMenu = false })
-                    DropdownMenuItem(text = { Text(stringResource(Res.string.priority_high)) }, onClick = { onSetPriority(2); showPriorityMenu = false })
-                    DropdownMenuItem(text = { Text(stringResource(Res.string.priority_medium)) }, onClick = { onSetPriority(3); showPriorityMenu = false })
-                    DropdownMenuItem(text = { Text(stringResource(Res.string.priority_normal)) }, onClick = { onSetPriority(4); showPriorityMenu = false })
+                    listOf(1, 2, 3, 4).forEach { level ->
+                        val itemVis = priorityVisualFor(level)
+                        DropdownMenuItem(
+                            text = { Text(stringResource(itemVis.labelRes)) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.Flag,
+                                    contentDescription = null,
+                                    tint = itemVis.color,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = { onSetPriority(level); showPriorityMenu = false }
+                        )
+                    }
                 }
             }
             Box {

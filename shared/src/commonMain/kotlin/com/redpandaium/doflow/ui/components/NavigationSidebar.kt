@@ -116,6 +116,8 @@ fun NavigationSidebar(
     onAddSublist: (ProjectItem) -> Unit = {},
     onMoveProject: (String, Int) -> Unit,
     focusSearchNonce: Int = 0,
+    isCalendarSelected: Boolean = false,
+    onOpenCalendar: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenAuth: () -> Unit,
     onSyncNow: () -> Unit,
@@ -438,6 +440,17 @@ fun NavigationSidebar(
                         text = stringResource(Res.string.nav_new_list).removePrefix("+ "),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onOpenCalendar) {
+                    Icon(
+                        imageVector = Icons.Rounded.CalendarMonth,
+                        contentDescription = stringResource(Res.string.smart_planned),
+                        tint = if (isCalendarSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
                 IconButton(onClick = onOpenSettings) {

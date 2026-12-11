@@ -23,6 +23,7 @@ import com.redpandaium.doflow.data.remote.dto.SyncEventCursorPayload
 import com.redpandaium.doflow.data.remote.dto.SyncRequestDto
 import com.redpandaium.doflow.data.remote.dto.SyncResponseDto
 import com.redpandaium.doflow.data.remote.dto.TaskAttachmentDto
+import com.redpandaium.doflow.data.remote.dto.TaskAttachmentEnvelopeDto
 import com.redpandaium.doflow.data.remote.dto.TaskAttachmentsResponseDto
 import com.redpandaium.doflow.data.remote.dto.TaskCommentDto
 import com.redpandaium.doflow.data.remote.dto.TaskCommentsResponseDto
@@ -299,7 +300,26 @@ class OpenTodoApiClient(
         val response = httpClient.get("${baseApiUrl(serverUrl)}/tasks/$taskId/attachments") {
             header(HttpHeaders.Authorization, "Bearer $bearerToken")
         }
-        return parseOrThrow(response)
+        if (!response.status.isSuccess()) {
+            parseOrThrow<Unit>(response)
+        }
+        val rawBody = runCatching { response.bodyAsText() }.getOrDefault("").trim()
+        if (rawBody.isEmpty()) return TaskAttachmentsResponseDto()
+        return if (rawBody.startsWith("[")) {
+            val list = runCatching {
+                HttpClientFactory.json.decodeFromString<List<TaskAttachmentDto>>(rawBody)
+            }.getOrDefault(emptyList())
+            TaskAttachmentsResponseDto(attachments = list)
+        } else {
+            runCatching {
+                HttpClientFactory.json.decodeFromString<TaskAttachmentsResponseDto>(rawBody)
+            }.getOrElse {
+                val single = runCatching {
+                    HttpClientFactory.json.decodeFromString<TaskAttachmentEnvelopeDto>(rawBody).attachment
+                }.getOrNull()
+                TaskAttachmentsResponseDto(attachments = listOfNotNull(single))
+            }
+        }
     }
 
     suspend fun createLinkAttachment(
@@ -313,7 +333,7 @@ class OpenTodoApiClient(
             contentType(ContentType.Application.Json)
             setBody(request)
         }
-        return parseOrThrow(response)
+        return parseAttachmentOrEnvelope(response)
     }
 
     suspend fun uploadFileAttachment(
@@ -326,6 +346,7 @@ class OpenTodoApiClient(
     ): TaskAttachmentDto {
         val response = httpClient.post("${baseApiUrl(serverUrl)}/tasks/$taskId/attachments") {
             header(HttpHeaders.Authorization, "Bearer $bearerToken")
+            headers.remove(HttpHeaders.ContentType)
             setBody(
                 MultiPartFormDataContent(
                     formData {
@@ -333,7 +354,7 @@ class OpenTodoApiClient(
                             key = "file",
                             value = bytes,
                             headers = Headers.build {
-                                append(HttpHeaders.ContentDisposition, "filename=\"$fileName\"")
+                                append(HttpHeaders.ContentDisposition, "filename=\"${fileName.replace("\"", "_")}\"")
                                 append(HttpHeaders.ContentType, mimeType.ifBlank { "application/octet-stream" })
                             }
                         )
@@ -341,7 +362,22 @@ class OpenTodoApiClient(
                 )
             )
         }
-        return parseOrThrow(response)
+        return parseAttachmentOrEnvelope(response)
+    }
+
+    private suspend fun parseAttachmentOrEnvelope(response: HttpResponse): TaskAttachmentDto {
+        if (!response.status.isSuccess()) {
+            parseOrThrow<Unit>(response)
+        }
+        val rawBody = runCatching { response.bodyAsText() }.getOrDefault("").trim()
+        if (rawBody.isEmpty()) return TaskAttachmentDto()
+        val unwrapped = runCatching {
+            HttpClientFactory.json.decodeFromString<TaskAttachmentEnvelopeDto>(rawBody).attachment
+        }.getOrNull()
+        if (unwrapped != null && unwrapped.id.isNotBlank()) return unwrapped
+        return runCatching {
+            HttpClientFactory.json.decodeFromString<TaskAttachmentDto>(rawBody)
+        }.getOrDefault(TaskAttachmentDto())
     }
 
     suspend fun downloadAttachmentContent(

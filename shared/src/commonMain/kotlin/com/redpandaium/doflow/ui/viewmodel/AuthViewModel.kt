@@ -15,6 +15,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 data class AuthUiState(
@@ -44,14 +45,29 @@ class AuthViewModel(
 
     init {
         scope.launch {
-            authRepository.session.value?.let { existing ->
-                _uiState.value = _uiState.value.copy(
-                    authMode = existing.authMode,
-                    serverUrl = existing.serverUrl,
-                    emailOrUsername = existing.user?.email.orEmpty()
-                )
+            authRepository.session.collectLatest { existing ->
+                if (existing != null) {
+                    applySessionPrefill(existing)
+                }
             }
         }
+    }
+
+    fun syncFromCurrentSession() {
+        val existing = authRepository.session.value ?: return
+        scope.launch { applySessionPrefill(existing) }
+    }
+
+    private suspend fun applySessionPrefill(existing: com.redpandaium.doflow.domain.model.AuthSession) {
+        val hintUser = existing.user?.email?.takeIf { it.isNotBlank() }
+            ?: existing.user?.name?.takeIf { it.isNotBlank() }
+            ?: authRepository.getStoredUsernameHint()
+            ?: ""
+        _uiState.value = _uiState.value.copy(
+            authMode = existing.authMode,
+            serverUrl = _uiState.value.serverUrl.ifBlank { existing.serverUrl },
+            emailOrUsername = _uiState.value.emailOrUsername.ifBlank { hintUser }
+        )
     }
 
     fun setAuthMode(mode: AuthMode) {

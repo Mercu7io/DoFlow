@@ -63,7 +63,11 @@ data class AppSettings(
     val modules: ModuleFlags = ModuleFlags(),
     val showCompletedTasks: Boolean = true,
     val defaultSortOption: TaskSortOption = TaskSortOption.MANUAL,
-    val overlayListId: String = SmartListType.MY_DAY.stableId
+    val overlayListId: String = SmartListType.MY_DAY.stableId,
+    val showCalendarTasks: Boolean = true,
+    val showDeviceCalendars: Boolean = true,
+    val showOpenTodoCalendars: Boolean = true,
+    val enabledDeviceCalendarIds: Set<String>? = null
 )
 
 data class WorkspaceInfo(

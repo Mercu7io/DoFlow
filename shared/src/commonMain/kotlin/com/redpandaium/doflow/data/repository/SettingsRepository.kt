@@ -90,10 +90,34 @@ class SettingsRepository(
                     queries.upsertSyncValue(KEY_POMODORO_SHORT, config.shortBreakMinutes.toString(), now)
                     queries.upsertSyncValue(KEY_POMODORO_LONG, config.longBreakMinutes.toString(), now)
                     queries.upsertSyncValue(KEY_POMODORO_INTERVAL, config.longBreakInterval.toString(), now)
+                    queries.upsertSyncValue(KEY_POMODORO_CHIME, config.finishChimeEnabled.toString(), now)
                 }
             }
         }
         return result
+    }
+
+    suspend fun updatePomodoroChime(enabled: Boolean) = put(KEY_POMODORO_CHIME, enabled.toString())
+
+    suspend fun updateCalendarPreferences(
+        showTasks: Boolean,
+        showDeviceCalendars: Boolean,
+        showOpenTodoCalendars: Boolean,
+        enabledDeviceCalendarIds: Set<String>?
+    ) = withContext(Dispatchers.IO) {
+        database.transaction {
+            val now = currentEpochMillis()
+            queries.upsertSyncValue(KEY_CAL_SHOW_TASKS, showTasks.toString(), now)
+            queries.upsertSyncValue(KEY_CAL_SHOW_DEVICE, showDeviceCalendars.toString(), now)
+            queries.upsertSyncValue(KEY_CAL_SHOW_REMOTE, showOpenTodoCalendars.toString(), now)
+            if (enabledDeviceCalendarIds == null) {
+                queries.deleteSyncValue(KEY_CAL_ENABLED_IDS)
+            } else {
+                val encoded = if (enabledDeviceCalendarIds.isEmpty()) EMPTY_SET_SENTINEL
+                else enabledDeviceCalendarIds.joinToString(",")
+                queries.upsertSyncValue(KEY_CAL_ENABLED_IDS, encoded, now)
+            }
+        }
     }
 
     suspend fun updateModuleFlags(flags: ModuleFlags) = withContext(Dispatchers.IO) {
@@ -212,7 +236,8 @@ class SettingsRepository(
                 workMinutes = map[KEY_POMODORO_WORK]?.toIntOrNull()?.coerceIn(1, 180) ?: 25,
                 shortBreakMinutes = map[KEY_POMODORO_SHORT]?.toIntOrNull()?.coerceIn(1, 60) ?: 5,
                 longBreakMinutes = map[KEY_POMODORO_LONG]?.toIntOrNull()?.coerceIn(1, 90) ?: 15,
-                longBreakInterval = map[KEY_POMODORO_INTERVAL]?.toIntOrNull()?.coerceIn(1, 12) ?: 4
+                longBreakInterval = map[KEY_POMODORO_INTERVAL]?.toIntOrNull()?.coerceIn(1, 12) ?: 4,
+                finishChimeEnabled = map[KEY_POMODORO_CHIME]?.toBooleanStrictOrNull() ?: true
             ),
             modules = ModuleFlags(
                 pomodoroEnabled = map[KEY_MODULE_POMODORO]?.toBooleanStrictOrNull() ?: true,
@@ -221,7 +246,16 @@ class SettingsRepository(
             ),
             showCompletedTasks = map[KEY_SHOW_COMPLETED]?.toBooleanStrictOrNull() ?: true,
             defaultSortOption = enumOrDefault(map[KEY_SORT_OPTION], TaskSortOption.MANUAL),
-            overlayListId = map[KEY_OVERLAY_LIST_ID]?.takeIf { it.isNotBlank() } ?: SmartListType.MY_DAY.stableId
+            overlayListId = map[KEY_OVERLAY_LIST_ID]?.takeIf { it.isNotBlank() } ?: SmartListType.MY_DAY.stableId,
+            showCalendarTasks = map[KEY_CAL_SHOW_TASKS]?.toBooleanStrictOrNull() ?: true,
+            showDeviceCalendars = map[KEY_CAL_SHOW_DEVICE]?.toBooleanStrictOrNull() ?: true,
+            showOpenTodoCalendars = map[KEY_CAL_SHOW_REMOTE]?.toBooleanStrictOrNull() ?: true,
+            enabledDeviceCalendarIds = map[KEY_CAL_ENABLED_IDS]?.let { raw ->
+                when (raw) {
+                    EMPTY_SET_SENTINEL, "" -> emptySet()
+                    else -> raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                }
+            }
         )
     }
 
@@ -249,6 +283,12 @@ class SettingsRepository(
         private const val KEY_POMODORO_SHORT = "pref_pomodoro_short"
         private const val KEY_POMODORO_LONG = "pref_pomodoro_long"
         private const val KEY_POMODORO_INTERVAL = "pref_pomodoro_interval"
+        private const val KEY_POMODORO_CHIME = "pref_pomodoro_chime"
+        private const val KEY_CAL_SHOW_TASKS = "pref_cal_show_tasks"
+        private const val KEY_CAL_SHOW_DEVICE = "pref_cal_show_device"
+        private const val KEY_CAL_SHOW_REMOTE = "pref_cal_show_remote"
+        private const val KEY_CAL_ENABLED_IDS = "pref_cal_enabled_ids"
+        private const val EMPTY_SET_SENTINEL = "__NONE__"
         private const val KEY_MODULE_POMODORO = "pref_module_pomodoro"
         private const val KEY_MODULE_CALENDAR = "pref_module_calendar"
         private const val KEY_MODULE_RECURRENCE = "pref_module_recurrence"

@@ -5,7 +5,7 @@
 <h1 align="center">DoFlow</h1>
 
 <p align="center">
-  A clean, ultra-fast Kotlin Multiplatform task manager for <strong>Android</strong> and <strong>Windows</strong>, powered by self-hosted <a href="https://github.com/OpenTodoApp/OpenTodo">OpenTodo</a>.
+  Your calm, ultra-fast to-do list for <strong>Android</strong> and <strong>Windows</strong> — offline-first, end-to-end encrypted, and synced via self-hosted <a href="https://github.com/OpenTodoApp/OpenTodo">OpenTodo</a>.
 </p>
 
 <p align="center">
@@ -15,109 +15,48 @@
   <a href="docs/testers.html">
     <img alt="Join Android Beta" src="https://img.shields.io/badge/Android%20Beta-Join%20Testers-2564CF?style=for-the-badge&logo=android&logoColor=white" />
   </a>
-  <a href="#windows-store">
-    <img alt="Microsoft Store" src="https://img.shields.io/badge/Microsoft%20Store-Windows%2011%20(Coming%20Soon)-0078D4?style=for-the-badge&logo=windows&logoColor=white" />
+  <a href="https://github.com/Mercu7io/DoFlow/releases">
+    <img alt="GitHub Releases" src="https://img.shields.io/badge/Windows%20%26%20APK-Latest%20Release-0078D4?style=for-the-badge&logo=windows&logoColor=white" />
   </a>
 </p>
 
-<p align="center">
-  <img alt="Kotlin Multiplatform" src="https://img.shields.io/badge/Kotlin-Multiplatform-7F52FF?logo=kotlin&logoColor=white" />
-  <img alt="Compose Multiplatform" src="https://img.shields.io/badge/Compose-Multiplatform-4285F4?logo=jetpackcompose&logoColor=white" />
-  <img alt="SQLDelight" src="https://img.shields.io/badge/SQLDelight-Offline%20First-009688" />
-  <img alt="E2EE" src="https://img.shields.io/badge/OpenTodo-AES--256--GCM%20E2EE-107C10" />
-</p>
-
 ---
 
-**DoFlow** delivers a Microsoft To Do–inspired workspace with zero-latency local SQLite persistence, real-time delta sync, end-to-end encryption, and native home screen / desktop productivity tools.
+**DoFlow** brings the clean, distraction-free experience of Microsoft To Do to the self-hosted **OpenTodo** ecosystem — keeping your lists, notes, calendars, and focus timers synchronized privately across your phone and PC, even when you are offline.
 
-## Downloads
+## Get Started
 
-| Platform | Store / Distribution | Notes |
+| Platform | Download | Highlights |
 | --- | --- | --- |
-| **Android** | [Google Play Store](https://play.google.com/store/apps/details?id=com.redpandaium.doflow) | Closed beta open — see [Beta Tester Guide](docs/testers.html) |
-| **Windows** <a id="windows-store"></a> | Microsoft Store *(link coming soon — Store ID `9PCXM5GM0BTH`)* | Also available via [GitHub Releases](https://github.com/Mercu7io/DoFlow/releases) (`.msix`, `.exe`, `.msi`) |
+| **Android** | [Google Play Store](https://play.google.com/store/apps/details?id=com.redpandaium.doflow) · [GitHub APK](https://github.com/Mercu7io/DoFlow/releases) | Home screen widget, native Google Calendar view, Focus mode, snoozable reminders ([Closed Beta guide](docs/testers.html)) |
+| **Windows 10 / 11** | [GitHub Releases (`.msi` / `.exe`)](https://github.com/Mercu7io/DoFlow/releases) *(Microsoft Store `9PCXM5GM0BTH` coming soon)* | Floating always-on-top Mini-Widget (`Ctrl+Shift+Space`), System Tray, keyboard shortcuts |
 
 ---
 
-## Key Features
+## Why Use DoFlow?
 
-- **Offline-First & Instant Optimistic UI** — All checks, list/sublist reorders, steps, and edits apply locally in 0 ms via SQLDelight and sync in the background without blocking interactions.
-- **Real-Time SSE + Delta Log Sync** — Subscribes to `/api/v1/sync/events` for live cross-device updates alongside OpenTodo CRDT operation logs and configurable conflict policies (`Last-Write-Wins`, `Server Wins`, `Client Wins`).
-- **End-to-End Encryption (E2EE)** — Supports unlocking your OpenTodo encryption key via passphrase (`PBKDF2-SHA-256` + `AES-KW`) or 56-character recovery key (`HKDF-SHA-256`), storing credentials securely in **Android Keystore** / **Windows Credential Manager & DPAPI**.
-- **Lists, Sublists, Kanban Board & Smart Views** — Built-in *My Day*, *Important*, *Planned*, *Assigned to me*, and *Tasks* smart views, nested custom sublists, toggleable **List / Kanban Board** views with collapsible sections, and Saved Views (`due:today`, `priority:1`, `@label`).
-- **Smart Quick-Add Syntax & Bulk Actions** — Parse `today`, `tomorrow`, `YYYY-MM-DD`, `!1`–`!4` / `!urgent` / `!high`, `*`, and `#label` right from the quick-add bar; long-press tasks for bulk complete, move, priority, or delete.
-- **Rich Task Workspace** — Reorderable & promotable Steps (subtasks), Markdown notes with live preview, Custom Fields (`fields.<id>`), project member Assignees, comments, link & file attachments, recurrence rules with next-date feedback, calendar event linking, and an embedded Pomodoro focus timer + session history.
-- **Translucent Android Widget & Windows Mini-Overlay**
-  - **Android Widget**: MS To Do–inspired translucent widget (Light & Dark modes) with an inline list switcher sheet, customizable **Opacity / Font size / Completed / Details / Overdue** settings, direct task opening, star toggle, interactive checkboxes, and WorkManager snoozable reminders (`Snooze 15m` / `Snooze 1h`).
-  - **Windows Desktop**: System tray icon, single-instance focus lock, detachable always-on-top Floating Mini-Widget (`Ctrl+Shift+Space`), and desktop shortcuts (`Ctrl+N`, `Ctrl+F`, `Ctrl+,`, `Esc`).
-- **10 Languages & Full RTL** — English, Spanish, Chinese (Simplified), French, German, Portuguese, Japanese, Arabic (RTL), Hindi, and Italian with instant runtime switching.
-
----
-
-## Tech Stack
-
-- **UI**: Compose Multiplatform & Material 3
-- **Networking**: Ktor Client (OkHttp, ContentNegotiation, SSE streaming)
-- **Persistence**: SQLDelight (Android SQLite & JVM SQLite + Coroutines Extensions)
-- **DI & Platform**: Koin, AndroidX WorkManager, Jetpack Glance, JNA (`User32` hotkeys & `advapi32`/`crypt32` credential protection)
+- **Instant & Offline-Ready** — Create tasks, check off steps, reorder lists, and leave notes with zero loading spinners. Changes stay saved on your device and sync automatically as soon as your server is reachable.
+- **Your Privacy First (E2EE)** — Supports OpenTodo's full **End-to-End Encryption** using your passphrase or recovery key. Credentials stay locked inside Android Keystore or Windows Credential Manager.
+- **Smart Views & Custom Lists** — Built-in *My Day*, *Important*, *Planned*, *Assigned to me*, and *Inbox*, alongside color-coded lists, nested sublists, collapsible Sections, **Board (Kanban)** view, and Saved Views.
+- **Effortless Task Entry** — Write naturally (*"Dentist tomorrow 14:30"* or `!urgent` `#health`) and DoFlow suggests setting the due date and time with one tap, alongside a visual color-coded priority selector and custom recurrence builder.
+- **Fast Mobile Gestures** — Swipe right to complete/reopen tasks, swipe left to delete with a **3-second Undo bar**, or long-press any task to copy just the task or the full checklist (`task + steps`) to your clipboard.
+- **Unified Calendar** — View your scheduled tasks, OpenTodo server calendars, and natively synced **Google / Android phone calendars** from a single clean monthly agenda.
+- **Pomodoro Focus Mode** — Launch a full-screen Focus timer attached to any task with an animated progress ring, quick step checkoff, Focus/Break intervals, and an optional completion chime.
+- **Attachments with Preview** — Attach links or upload files directly to tasks, preview images and text notes in-app, or save/open them with one tap.
+- **10 Languages & Dark Mode** — English, French, Spanish, German, Italian, Portuguese, Chinese Simplified, Japanese, Hindi, and Arabic (with full RTL support), plus adaptive Light/Dark themes.
 
 ---
 
-## Development & Packaging
+## Quick Tips
 
-### Prerequisites
-
-- **JDK 21** (set `JAVA_HOME`)
-- **Android SDK** (for `:androidApp` builds)
-- **Windows 10/11 SDK** (`makeappx.exe` for MSIX packaging)
-
-### Run Tests & Migration Verification
-
-```bash
-./gradlew :shared:verifyCommonMainDoFlowDatabaseMigration :shared:desktopTest :shared:testDebugUnitTest
-```
-
-### Build Android & Windows Releases Together
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
-```
-
-### Manual Windows MSIX Packaging (Microsoft Store Ready)
-
-```powershell
-.\desktopApp\packaging\msix\build-msix.ps1 -Version "1.0.0"
-```
-
-Generated installers land under `desktopApp/packaging/msix/out/` and `desktopApp/build/compose/binaries/main/`.
-
-### Manual Signed Android APK & AAB
-
-1. Generate an upload keystore (keep it out of version control):
-   ```bash
-   keytool -genkeypair -v -keystore release-upload.jks -alias doflow-upload -keyalg RSA -keysize 2048 -validity 10000
-   ```
-2. Copy `keystore.properties.example` to `keystore.properties` (gitignored) using forward slashes for paths:
-   ```properties
-   storeFile=C:/path/to/release-upload.jks
-   storePassword=your-store-password
-   keyAlias=doflow-upload
-   keyPassword=your-key-password
-   ```
-   *(Or provide `DOFLOW_KEYSTORE_PATH`, `DOFLOW_KEYSTORE_PASSWORD`, `DOFLOW_KEY_ALIAS`, and `DOFLOW_KEY_PASSWORD` via environment variables.)*
-3. Build:
-   ```powershell
-   .\gradlew.bat :androidApp:assembleRelease :androidApp:bundleRelease
-   ```
+- **Widgets on Android**: Tap the list title on the widget to switch lists cleanly, tap any empty area to jump straight into that list, or tap **+** to capture a task immediately.
+- **Keyboard Shortcuts (Desktop)**: `Ctrl+N` quick-add task · `Ctrl+F` search · `Ctrl+,` settings · `Ctrl+Shift+Space` toggle floating mini-widget.
+- **Support DoFlow**: Optional donate links live inside *Settings* -> *Support DoFlow*.
 
 ---
 
-## Privacy & Beta Testing
+## Privacy, Beta Testing & Building from Source
 
 - **Privacy Policy**: [docs/privacy-policy.html](docs/privacy-policy.html) · [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
-- **Android Closed Beta**: [docs/testers.html](docs/testers.html)
-
-## Support
-
-If you find DoFlow useful, you can support development at [redpandaium.com/donate.html](https://www.redpandaium.com/donate.html).
+- **Android Closed Beta Testers**: [docs/testers.html](docs/testers.html)
+- **Developers / Build from Source**: [docs/BUILDING.md](docs/BUILDING.md)

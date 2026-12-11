@@ -25,6 +25,12 @@ SELECT *
 FROM Subtasks
 WHERE id = ?;
 
+selectByTaskIdIncludeDeleted:
+SELECT *
+FROM Subtasks
+WHERE task_id = ?
+ORDER BY position ASC, created_at ASC;
+
 selectByTaskId:
 SELECT *
 FROM Subtasks
@@ -67,6 +73,11 @@ WHERE id = ?;
 softDeleteSubtask:
 UPDATE Subtasks
 SET deleted_at = ?, updated_at = ?
+WHERE id = ?;
+
+restoreSubtask:
+UPDATE Subtasks
+SET deleted_at = NULL, updated_at = ?
 WHERE id = ?;
 
 selectAllIds:

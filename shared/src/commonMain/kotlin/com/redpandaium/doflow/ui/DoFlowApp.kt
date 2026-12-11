@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
@@ -40,14 +42,21 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import com.redpandaium.doflow.domain.model.ProjectItem
 import com.redpandaium.doflow.domain.model.SmartListType
+import com.redpandaium.doflow.domain.model.TaskAttachmentItem
 import com.redpandaium.doflow.domain.model.TaskListSelection
 import com.redpandaium.doflow.platform.PlatformBackHandler
 import com.redpandaium.doflow.platform.rememberAttachmentFileActions
+import com.redpandaium.doflow.platform.rememberCopyToClipboard
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.attachment_saved_msg
 import com.redpandaium.doflow.resources.attachment_upload_failed
 import com.redpandaium.doflow.resources.recurrence_next_scheduled_fmt
+import com.redpandaium.doflow.resources.task_copied_msg
+import com.redpandaium.doflow.resources.task_deleted_undo_fmt
+import com.redpandaium.doflow.resources.undo_action
+import com.redpandaium.doflow.ui.components.AttachmentPreviewDialog
 import com.redpandaium.doflow.ui.components.NavigationSidebar
+import com.redpandaium.doflow.ui.components.PomodoroFocusOverlay
 import com.redpandaium.doflow.ui.components.PomodoroHistoryDialog
 import com.redpandaium.doflow.ui.components.ProjectEditorDialog
 import com.redpandaium.doflow.ui.components.SavedViewEditorDialog
@@ -55,9 +64,11 @@ import com.redpandaium.doflow.ui.components.TaskCanvas
 import com.redpandaium.doflow.ui.components.TaskDetailPanel
 import com.redpandaium.doflow.ui.i18n.LocalAppLocale
 import com.redpandaium.doflow.ui.screens.AuthDialog
+import com.redpandaium.doflow.ui.screens.CalendarScreen
 import com.redpandaium.doflow.ui.screens.SettingsScreen
 import com.redpandaium.doflow.ui.theme.DoFlowTheme
 import com.redpandaium.doflow.ui.viewmodel.AuthViewModel
+import com.redpandaium.doflow.ui.viewmodel.CalendarViewModel
 import com.redpandaium.doflow.ui.viewmodel.MainShellViewModel
 import com.redpandaium.doflow.ui.viewmodel.PomodoroViewModel
 import com.redpandaium.doflow.ui.viewmodel.SettingsViewModel
@@ -65,6 +76,7 @@ import com.redpandaium.doflow.ui.viewmodel.TaskDetailViewModel
 import com.redpandaium.doflow.ui.viewmodel.TaskListViewModel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -80,12 +92,14 @@ fun DoFlowApp(
     val pomodoroVm: PomodoroViewModel = koinInject()
     val settingsVm: SettingsViewModel = koinInject()
     val authVm: AuthViewModel = koinInject()
+    val calendarVm: CalendarViewModel = koinInject()
 
     val settings by shellVm.settings.collectAsState()
     val selection by shellVm.selection.collectAsState()
     val searchQuery by shellVm.searchQuery.collectAsState()
     val selectedTaskId by shellVm.selectedTaskId.collectAsState()
     val showSettings by shellVm.showSettings.collectAsState()
+    val showCalendar by shellVm.showCalendar.collectAsState()
     val showAuthModal by shellVm.showAuthModal.collectAsState()
     val projects by shellVm.projects.collectAsState()
     val savedViews by shellVm.savedViews.collectAsState()
@@ -145,9 +159,33 @@ fun DoFlowApp(
         }
     }
 
+    LaunchedEffect(listVm) {
+        listVm.taskDeletedUndoEvent.collectLatest { (deletedTaskId, title) ->
+            val deletedMsg = runCatching {
+                getString(Res.string.task_deleted_undo_fmt, title)
+            }.getOrDefault("Deleted $title")
+            val undoLabel = runCatching { getString(Res.string.undo_action) }.getOrDefault("Undo")
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = withTimeoutOrNull(3_000L) {
+                snackbarHostState.showSnackbar(
+                    message = deletedMsg,
+                    actionLabel = undoLabel,
+                    duration = SnackbarDuration.Indefinite
+                )
+            }
+            if (result == SnackbarResult.ActionPerformed) {
+                listVm.restoreTask(deletedTaskId)
+            } else {
+                snackbarHostState.currentSnackbarData?.dismiss()
+            }
+        }
+    }
+
     var showNewListDialog by remember { mutableStateOf(false) }
     var showNewViewDialog by remember { mutableStateOf(false) }
     var showPomodoroHistory by remember { mutableStateOf(false) }
+    var showPomodoroFocusOverlay by remember { mutableStateOf(false) }
+    var previewingAttachment by remember { mutableStateOf<Pair<TaskAttachmentItem, ByteArray>?>(null) }
     var editingProject by remember { mutableStateOf<ProjectItem?>(null) }
     var newSublistParentId by remember { mutableStateOf<String?>(null) }
     var focusSearchNonce by remember { mutableStateOf(0) }
@@ -158,6 +196,8 @@ fun DoFlowApp(
             DoFlowTheme(themeMode = settings.themeMode) {
                 val uploadFailedMsg = stringResource(Res.string.attachment_upload_failed)
                 val attachmentSavedMsg = stringResource(Res.string.attachment_saved_msg)
+                val taskCopiedMsg = stringResource(Res.string.task_copied_msg)
+                val copyToClipboard = rememberCopyToClipboard()
                 val attachmentFileActions = rememberAttachmentFileActions(
                     onFilePicked = { picked ->
                         detailVm.uploadFileAttachment(picked.fileName, picked.mimeType, picked.bytes) { ok ->
@@ -217,8 +257,11 @@ fun DoFlowApp(
                                     multiSelectIds = emptySet()
                                     true
                                 }
-                                ctrlOrMeta && event.key == Key.Delete && selectedTaskId != null && !showSettings -> {
-                                    detailVm.deleteCurrentTask { shellVm.selectTask(null) }
+                                ctrlOrMeta && event.key == Key.Delete && selectedTaskId != null && !showSettings && !showCalendar -> {
+                                    selectedTaskId?.let { id ->
+                                        listVm.deleteTaskWithUndo(id)
+                                        shellVm.selectTask(null)
+                                    }
                                     true
                                 }
                                 else -> false
@@ -231,12 +274,15 @@ fun DoFlowApp(
                     val scope = rememberCoroutineScope()
 
                     val canNavigateBack = (isCompact && drawerState.isOpen) ||
+                        previewingAttachment != null ||
+                        showPomodoroFocusOverlay ||
                         showPomodoroHistory ||
                         showNewListDialog ||
                         showNewViewDialog ||
                         showAuthModal ||
                         multiSelectIds.isNotEmpty() ||
                         selectedTaskId != null ||
+                        showCalendar ||
                         showSettings ||
                         searchQuery.isNotEmpty() ||
                         selection is TaskListSelection.Search
@@ -246,12 +292,15 @@ fun DoFlowApp(
                             isCompact && drawerState.isOpen -> {
                                 scope.launch { drawerState.close() }
                             }
+                            previewingAttachment != null -> previewingAttachment = null
+                            showPomodoroFocusOverlay -> showPomodoroFocusOverlay = false
                             showPomodoroHistory -> showPomodoroHistory = false
                             showNewListDialog -> showNewListDialog = false
                             showNewViewDialog -> showNewViewDialog = false
                             showAuthModal -> shellVm.setShowAuthModal(false)
                             multiSelectIds.isNotEmpty() -> multiSelectIds = emptySet()
                             selectedTaskId != null -> shellVm.selectTask(null)
+                            showCalendar -> shellVm.setShowCalendar(false)
                             showSettings -> shellVm.setShowSettings(false)
                             searchQuery.isNotEmpty() || selection is TaskListSelection.Search -> {
                                 shellVm.updateSearchQuery("")
@@ -296,6 +345,11 @@ fun DoFlowApp(
                             },
                             onMoveProject = shellVm::moveProject,
                             focusSearchNonce = focusSearchNonce,
+                            isCalendarSelected = showCalendar,
+                            onOpenCalendar = {
+                                shellVm.setShowCalendar(true)
+                                if (isCompact) scope.launch { drawerState.close() }
+                            },
                             onOpenSettings = {
                                 shellVm.setShowSettings(true)
                                 if (isCompact) scope.launch { drawerState.close() }
@@ -355,6 +409,13 @@ fun DoFlowApp(
                                 onDeleteComment = detailVm::deleteComment,
                                 onAddLinkAttachment = detailVm::addLinkAttachment,
                                 onUploadFileAttachment = { attachmentFileActions.pickFileToUpload() },
+                                onPreviewAttachment = { att ->
+                                    detailVm.downloadAttachment(att) { bytes ->
+                                        if (bytes != null) {
+                                            previewingAttachment = att to bytes
+                                        }
+                                    }
+                                },
                                 onDownloadAttachment = { att ->
                                     detailVm.downloadAttachment(att) { bytes ->
                                         if (bytes != null) {
@@ -373,8 +434,10 @@ fun DoFlowApp(
                                 onPomodoroReset = pomodoroVm::reset,
                                 onPomodoroFinish = pomodoroVm::finishAndLogCurrentSession,
                                 onOpenPomodoroHistory = { showPomodoroHistory = true },
+                                onOpenPomodoroFocus = { showPomodoroFocusOverlay = true },
                                 onDeleteTask = {
-                                    detailVm.deleteCurrentTask { shellVm.selectTask(null) }
+                                    listVm.deleteTaskWithUndo(task.id)
+                                    shellVm.selectTask(null)
                                 },
                                 modifier = mod
                             )
@@ -416,6 +479,20 @@ fun DoFlowApp(
                                         )
                                     }
                                 }
+                                showCalendar -> {
+                                    CalendarScreen(
+                                        viewModel = calendarVm,
+                                        showDrawerButton = true,
+                                        isWideLayout = false,
+                                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                                        onSelectTask = { tid ->
+                                            shellVm.setShowCalendar(false)
+                                            shellVm.selectTask(tid)
+                                        },
+                                        onToggleTaskComplete = listVm::toggleTaskCompletion,
+                                        onClose = { shellVm.setShowCalendar(false) }
+                                    )
+                                }
                                 selectedTask != null -> {
                                     detailPanelContent(Modifier.fillMaxSize())
                                 }
@@ -441,6 +518,14 @@ fun DoFlowApp(
                                         onSelectTask = shellVm::selectTask,
                                         onToggleTaskComplete = listVm::toggleTaskCompletion,
                                         onToggleTaskImportant = listVm::toggleImportant,
+                                        onDeleteTask = { tid ->
+                                            listVm.deleteTaskWithUndo(tid)
+                                            if (selectedTaskId == tid) shellVm.selectTask(null)
+                                        },
+                                        onCopyText = { text ->
+                                            copyToClipboard(text)
+                                            outerScope.launch { snackbarHostState.showSnackbar(taskCopiedMsg) }
+                                        },
                                         onMoveTask = listVm::moveTask,
                                         onCreateSection = listVm::createSection,
                                         onDeleteSection = listVm::deleteSection,
@@ -467,8 +552,8 @@ fun DoFlowApp(
                                             listVm.bulkDelete(multiSelectIds)
                                             multiSelectIds = emptySet()
                                         },
-                                        onQuickAdd = { title, projId, due, rem, prio, clear ->
-                                            listVm.quickAddTask(title, selection, projId, due, rem, prio, clear)
+                                        onQuickAdd = { title, projId, due, dueTime, rem, prio, clear ->
+                                            listVm.quickAddTask(title, selection, projId, due, dueTime, rem, prio, clear)
                                         },
                                         modifier = Modifier.fillMaxSize()
                                     )
@@ -505,6 +590,20 @@ fun DoFlowApp(
                                         onClose = { shellVm.setShowSettings(false) }
                                     )
                                 }
+                            } else if (showCalendar) {
+                                CalendarScreen(
+                                    viewModel = calendarVm,
+                                    showDrawerButton = false,
+                                    isWideLayout = true,
+                                    onOpenDrawer = {},
+                                    onSelectTask = { tid ->
+                                        shellVm.setShowCalendar(false)
+                                        shellVm.selectTask(tid)
+                                    },
+                                    onToggleTaskComplete = listVm::toggleTaskCompletion,
+                                    onClose = { shellVm.setShowCalendar(false) },
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
                             } else {
                                 TaskCanvas(
                                     selection = selection,
@@ -527,6 +626,14 @@ fun DoFlowApp(
                                     onSelectTask = shellVm::selectTask,
                                     onToggleTaskComplete = listVm::toggleTaskCompletion,
                                     onToggleTaskImportant = listVm::toggleImportant,
+                                    onDeleteTask = { tid ->
+                                        listVm.deleteTaskWithUndo(tid)
+                                        if (selectedTaskId == tid) shellVm.selectTask(null)
+                                    },
+                                    onCopyText = { text ->
+                                        copyToClipboard(text)
+                                        outerScope.launch { snackbarHostState.showSnackbar(taskCopiedMsg) }
+                                    },
                                     onMoveTask = listVm::moveTask,
                                     onCreateSection = listVm::createSection,
                                     onDeleteSection = listVm::deleteSection,
@@ -553,8 +660,8 @@ fun DoFlowApp(
                                         listVm.bulkDelete(multiSelectIds)
                                         multiSelectIds = emptySet()
                                     },
-                                    onQuickAdd = { title, projId, due, rem, prio, clear ->
-                                        listVm.quickAddTask(title, selection, projId, due, rem, prio, clear)
+                                    onQuickAdd = { title, projId, due, dueTime, rem, prio, clear ->
+                                        listVm.quickAddTask(title, selection, projId, due, dueTime, rem, prio, clear)
                                     },
                                     modifier = Modifier.weight(1f).fillMaxHeight()
                                 )
@@ -632,6 +739,43 @@ fun DoFlowApp(
                             todayMinutes = pomodoroState.todayFocusMinutes,
                             taskTitleLookup = titleLookup,
                             onDismiss = { showPomodoroHistory = false }
+                        )
+                    }
+
+                    previewingAttachment?.let { (att, bytes) ->
+                        AttachmentPreviewDialog(
+                            attachment = att,
+                            bytes = bytes,
+                            onSaveToDisk = {
+                                attachmentFileActions.saveBytesToDisk(
+                                    att.name,
+                                    att.mime.ifBlank { "application/octet-stream" },
+                                    bytes
+                                )
+                            },
+                            onOpenExternally = {
+                                attachmentFileActions.openAttachmentExternally(
+                                    att.name,
+                                    att.mime.ifBlank { "application/octet-stream" },
+                                    bytes
+                                )
+                            },
+                            onDismiss = { previewingAttachment = null }
+                        )
+                    }
+
+                    if (showPomodoroFocusOverlay) {
+                        PomodoroFocusOverlay(
+                            state = pomodoroState,
+                            subtasks = selectedTask?.subtasks.orEmpty(),
+                            onToggleSubtask = detailVm::toggleStep,
+                            onSwitchMode = pomodoroVm::switchMode,
+                            onStartOrResume = pomodoroVm::startOrResume,
+                            onPause = pomodoroVm::pause,
+                            onReset = pomodoroVm::reset,
+                            onFinishAndLog = pomodoroVm::finishAndLogCurrentSession,
+                            onToggleChime = pomodoroVm::toggleFinishChime,
+                            onClose = { showPomodoroFocusOverlay = false }
                         )
                     }
                     }

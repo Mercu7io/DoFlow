@@ -1,6 +1,7 @@
 package com.redpandaium.doflow.platform
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.ImageBitmap
 
 data class PickedFilePayload(
     val fileName: String,
@@ -11,7 +12,10 @@ data class PickedFilePayload(
 interface AttachmentFileActions {
     fun pickFileToUpload()
     fun saveBytesToDisk(suggestedName: String, mimeType: String, bytes: ByteArray)
+    fun openAttachmentExternally(fileName: String, mimeType: String, bytes: ByteArray)
 }
+
+expect fun decodeImageBitmapOrNull(bytes: ByteArray): ImageBitmap?
 
 @Composable
 expect fun rememberAttachmentFileActions(

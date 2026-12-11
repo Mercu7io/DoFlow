@@ -124,6 +124,15 @@ class SyncQueueRepository(
         queries.deleteQueuedForEntity(entityType, entityId)
     }
 
+    internal fun cancelOrUndoDeleteInTx(entityType: String, entityId: String, timestampMillis: Long) {
+        val pendingCount = queries.countPendingByKey(entityType, entityId, "deleted_at", "CRDT_OP").executeAsOne()
+        if (pendingCount > 0L) {
+            queries.deletePendingByKey(entityType, entityId, "deleted_at", "CRDT_OP")
+        } else {
+            enqueueInTransaction(entityType, entityId, "deleted_at", "null", "CRDT_OP", timestampMillis)
+        }
+    }
+
     suspend fun clearAll() = withContext(Dispatchers.IO) {
         queries.clearSyncQueue()
     }

@@ -10,7 +10,8 @@ data class PomodoroConfig(
     val workMinutes: Int = 25,
     val shortBreakMinutes: Int = 5,
     val longBreakMinutes: Int = 15,
-    val longBreakInterval: Int = 4
+    val longBreakInterval: Int = 4,
+    val finishChimeEnabled: Boolean = true
 )
 
 data class PomodoroSessionItem(
@@ -38,5 +39,6 @@ data class PomodoroTimerState(
     val completedFocusSessions: Int = 0,
     val activeSessionId: String? = null,
     val sessionStartedAt: Long? = null,
-    val todayFocusMinutes: Int = 0
+    val todayFocusMinutes: Int = 0,
+    val finishChimeEnabled: Boolean = true
 )

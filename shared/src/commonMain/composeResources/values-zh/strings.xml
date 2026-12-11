@@ -55,10 +55,10 @@
     <string name="steps_progress_fmt">%1$d/%2$d</string>
 
     <string name="priority_label">优先级</string>
-    <string name="priority_urgent">紧急 (P1)</string>
-    <string name="priority_high">高 (P2)</string>
-    <string name="priority_medium">中 (P3)</string>
-    <string name="priority_normal">普通 (P4)</string>
+    <string name="priority_urgent">紧急</string>
+    <string name="priority_high">高</string>
+    <string name="priority_medium">中</string>
+    <string name="priority_normal">普通</string>
 
     <string name="detail_close">关闭</string>
     <string name="detail_steps_title">步骤</string>
@@ -297,4 +297,40 @@
     <string name="auth_sign_out_remove_data_label">从此设备删除所有本地数据</string>
     <string name="auth_sign_out_remove_data_hint">切换账号时建议勾选，以便在同步新账号前清除旧清单和任务。</string>
     <string name="auth_http_warning">警告：HTTP 会以明文传输令牌。在受信任的本地网络之外请优先使用 HTTPS。</string>
+    <string name="attachment_preview">预览</string>
+    <string name="attachment_open_external">外部打开</string>
+    <string name="due_time_label">包含时间</string>
+    <string name="due_suggestion_fmt">设为截止：%1$s？</string>
+    <string name="due_apply">应用</string>
+    <string name="detail_reminder_pick">选择日期与时间…</string>
+    <string name="repeat_custom_title">自定义重复</string>
+    <string name="repeat_every_label">每隔</string>
+    <string name="repeat_unit_days">天</string>
+    <string name="repeat_unit_weeks">周</string>
+    <string name="repeat_unit_months">月</string>
+    <string name="repeat_unit_years">年</string>
+    <string name="repeat_after_completion">完成后再重复</string>
+    <string name="repeat_until_label">结束于</string>
+    <string name="repeat_no_end">永不结束</string>
+    <string name="repeat_preview_label">生成的规则</string>
+    <string name="task_action_copy_title">复制任务</string>
+    <string name="task_action_copy_with_steps">复制任务与步骤</string>
+    <string name="task_action_select_multiple">多选</string>
+    <string name="task_copied_msg">已复制到剪贴板</string>
+    <string name="task_deleted_undo_fmt">已删除“%1$s”</string>
+    <string name="undo_action">撤销</string>
+    <string name="pomodoro_focus_mode">专注模式</string>
+    <string name="pomodoro_focus_free">专注计时</string>
+    <string name="pomodoro_chime_label">计时结束时播放提示音</string>
+    <string name="cal_title">日历</string>
+    <string name="cal_today_btn">今天</string>
+    <string name="cal_manage_sources">日历来源</string>
+    <string name="cal_show_tasks">显示 DoFlow 任务</string>
+    <string name="cal_show_remote">显示 OpenTodo 服务器日历</string>
+    <string name="cal_show_device">显示 Google 与设备日历</string>
+    <string name="cal_connect_google_btn">连接 Google 日历</string>
+    <string name="cal_connect_google_desc">无需外部登录即可在 Android 上直接同步 Google 与本机日历。</string>
+    <string name="cal_empty_day">当天暂无日程或任务。</string>
+    <string name="cal_all_day">全天</string>
+    <string name="dialog_done">完成</string>
 </resources>

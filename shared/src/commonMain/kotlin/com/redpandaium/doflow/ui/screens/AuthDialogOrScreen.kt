@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +79,10 @@ fun AuthDialog(
     val uiState by viewModel.uiState.collectAsState()
     val session by viewModel.session.collectAsState()
     var showSignOutConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(session) {
+        viewModel.syncFromCurrentSession()
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,

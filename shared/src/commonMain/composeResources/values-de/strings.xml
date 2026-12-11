@@ -55,10 +55,10 @@
     <string name="steps_progress_fmt">%1$d/%2$d</string>
 
     <string name="priority_label">Priorität</string>
-    <string name="priority_urgent">Dringend (P1)</string>
-    <string name="priority_high">Hoch (P2)</string>
-    <string name="priority_medium">Mittel (P3)</string>
-    <string name="priority_normal">Normal (P4)</string>
+    <string name="priority_urgent">Dringend</string>
+    <string name="priority_high">Hoch</string>
+    <string name="priority_medium">Mittel</string>
+    <string name="priority_normal">Normal</string>
 
     <string name="detail_close">Schließen</string>
     <string name="detail_steps_title">Schritte</string>
@@ -297,4 +297,40 @@
     <string name="auth_sign_out_remove_data_label">Alle lokalen Daten von diesem Gerät entfernen</string>
     <string name="auth_sign_out_remove_data_hint">Empfohlen beim Kontowechsel, damit alte Listen und Aufgaben vor der Synchronisierung des neuen Kontos gelöscht werden.</string>
     <string name="auth_http_warning">Warnung: HTTP überträgt Token unverschlüsselt. Außerhalb vertrauenswürdiger lokaler Netze HTTPS bevorzugen.</string>
+    <string name="attachment_preview">Vorschau</string>
+    <string name="attachment_open_external">Extern öffnen</string>
+    <string name="due_time_label">Uhrzeit einbeziehen</string>
+    <string name="due_suggestion_fmt">Fällig: %1$s?</string>
+    <string name="due_apply">Übernehmen</string>
+    <string name="detail_reminder_pick">Datum &amp; Uhrzeit wählen…</string>
+    <string name="repeat_custom_title">Benutzerdefinierte Wiederholung</string>
+    <string name="repeat_every_label">Wiederholen alle</string>
+    <string name="repeat_unit_days">Tage</string>
+    <string name="repeat_unit_weeks">Wochen</string>
+    <string name="repeat_unit_months">Monate</string>
+    <string name="repeat_unit_years">Jahre</string>
+    <string name="repeat_after_completion">Nach Abschluss wiederholen</string>
+    <string name="repeat_until_label">Endet</string>
+    <string name="repeat_no_end">Nie</string>
+    <string name="repeat_preview_label">Erzeugte Regel</string>
+    <string name="task_action_copy_title">Aufgabe kopieren</string>
+    <string name="task_action_copy_with_steps">Aufgabe &amp; Schritte kopieren</string>
+    <string name="task_action_select_multiple">Mehrere auswählen</string>
+    <string name="task_copied_msg">In Zwischenablage kopiert</string>
+    <string name="task_deleted_undo_fmt">"%1$s" gelöscht</string>
+    <string name="undo_action">Rückgängig</string>
+    <string name="pomodoro_focus_mode">Fokusmodus</string>
+    <string name="pomodoro_focus_free">Fokussitzung</string>
+    <string name="pomodoro_chime_label">Signalton bei Ablauf</string>
+    <string name="cal_title">Kalender</string>
+    <string name="cal_today_btn">Heute</string>
+    <string name="cal_manage_sources">Kalender</string>
+    <string name="cal_show_tasks">DoFlow-Aufgaben anzeigen</string>
+    <string name="cal_show_remote">OpenTodo-Serverkalender anzeigen</string>
+    <string name="cal_show_device">Google- &amp; Gerätekalender anzeigen</string>
+    <string name="cal_connect_google_btn">Google Kalender verbinden</string>
+    <string name="cal_connect_google_desc">Synchronisiere Google- und Gerätekalender direkt über Android ohne externe Anmeldung.</string>
+    <string name="cal_empty_day">Für diesen Tag ist nichts geplant.</string>
+    <string name="cal_all_day">Ganztägig</string>
+    <string name="dialog_done">Fertig</string>
 </resources>

@@ -55,10 +55,10 @@
     <string name="steps_progress_fmt">%1$d/%2$d</string>
 
     <string name="priority_label">प्राथमिकता</string>
-    <string name="priority_urgent">अत्यावश्यक (P1)</string>
-    <string name="priority_high">उच्च (P2)</string>
-    <string name="priority_medium">मध्यम (P3)</string>
-    <string name="priority_normal">सामान्य (P4)</string>
+    <string name="priority_urgent">अत्यावश्यक</string>
+    <string name="priority_high">उच्च</string>
+    <string name="priority_medium">मध्यम</string>
+    <string name="priority_normal">सामान्य</string>
 
     <string name="detail_close">बंद करें</string>
     <string name="detail_steps_title">चरण</string>
@@ -297,4 +297,40 @@
     <string name="auth_sign_out_remove_data_label">इस डिवाइस से सभी स्थानीय डेटा हटाएँ</string>
     <string name="auth_sign_out_remove_data_hint">खाता बदलते समय अनुशंसित ताकि नए खाते को सिंक करने से पहले पुरानी सूचियाँ और कार्य साफ़ हो जाएँ।</string>
     <string name="auth_http_warning">चेतावनी: HTTP टोकन को बिना एन्क्रिप्शन के भेजता है। विश्वसनीय स्थानीय नेटवर्क के बाहर HTTPS का उपयोग करें।</string>
+    <string name="attachment_preview">पूर्वावलोकन</string>
+    <string name="attachment_open_external">बाहर खोलें</string>
+    <string name="due_time_label">समय शामिल करें</string>
+    <string name="due_suggestion_fmt">नियत तिथि: %1$s?</string>
+    <string name="due_apply">लागू करें</string>
+    <string name="detail_reminder_pick">तारीख और समय चुनें…</string>
+    <string name="repeat_custom_title">कस्टम दोहराव</string>
+    <string name="repeat_every_label">हर</string>
+    <string name="repeat_unit_days">दिन</string>
+    <string name="repeat_unit_weeks">सप्ताह</string>
+    <string name="repeat_unit_months">महीने</string>
+    <string name="repeat_unit_years">साल</string>
+    <string name="repeat_after_completion">पूरा होने के बाद दोहराएं</string>
+    <string name="repeat_until_label">समाप्त</string>
+    <string name="repeat_no_end">कभी नहीं</string>
+    <string name="repeat_preview_label">नियम पूर्वावलोकन</string>
+    <string name="task_action_copy_title">कार्य कॉपी करें</string>
+    <string name="task_action_copy_with_steps">कार्य और चरण कॉपी करें</string>
+    <string name="task_action_select_multiple">एक से अधिक चुनें</string>
+    <string name="task_copied_msg">क्लिपबोर्ड पर कॉपी हो गया</string>
+    <string name="task_deleted_undo_fmt">"%1$s" हटाया गया</string>
+    <string name="undo_action">पूर्ववत करें</string>
+    <string name="pomodoro_focus_mode">फ़ोकस मोड</string>
+    <string name="pomodoro_focus_free">फ़ोकस सत्र</string>
+    <string name="pomodoro_chime_label">टाइमर समाप्त होने पर घंटी बजाएं</string>
+    <string name="cal_title">कैलेंडर</string>
+    <string name="cal_today_btn">आज</string>
+    <string name="cal_manage_sources">कैलेंडर</string>
+    <string name="cal_show_tasks">DoFlow कार्य दिखाएं</string>
+    <string name="cal_show_remote">OpenTodo सर्वर कैलेंडर दिखाएं</string>
+    <string name="cal_show_device">Google और डिवाइस कैलेंडर दिखाएं</string>
+    <string name="cal_connect_google_btn">Google कैलेंडर कनेक्ट करें</string>
+    <string name="cal_connect_google_desc">बाहरी लॉगिन के बिना Android से Google और फ़ोन कैलेंडर सीधे सिंक करें।</string>
+    <string name="cal_empty_day">इस दिन के लिए कुछ भी निर्धारित नहीं है।</string>
+    <string name="cal_all_day">पूरा दिन</string>
+    <string name="dialog_done">हो गया</string>
 </resources>

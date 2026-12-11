@@ -63,6 +63,12 @@ class PomodoroAndSecurityTest {
             vm.bindTask("t1", "Focus Task", "p1")
             assertEquals("Focus Task", vm.state.value.activeTaskTitle)
 
+            // Verify dedicated Pomodoro chime preference toggles cleanly and persists
+            assertEquals(true, vm.state.value.finishChimeEnabled)
+            vm.toggleFinishChime()
+            assertEquals(false, vm.state.value.finishChimeEnabled)
+            assertEquals(false, settingsRepo.getSettings().pomodoroConfig.finishChimeEnabled)
+
             vm.finishAndLogCurrentSession()
             withTimeout(5_000L) {
                 vm.state.first { it.mode == PomodoroMode.FOCUS }

@@ -46,6 +46,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.layout.wrapContentWidth
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
@@ -279,6 +280,12 @@ private fun WidgetBody(
     val urgentColor = Color(0xFFEF4444)
     val highColor = Color(0xFFF59E0B)
 
+    val openListIntent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        putExtra(MainActivity.EXTRA_WIDGET_LIST_ID, config.listId)
+        putExtra(MainActivity.EXTRA_WIDGET_OPEN_LIST_ONLY, true)
+        data = Uri.parse("doflow://widget/open/${config.listId}")
+    }
     val quickAddIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         putExtra(MainActivity.EXTRA_WIDGET_LIST_ID, config.listId)
@@ -306,8 +313,9 @@ private fun WidgetBody(
             .fillMaxSize()
             .cornerRadius(18.dp)
             .background(ColorProvider(cardBg))
+            .clickable(actionStartActivity(openListIntent))
     ) {
-        // MS To Do Style Top Bar: Mini Logo + Current List v + Refresh + Quick Add + Settings Gear
+        // MS To Do Style Top Bar: [Mini Logo + Current List v] + [Blank opens list] + Refresh + Quick Add + Settings Gear
         Row(
             modifier = GlanceModifier
                 .fillMaxWidth()
@@ -317,12 +325,12 @@ private fun WidgetBody(
         ) {
             val switcherModifier = if (switchListIntent != null) {
                 GlanceModifier
-                    .defaultWeight()
+                    .wrapContentWidth()
                     .cornerRadius(8.dp)
                     .clickable(actionStartActivity(switchListIntent))
-                    .padding(vertical = 3.dp, horizontal = 2.dp)
+                    .padding(vertical = 3.dp, horizontal = 4.dp)
             } else {
-                GlanceModifier.defaultWeight().padding(vertical = 3.dp, horizontal = 2.dp)
+                GlanceModifier.wrapContentWidth().padding(vertical = 3.dp, horizontal = 4.dp)
             }
 
             Row(
@@ -355,7 +363,12 @@ private fun WidgetBody(
                 }
             }
 
-            Spacer(modifier = GlanceModifier.width(4.dp))
+            Box(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .height(32.dp)
+                    .clickable(actionStartActivity(openListIntent))
+            ) {}
 
             Box(
                 modifier = GlanceModifier
@@ -414,7 +427,10 @@ private fun WidgetBody(
 
         if (tasks.isEmpty()) {
             Box(
-                modifier = GlanceModifier.fillMaxSize().padding(16.dp),
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .clickable(actionStartActivity(openListIntent))
+                    .padding(16.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -549,6 +565,14 @@ private fun WidgetBody(
                             }
                         }
                     }
+                }
+                item {
+                    Box(
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clickable(actionStartActivity(openListIntent))
+                    ) {}
                 }
             }
         }

@@ -61,10 +61,10 @@
 
     <!-- Priorities -->
     <string name="priority_label">Priority</string>
-    <string name="priority_urgent">Urgent (P1)</string>
-    <string name="priority_high">High (P2)</string>
-    <string name="priority_medium">Medium (P3)</string>
-    <string name="priority_normal">Normal (P4)</string>
+    <string name="priority_urgent">Urgent</string>
+    <string name="priority_high">High</string>
+    <string name="priority_medium">Medium</string>
+    <string name="priority_normal">Normal</string>
 
     <!-- Task Detail Panel -->
     <string name="detail_close">Close</string>
@@ -312,4 +312,40 @@
     <string name="auth_sign_out_remove_data_label">Remove all local data from this device</string>
     <string name="auth_sign_out_remove_data_hint">Recommended when switching accounts so previous lists and tasks are cleared before syncing the new account.</string>
     <string name="auth_http_warning">Warning: HTTP sends tokens unencrypted. Prefer HTTPS outside trusted local networks.</string>
+    <string name="attachment_preview">Preview</string>
+    <string name="attachment_open_external">Open externally</string>
+    <string name="due_time_label">Include time</string>
+    <string name="due_suggestion_fmt">Set due: %1$s?</string>
+    <string name="due_apply">Apply</string>
+    <string name="detail_reminder_pick">Pick date &amp; time…</string>
+    <string name="repeat_custom_title">Custom Repeat</string>
+    <string name="repeat_every_label">Repeat every</string>
+    <string name="repeat_unit_days">Days</string>
+    <string name="repeat_unit_weeks">Weeks</string>
+    <string name="repeat_unit_months">Months</string>
+    <string name="repeat_unit_years">Years</string>
+    <string name="repeat_after_completion">Repeat after completion</string>
+    <string name="repeat_until_label">Ends</string>
+    <string name="repeat_no_end">Never</string>
+    <string name="repeat_preview_label">Generated rule</string>
+    <string name="task_action_copy_title">Copy task title</string>
+    <string name="task_action_copy_with_steps">Copy task &amp; steps</string>
+    <string name="task_action_select_multiple">Select multiple</string>
+    <string name="task_copied_msg">Copied to clipboard</string>
+    <string name="task_deleted_undo_fmt">Deleted "%1$s"</string>
+    <string name="undo_action">Undo</string>
+    <string name="pomodoro_focus_mode">Focus Mode</string>
+    <string name="pomodoro_focus_free">Focus Session</string>
+    <string name="pomodoro_chime_label">Chime when timer finishes</string>
+    <string name="cal_title">Calendar</string>
+    <string name="cal_today_btn">Today</string>
+    <string name="cal_manage_sources">Calendars</string>
+    <string name="cal_show_tasks">Show DoFlow tasks</string>
+    <string name="cal_show_remote">Show OpenTodo server calendars</string>
+    <string name="cal_show_device">Show Google &amp; device calendars</string>
+    <string name="cal_connect_google_btn">Connect Google Calendar</string>
+    <string name="cal_connect_google_desc">Sync Google and phone calendars natively from Android without external sign-in.</string>
+    <string name="cal_empty_day">Nothing scheduled for this day.</string>
+    <string name="cal_all_day">All day</string>
+    <string name="dialog_done">Done</string>
 </resources>

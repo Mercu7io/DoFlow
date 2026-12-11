@@ -31,11 +31,6 @@ object OpenTodoE2eeCrypto {
     const val MAX_STAMP = (1L shl 53) - 1L
     private const val RECOVERY_INFO = "opentodo/e2ee/recovery-kek/v1"
 
-    private val defaultWrapIv = byteArrayOf(
-        0xA6.toByte(), 0xA6.toByte(), 0xA6.toByte(), 0xA6.toByte(),
-        0xA6.toByte(), 0xA6.toByte(), 0xA6.toByte(), 0xA6.toByte()
-    )
-
     private val urlEncoder = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
     private val urlDecoder = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)
     private const val BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
@@ -249,41 +244,12 @@ object OpenTodoE2eeCrypto {
 
     fun aesKeyWrap(kek: ByteArray, key: ByteArray): ByteArray {
         require(key.size >= 16 && key.size % 8 == 0) { "Wrapped key must be a multiple of 8 bytes" }
-        val n = key.size / 8
-        var a = defaultWrapIv.copyOf()
-        val r = key.copyOf()
-        val buf = ByteArray(16)
-        for (j in 0 until 6) {
-            for (i in 0 until n) {
-                a.copyInto(buf, 0)
-                r.copyInto(buf, 8, i * 8, (i + 1) * 8)
-                val enc = PlatformE2eeCrypto.aesEcbEncryptBlock(kek, buf)
-                val t = (n * j + i + 1).toLong()
-                val nextA = readBigEndianLong(enc, 0) xor t
-                writeBigEndianLong(a, 0, nextA)
-                enc.copyInto(r, i * 8, 8, 16)
-            }
-        }
-        return a + r
+        return PlatformE2eeCrypto.aesKeyWrap(kek, key)
     }
 
     fun aesKeyUnwrap(kek: ByteArray, wrapped: ByteArray): ByteArray? {
         if (wrapped.size < 24 || wrapped.size % 8 != 0) return null
-        val n = wrapped.size / 8 - 1
-        var a = wrapped.copyOfRange(0, 8)
-        val r = wrapped.copyOfRange(8, wrapped.size)
-        val buf = ByteArray(16)
-        for (j in 5 downTo 0) {
-            for (i in n - 1 downTo 0) {
-                val t = (n * j + i + 1).toLong()
-                writeBigEndianLong(buf, 0, readBigEndianLong(a, 0) xor t)
-                r.copyInto(buf, 8, i * 8, (i + 1) * 8)
-                val dec = PlatformE2eeCrypto.aesEcbDecryptBlock(kek, buf)
-                a = dec.copyOfRange(0, 8)
-                dec.copyInto(r, i * 8, 8, 16)
-            }
-        }
-        return if (constantTimeEquals(a, defaultWrapIv)) r else null
+        return PlatformE2eeCrypto.aesKeyUnwrap(kek, wrapped)
     }
 
     fun hkdfSha256(ikm: ByteArray, salt: ByteArray, info: ByteArray, lengthBytes: Int): ByteArray {
@@ -340,15 +306,6 @@ object OpenTodoE2eeCrypto {
         for (i in 0 until 8) {
             bytes[offset + i] = ((value ushr ((7 - i) * 8)) and 0xFFL).toByte()
         }
-    }
-
-    private fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean {
-        if (a.size != b.size) return false
-        var diff = 0
-        for (i in a.indices) {
-            diff = diff or (a[i].toInt() xor b[i].toInt())
-        }
-        return diff == 0
     }
 
     private fun base32DecodeNoPadding(s: String): ByteArray? {
