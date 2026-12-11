@@ -91,6 +91,7 @@ class SettingsRepository(
                     queries.upsertSyncValue(KEY_POMODORO_LONG, config.longBreakMinutes.toString(), now)
                     queries.upsertSyncValue(KEY_POMODORO_INTERVAL, config.longBreakInterval.toString(), now)
                     queries.upsertSyncValue(KEY_POMODORO_CHIME, config.finishChimeEnabled.toString(), now)
+                    queries.upsertSyncValue(KEY_POMODORO_FULLSCREEN, config.defaultFullScreen.toString(), now)
                 }
             }
         }
@@ -98,6 +99,8 @@ class SettingsRepository(
     }
 
     suspend fun updatePomodoroChime(enabled: Boolean) = put(KEY_POMODORO_CHIME, enabled.toString())
+
+    suspend fun updatePomodoroDefaultFullScreen(enabled: Boolean) = put(KEY_POMODORO_FULLSCREEN, enabled.toString())
 
     suspend fun updateCalendarPreferences(
         showTasks: Boolean,
@@ -237,7 +240,8 @@ class SettingsRepository(
                 shortBreakMinutes = map[KEY_POMODORO_SHORT]?.toIntOrNull()?.coerceIn(1, 60) ?: 5,
                 longBreakMinutes = map[KEY_POMODORO_LONG]?.toIntOrNull()?.coerceIn(1, 90) ?: 15,
                 longBreakInterval = map[KEY_POMODORO_INTERVAL]?.toIntOrNull()?.coerceIn(1, 12) ?: 4,
-                finishChimeEnabled = map[KEY_POMODORO_CHIME]?.toBooleanStrictOrNull() ?: true
+                finishChimeEnabled = map[KEY_POMODORO_CHIME]?.toBooleanStrictOrNull() ?: true,
+                defaultFullScreen = map[KEY_POMODORO_FULLSCREEN]?.toBooleanStrictOrNull() ?: false
             ),
             modules = ModuleFlags(
                 pomodoroEnabled = map[KEY_MODULE_POMODORO]?.toBooleanStrictOrNull() ?: true,
@@ -284,6 +288,7 @@ class SettingsRepository(
         private const val KEY_POMODORO_LONG = "pref_pomodoro_long"
         private const val KEY_POMODORO_INTERVAL = "pref_pomodoro_interval"
         private const val KEY_POMODORO_CHIME = "pref_pomodoro_chime"
+        private const val KEY_POMODORO_FULLSCREEN = "pref_pomodoro_default_fullscreen"
         private const val KEY_CAL_SHOW_TASKS = "pref_cal_show_tasks"
         private const val KEY_CAL_SHOW_DEVICE = "pref_cal_show_device"
         private const val KEY_CAL_SHOW_REMOTE = "pref_cal_show_remote"

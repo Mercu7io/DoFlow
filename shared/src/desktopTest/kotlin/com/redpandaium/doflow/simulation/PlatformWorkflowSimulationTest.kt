@@ -325,6 +325,13 @@ class PlatformWorkflowSimulationTest {
                 settingsRepo.observeSettings().first { it.pomodoroConfig.finishChimeEnabled }
             }
 
+            // Default Full Screen setting persists cleanly
+            assertFalse(settingsRepo.getSettings().pomodoroConfig.defaultFullScreen)
+            settingsRepo.updatePomodoroDefaultFullScreen(true)
+            withTimeout(10_000L) {
+                settingsRepo.observeSettings().first { it.pomodoroConfig.defaultFullScreen }
+            }
+
             // 3. Visual Custom Recurrence rules round-trip
             val customRule1 = "every 3 days after completion"
             assertTrue(RecurrenceEngine.isValidRule(customRule1))

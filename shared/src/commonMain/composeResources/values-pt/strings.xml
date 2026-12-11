@@ -103,6 +103,7 @@
     <string name="pomodoro_resume">Retomar</string>
     <string name="pomodoro_reset">Reiniciar</string>
     <string name="pomodoro_complete_log">Concluir e registrar</string>
+    <string name="pomodoro_finish">Concluir</string>
     <string name="pomodoro_today_fmt">Hoje: %1$d min</string>
     <string name="pomodoro_sessions_fmt">Ciclos concluídos: %1$d</string>
 
@@ -161,6 +162,7 @@
     <string name="settings_pomo_short">Pausa curta (min)</string>
     <string name="settings_pomo_long">Pausa longa (min)</string>
     <string name="settings_pomo_interval">Pausa longa a cada N sessões</string>
+    <string name="settings_pomo_default_fullscreen">Iniciar Modo Foco em tela cheia por padrão</string>
     <string name="settings_modules_section">Módulos opcionais</string>
     <string name="settings_module_pomodoro">Ativar temporizador Pomodoro</string>
     <string name="settings_module_calendar">Ativar vínculo com calendário</string>

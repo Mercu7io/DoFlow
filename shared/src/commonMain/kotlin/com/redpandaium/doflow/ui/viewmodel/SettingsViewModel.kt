@@ -93,6 +93,10 @@ class SettingsViewModel(
         }
     }
 
+    fun setPomodoroDefaultFullScreen(enabled: Boolean) {
+        scope.launch { settingsRepository.updatePomodoroDefaultFullScreen(enabled) }
+    }
+
     fun setModuleFlags(flags: ModuleFlags) {
         scope.launch { settingsRepository.updateModuleFlags(flags) }
     }

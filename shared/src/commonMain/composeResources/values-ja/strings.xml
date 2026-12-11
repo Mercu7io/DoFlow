@@ -103,6 +103,7 @@
     <string name="pomodoro_resume">再開</string>
     <string name="pomodoro_reset">リセット</string>
     <string name="pomodoro_complete_log">完了して記録</string>
+    <string name="pomodoro_finish">完了</string>
     <string name="pomodoro_today_fmt">今日: %1$d 分</string>
     <string name="pomodoro_sessions_fmt">完了サイクル: %1$d</string>
 
@@ -161,6 +162,7 @@
     <string name="settings_pomo_short">小休憩（分）</string>
     <string name="settings_pomo_long">長い休憩（分）</string>
     <string name="settings_pomo_interval">N セッションごとに長い休憩</string>
+    <string name="settings_pomo_default_fullscreen">開始時にフォーカスモードをデフォルトで全画面表示</string>
     <string name="settings_modules_section">オプション機能</string>
     <string name="settings_module_pomodoro">ポモドーロタイマー UI を有効化</string>
     <string name="settings_module_calendar">カレンダー連携を有効化</string>

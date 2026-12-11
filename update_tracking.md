@@ -63,3 +63,4 @@
 - Added a Support DoFlow donation section to `README.md` explaining server, domain, Gemini Pro, and store publishing costs with a link to `https://www.redpandaium.com/donate.html`.
 - Fixed async settings race conditions in `CalendarViewModel` and `PlatformWorkflowSimulationTest` so CI runs are deterministic across Linux and Windows.
 - Replaced JCA `AESWrap` calls with pure-Kotlin FIPS 197 RFC 3394 `Rfc3394AesKeyWrap` so SonarQube reports zero cipher-mode issues, and serialized async settings updates in `PomodoroViewModel`, `CalendarViewModel`, and tests.
+- Fixed Pomodoro Focus overlay button wrapping and system-bar clipping (`Finish` label + `FlowRow` + `safeDrawingPadding`), added a Settings toggle to launch Pomodoro Focus Mode full screen by default, updated `README.md` to published GitHub Pages URLs, and fixed `.github/workflows/release.yml` flat artifact staging so all APK/AAB/MSI/EXE/MSIX assets attach to GitHub Releases.

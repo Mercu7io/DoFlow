@@ -103,6 +103,7 @@
     <string name="pomodoro_resume">फिर से शुरू करें</string>
     <string name="pomodoro_reset">रीसेट</string>
     <string name="pomodoro_complete_log">समाप्त करें और सहेजें</string>
+    <string name="pomodoro_finish">समाप्त</string>
     <string name="pomodoro_today_fmt">आज: %1$d मिनट</string>
     <string name="pomodoro_sessions_fmt">पूर्ण चक्र: %1$d</string>
 
@@ -161,6 +162,7 @@
     <string name="settings_pomo_short">छोटा ब्रेक (मिनट)</string>
     <string name="settings_pomo_long">लंबा ब्रेक (मिनट)</string>
     <string name="settings_pomo_interval">हर N सत्र के बाद लंबा ब्रेक</string>
+    <string name="settings_pomo_default_fullscreen">डिफ़ॉल्ट रूप से फ़ोकस मोड फ़ुल-स्क्रीन में शुरू करें</string>
     <string name="settings_modules_section">वैकल्पिक मॉड्यूल</string>
     <string name="settings_module_pomodoro">पोमोडोरो टाइमर UI सक्षम करें</string>
     <string name="settings_module_calendar">कैलेंडर लिंकिंग सक्षम करें</string>

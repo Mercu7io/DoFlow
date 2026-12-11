@@ -86,6 +86,7 @@ import com.redpandaium.doflow.resources.settings_module_calendar
 import com.redpandaium.doflow.resources.settings_module_pomodoro
 import com.redpandaium.doflow.resources.settings_module_recurrence
 import com.redpandaium.doflow.resources.settings_modules_section
+import com.redpandaium.doflow.resources.settings_pomo_default_fullscreen
 import com.redpandaium.doflow.resources.settings_pomo_interval
 import com.redpandaium.doflow.resources.settings_pomo_long
 import com.redpandaium.doflow.resources.settings_pomo_short
@@ -521,6 +522,12 @@ fun SettingsScreen(
                     ) {
                         Text(stringResource(Res.string.dialog_save))
                     }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    ToggleRow(
+                        label = stringResource(Res.string.settings_pomo_default_fullscreen),
+                        checked = settings.pomodoroConfig.defaultFullScreen,
+                        onCheckedChange = viewModel::setPomodoroDefaultFullScreen
+                    )
                 }
 
                 // Optional Module Toggles

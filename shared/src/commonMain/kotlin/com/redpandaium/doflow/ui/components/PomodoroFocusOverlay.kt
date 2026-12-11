@@ -6,12 +6,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -53,7 +56,7 @@ import com.redpandaium.doflow.domain.model.SubtaskItem
 import com.redpandaium.doflow.platform.PlatformKeepScreenOn
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.pomodoro_chime_label
-import com.redpandaium.doflow.resources.pomodoro_complete_log
+import com.redpandaium.doflow.resources.pomodoro_finish
 import com.redpandaium.doflow.resources.pomodoro_focus_free
 import com.redpandaium.doflow.resources.pomodoro_focus_mode
 import com.redpandaium.doflow.resources.pomodoro_mode_focus
@@ -68,6 +71,7 @@ import com.redpandaium.doflow.resources.pomodoro_today_fmt
 import com.redpandaium.doflow.ui.theme.DoFlowColors
 import org.jetbrains.compose.resources.stringResource
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PomodoroFocusOverlay(
     state: PomodoroTimerState,
@@ -105,8 +109,9 @@ fun PomodoroFocusOverlay(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -127,7 +132,7 @@ fun PomodoroFocusOverlay(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Text(
                 text = state.activeTaskTitle?.takeIf { it.isNotBlank() }
@@ -139,32 +144,35 @@ fun PomodoroFocusOverlay(
                 modifier = Modifier.widthIn(max = 540.dp)
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 FilterChip(
                     selected = state.mode == PomodoroMode.FOCUS,
                     onClick = { onSwitchMode(PomodoroMode.FOCUS) },
-                    label = { Text(stringResource(Res.string.pomodoro_mode_focus)) }
+                    label = { Text(stringResource(Res.string.pomodoro_mode_focus), maxLines = 1, softWrap = false) }
                 )
                 FilterChip(
                     selected = state.mode == PomodoroMode.SHORT_BREAK,
                     onClick = { onSwitchMode(PomodoroMode.SHORT_BREAK) },
-                    label = { Text(stringResource(Res.string.pomodoro_mode_short_break)) }
+                    label = { Text(stringResource(Res.string.pomodoro_mode_short_break), maxLines = 1, softWrap = false) }
                 )
                 FilterChip(
                     selected = state.mode == PomodoroMode.LONG_BREAK,
                     onClick = { onSwitchMode(PomodoroMode.LONG_BREAK) },
-                    label = { Text(stringResource(Res.string.pomodoro_mode_long_break)) }
+                    label = { Text(stringResource(Res.string.pomodoro_mode_long_break), maxLines = 1, softWrap = false) }
                 )
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
             // Immersive circular countdown ring
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.size(240.dp)
+                modifier = Modifier.size(216.dp)
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val strokeWidth = 14.dp.toPx()
@@ -197,15 +205,16 @@ fun PomodoroFocusOverlay(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Button(
                     onClick = { if (state.isRunning) onPause() else onStartOrResume() },
-                    modifier = Modifier.widthIn(min = 140.dp)
+                    modifier = Modifier.widthIn(min = 124.dp)
                 ) {
                     Icon(
                         imageVector = if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -217,19 +226,29 @@ fun PomodoroFocusOverlay(
                             state.isRunning -> stringResource(Res.string.pomodoro_pause)
                             state.sessionStartedAt != null -> stringResource(Res.string.pomodoro_resume)
                             else -> stringResource(Res.string.pomodoro_start)
-                        }
+                        },
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
                 OutlinedButton(onClick = onReset) {
                     Icon(Icons.Rounded.Refresh, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(Res.string.pomodoro_reset))
+                    Text(
+                        text = stringResource(Res.string.pomodoro_reset),
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
                 if (state.sessionStartedAt != null) {
                     OutlinedButton(onClick = onFinishAndLog) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(Res.string.pomodoro_complete_log))
+                        Text(
+                            text = stringResource(Res.string.pomodoro_finish),
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -259,7 +278,10 @@ fun PomodoroFocusOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f).padding(end = 12.dp)
+                    ) {
                         Icon(
                             imageVector = if (state.finishChimeEnabled) {
                                 Icons.Rounded.NotificationsActive
@@ -281,6 +303,8 @@ fun PomodoroFocusOverlay(
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(20.dp))
 
             if (subtasks.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(16.dp))

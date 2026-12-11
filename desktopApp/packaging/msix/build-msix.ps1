@@ -37,7 +37,7 @@ if (-not $env:JAVA_HOME) {
 }
 Push-Location $RepoRoot
 try {
-    & "$RepoRoot\gradlew.bat" :desktopApp:createDistributable --no-daemon
+    & "$RepoRoot\gradlew.bat" :desktopApp:createDistributable -PskipVersionBump --no-daemon
     if ($LASTEXITCODE -ne 0) { throw "Gradle createDistributable failed" }
 } finally {
     Pop-Location

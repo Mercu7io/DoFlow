@@ -11,7 +11,8 @@ data class PomodoroConfig(
     val shortBreakMinutes: Int = 5,
     val longBreakMinutes: Int = 15,
     val longBreakInterval: Int = 4,
-    val finishChimeEnabled: Boolean = true
+    val finishChimeEnabled: Boolean = true,
+    val defaultFullScreen: Boolean = false
 )
 
 data class PomodoroSessionItem(

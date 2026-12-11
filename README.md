@@ -12,7 +12,7 @@
   <a href="https://play.google.com/store/apps/details?id=com.redpandaium.doflow">
     <img alt="Get it on Google Play" src="https://img.shields.io/badge/Google%20Play-Download%20Android-34A853?style=for-the-badge&logo=google-play&logoColor=white" />
   </a>
-  <a href="docs/testers.html">
+  <a href="https://mercu7io.github.io/DoFlow/testers.html">
     <img alt="Join Android Beta" src="https://img.shields.io/badge/Android%20Beta-Join%20Testers-2564CF?style=for-the-badge&logo=android&logoColor=white" />
   </a>
   <a href="https://github.com/Mercu7io/DoFlow/releases">
@@ -28,7 +28,7 @@
 
 | Platform | Download | Highlights |
 | --- | --- | --- |
-| **Android** | [Google Play Store](https://play.google.com/store/apps/details?id=com.redpandaium.doflow) · [GitHub APK](https://github.com/Mercu7io/DoFlow/releases) | Home screen widget, native Google Calendar view, Focus mode, snoozable reminders ([Closed Beta guide](docs/testers.html)) |
+| **Android** | [Google Play Store](https://play.google.com/store/apps/details?id=com.redpandaium.doflow) · [GitHub APK](https://github.com/Mercu7io/DoFlow/releases) | Home screen widget, native Google Calendar view, Focus mode, snoozable reminders ([Closed Beta guide](https://mercu7io.github.io/DoFlow/testers.html)) |
 | **Windows 10 / 11** | [GitHub Releases (`.msi` / `.exe`)](https://github.com/Mercu7io/DoFlow/releases) *(Microsoft Store `9PCXM5GM0BTH` coming soon)* | Floating always-on-top Mini-Widget (`Ctrl+Shift+Space`), System Tray, keyboard shortcuts |
 
 ---
@@ -76,6 +76,7 @@ Every contribution—big or small—helps keep DoFlow fast, private, and activel
 
 ## Privacy, Beta Testing & Building from Source
 
-- **Privacy Policy**: [docs/privacy-policy.html](docs/privacy-policy.html) · [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
-- **Android Closed Beta Testers**: [docs/testers.html](docs/testers.html)
+- **Public Documentation Home**: [https://mercu7io.github.io/DoFlow/index.html](https://mercu7io.github.io/DoFlow/index.html)
+- **Privacy Policy**: [https://mercu7io.github.io/DoFlow/privacy-policy.html](https://mercu7io.github.io/DoFlow/privacy-policy.html) · [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
+- **Android Closed Beta Testers**: [https://mercu7io.github.io/DoFlow/testers.html](https://mercu7io.github.io/DoFlow/testers.html)
 - **Developers / Build from Source**: [docs/BUILDING.md](docs/BUILDING.md)

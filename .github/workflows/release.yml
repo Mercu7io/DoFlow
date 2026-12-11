@@ -141,10 +141,14 @@ jobs:
         run: |
           ./gradlew :androidApp:assembleRelease :androidApp:bundleRelease -PskipVersionBump --no-daemon
           VERSION_TAG="${{ needs.resolve-version.outputs.version_name }}"
+          rm -rf release-artifacts && mkdir -p release-artifacts
           APK_SRC=$(find androidApp/build/outputs/apk/release -maxdepth 1 -name "*.apk" | head -n 1)
           AAB_SRC=$(find androidApp/build/outputs/bundle/release -maxdepth 1 -name "*.aab" | head -n 1)
-          if [ -n "$APK_SRC" ]; then cp "$APK_SRC" "androidApp/build/outputs/apk/release/DoFlow-${VERSION_TAG}.apk"; fi
-          if [ -n "$AAB_SRC" ]; then cp "$AAB_SRC" "androidApp/build/outputs/bundle/release/DoFlow-${VERSION_TAG}.aab"; fi
+          [ -n "$APK_SRC" ] || { echo "Missing Android release APK!"; exit 1; }
+          [ -n "$AAB_SRC" ] || { echo "Missing Android release AAB!"; exit 1; }
+          cp "$APK_SRC" "release-artifacts/DoFlow-${VERSION_TAG}.apk"
+          cp "$AAB_SRC" "release-artifacts/DoFlow-${VERSION_TAG}.aab"
+          ls -lh release-artifacts
 
       - name: Clean up temporary Android keystore
         if: always()
@@ -155,9 +159,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: doflow-android
-          path: |
-            androidApp/build/outputs/apk/release/DoFlow-*.apk
-            androidApp/build/outputs/bundle/release/DoFlow-*.aab
+          path: release-artifacts/*
+          if-no-files-found: error
 
   build-windows:
     name: Build Windows MSIX, EXE & MSI
@@ -217,14 +220,28 @@ jobs:
         shell: pwsh
         run: Remove-Item (Join-Path $env:RUNNER_TEMP "codesign.pfx") -Force -ErrorAction SilentlyContinue
 
+      - name: Stage Windows Release Artifacts
+        shell: pwsh
+        run: |
+          $stage = "release-artifacts"
+          Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          $files = @()
+          $files += Get-ChildItem "desktopApp\packaging\msix\out\*.msix" -ErrorAction SilentlyContinue
+          $files += Get-ChildItem "desktopApp\build\compose\binaries\main\msi\*.msi" -ErrorAction SilentlyContinue
+          $files += Get-ChildItem "desktopApp\build\compose\binaries\main\exe\*.exe" -ErrorAction SilentlyContinue
+          if ($files.Count -eq 0) { throw "No Windows release artifacts found to stage!" }
+          foreach ($f in $files) {
+            Copy-Item $f.FullName -Destination (Join-Path $stage $f.Name) -Force
+          }
+          Get-ChildItem $stage | Format-Table Name, Length
+
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: doflow-windows
-          path: |
-            desktopApp/packaging/msix/out/*.msix
-            desktopApp/build/compose/binaries/main/msi/*.msi
-            desktopApp/build/compose/binaries/main/exe/*.exe
+          path: release-artifacts/*
+          if-no-files-found: error
 
   publish-release:
     name: Publish GitHub Release
@@ -237,12 +254,17 @@ jobs:
         with:
           path: artifacts
 
+      - name: Verify Downloaded Release Artifacts
+        shell: bash
+        run: ls -lhR artifacts
+
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           tag_name: ${{ needs.resolve-version.outputs.tag_name }}
           name: DoFlow ${{ needs.resolve-version.outputs.tag_name }}
           generate_release_notes: true
           make_latest: true
+          fail_on_unmatched_files: true
           files: |
             artifacts/doflow-android/*.apk
             artifacts/doflow-android/*.aab

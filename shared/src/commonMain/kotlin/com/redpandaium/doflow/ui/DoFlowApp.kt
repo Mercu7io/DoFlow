@@ -429,7 +429,12 @@ fun DoFlowApp(
                                 },
                                 onDeleteAttachment = detailVm::deleteAttachment,
                                 onPomodoroMode = pomodoroVm::switchMode,
-                                onPomodoroStart = pomodoroVm::startOrResume,
+                                onPomodoroStart = {
+                                    pomodoroVm.startOrResume()
+                                    if (settings.pomodoroConfig.defaultFullScreen) {
+                                        showPomodoroFocusOverlay = true
+                                    }
+                                },
                                 onPomodoroPause = pomodoroVm::pause,
                                 onPomodoroReset = pomodoroVm::reset,
                                 onPomodoroFinish = pomodoroVm::finishAndLogCurrentSession,

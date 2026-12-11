@@ -103,6 +103,7 @@
     <string name="pomodoro_resume">استئناف</string>
     <string name="pomodoro_reset">إعادة ضبط</string>
     <string name="pomodoro_complete_log">إنهاء وتسجيل</string>
+    <string name="pomodoro_finish">إنهاء</string>
     <string name="pomodoro_today_fmt">اليوم: %1$d دقيقة</string>
     <string name="pomodoro_sessions_fmt">الجلسات المكتملة: %1$d</string>
 
@@ -161,6 +162,7 @@
     <string name="settings_pomo_short">استراحة قصيرة (دقائق)</string>
     <string name="settings_pomo_long">استراحة طويلة (دقائق)</string>
     <string name="settings_pomo_interval">استراحة طويلة كل N جلسات</string>
+    <string name="settings_pomo_default_fullscreen">تشغيل وضع التركيز بملء الشاشة افتراضياً</string>
     <string name="settings_modules_section">الوحدات الاختيارية</string>
     <string name="settings_module_pomodoro">تفعيل واجهة مؤقت بومودورو</string>
     <string name="settings_module_calendar">تفعيل ربط التقويم</string>

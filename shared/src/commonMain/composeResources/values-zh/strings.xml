@@ -103,6 +103,7 @@
     <string name="pomodoro_resume">继续</string>
     <string name="pomodoro_reset">重置</string>
     <string name="pomodoro_complete_log">完成并记录</string>
+    <string name="pomodoro_finish">完成</string>
     <string name="pomodoro_today_fmt">今日：%1$d 分钟</string>
     <string name="pomodoro_sessions_fmt">已完成周期：%1$d</string>
 
@@ -161,6 +162,7 @@
     <string name="settings_pomo_short">短休息（分钟）</string>
     <string name="settings_pomo_long">长休息（分钟）</string>
     <string name="settings_pomo_interval">长休息间隔（每 N 个专注）</string>
+    <string name="settings_pomo_default_fullscreen">默认全屏启动专注模式</string>
     <string name="settings_modules_section">可选功能模块</string>
     <string name="settings_module_pomodoro">启用番茄专注计时器界面</string>
     <string name="settings_module_calendar">启用日历事件关联</string>

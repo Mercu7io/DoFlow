@@ -2,6 +2,8 @@ package com.redpandaium.doflow.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.redpandaium.doflow.domain.model.PomodoroMode
 import com.redpandaium.doflow.domain.model.PomodoroTimerState
 import com.redpandaium.doflow.resources.Res
-import com.redpandaium.doflow.resources.pomodoro_complete_log
+import com.redpandaium.doflow.resources.pomodoro_finish
 import com.redpandaium.doflow.resources.pomodoro_focus_mode
 import com.redpandaium.doflow.resources.pomodoro_history
 import com.redpandaium.doflow.resources.pomodoro_mode_focus
@@ -52,6 +54,7 @@ import com.redpandaium.doflow.resources.pomodoro_title
 import com.redpandaium.doflow.resources.pomodoro_today_fmt
 import org.jetbrains.compose.resources.stringResource
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PomodoroTimerCard(
     state: PomodoroTimerState,
@@ -165,14 +168,13 @@ fun PomodoroTimerCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
-                    onClick = { if (state.isRunning) onPause() else onStartOrResume() },
-                    modifier = Modifier.weight(1f)
+                    onClick = { if (state.isRunning) onPause() else onStartOrResume() }
                 ) {
                     Icon(
                         imageVector = if (state.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -185,7 +187,9 @@ fun PomodoroTimerCard(
                             state.isRunning -> stringResource(Res.string.pomodoro_pause)
                             state.sessionStartedAt != null -> stringResource(Res.string.pomodoro_resume)
                             else -> stringResource(Res.string.pomodoro_start)
-                        }
+                        },
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
@@ -200,7 +204,12 @@ fun PomodoroTimerCard(
                     OutlinedButton(onClick = onFinishAndLog) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(Res.string.pomodoro_complete_log), style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            text = stringResource(Res.string.pomodoro_finish),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
