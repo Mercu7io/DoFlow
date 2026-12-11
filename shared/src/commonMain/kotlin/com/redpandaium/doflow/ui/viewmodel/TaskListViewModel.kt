@@ -335,6 +335,8 @@ class TaskListViewModel(
         scope.cancel()
     }
 
+    internal suspend fun clearAndJoin() = scope.cancelAndAwaitChildren()
+
     private fun sortTasks(list: List<TaskItem>, option: TaskSortOption): List<TaskItem> = when (option) {
         TaskSortOption.MANUAL -> list.sortedBy { it.position }
         TaskSortOption.DUE_DATE -> list.sortedWith(compareBy(nullsLast()) { it.dueDate })

@@ -349,4 +349,6 @@ class MainShellViewModel(
     fun clear() {
         scope.cancel()
     }
+
+    internal suspend fun clearAndJoin() = scope.cancelAndAwaitChildren()
 }

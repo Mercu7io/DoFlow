@@ -47,11 +47,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
@@ -273,10 +275,12 @@ class PlatformWorkflowSimulationTest {
             shellVm.openQuickAddForList(proj.id)
             assertEquals(beforeNonce + 1, shellVm.focusQuickAddNonce.value)
         } finally {
-            shellVm?.clear()
-            listVm?.clear()
-            authVm?.clear()
-            calendarVm?.clear()
+            withContext(NonCancellable) {
+                shellVm?.clearAndJoin()
+                listVm?.clearAndJoin()
+                authVm?.clearAndJoin()
+                calendarVm?.clearAndJoin()
+            }
             Dispatchers.resetMain()
         }
     }
@@ -362,9 +366,11 @@ class PlatformWorkflowSimulationTest {
             assertTrue(shellVm.showSettings.value)
             assertFalse(shellVm.showCalendar.value)
         } finally {
-            pomoVm?.clear()
-            shellVm?.clear()
-            calendarVm?.clear()
+            withContext(NonCancellable) {
+                pomoVm?.clearAndJoin()
+                shellVm?.clearAndJoin()
+                calendarVm?.clearAndJoin()
+            }
             Dispatchers.resetMain()
         }
     }

@@ -20,8 +20,10 @@ import com.redpandaium.doflow.domain.model.PomodoroMode
 import com.redpandaium.doflow.platform.SoundEffects
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -77,7 +79,7 @@ class PomodoroAndSecurityTest {
             }
             assertEquals(PomodoroMode.FOCUS, vm.state.value.mode)
         } finally {
-            vm?.clear()
+            withContext(NonCancellable) { vm?.clearAndJoin() }
             Dispatchers.resetMain()
         }
     }
@@ -131,6 +133,7 @@ class PomodoroAndSecurityTest {
                 assertNull(GlobalContext.getOrNull())
             }
         } finally {
+            shutdownDoFlowKoin()
             Dispatchers.resetMain()
             tempDir.deleteRecursively()
         }

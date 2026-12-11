@@ -166,4 +166,6 @@ class CalendarViewModel(
     fun clear() {
         scope.cancel()
     }
+
+    internal suspend fun clearAndJoin() = scope.cancelAndAwaitChildren()
 }

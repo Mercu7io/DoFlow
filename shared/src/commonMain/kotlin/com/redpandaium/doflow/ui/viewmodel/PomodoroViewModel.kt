@@ -225,4 +225,9 @@ class PomodoroViewModel(
         tickJob?.cancel()
         scope.cancel()
     }
+
+    internal suspend fun clearAndJoin() {
+        tickJob?.cancel()
+        scope.cancelAndAwaitChildren()
+    }
 }

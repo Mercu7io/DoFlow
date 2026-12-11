@@ -48,6 +48,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -55,6 +56,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
@@ -384,8 +386,10 @@ class EndToEndSimulationTest {
             assertNull(projectRepo.getProjectById("p1"))
             assertEquals("Account2 List", projectRepo.getProjectById("p2")?.name)
         } finally {
-            detailVm?.clear()
-            authVm?.clear()
+            withContext(NonCancellable) {
+                detailVm?.clearAndJoin()
+                authVm?.clearAndJoin()
+            }
             Dispatchers.resetMain()
         }
     }

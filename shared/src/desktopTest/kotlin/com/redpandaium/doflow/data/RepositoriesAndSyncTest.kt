@@ -38,10 +38,12 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -554,7 +556,7 @@ class RepositoriesAndSyncTest {
             val bobTasks = taskRepo.getTasksSnapshotForSelection(TaskListSelection.CustomProject("p_b"))
             assertEquals(listOf("Bob Task"), bobTasks.map { it.title })
         } finally {
-            authVm?.clear()
+            withContext(NonCancellable) { authVm?.clearAndJoin() }
             Dispatchers.resetMain()
         }
     }
@@ -641,7 +643,7 @@ class RepositoriesAndSyncTest {
             assertNull(authRepo.getStoredE2eeKeyB64())
             assertEquals(0L, settingsRepo.getSyncCursor())
         } finally {
-            authVm?.clear()
+            withContext(NonCancellable) { authVm?.clearAndJoin() }
             Dispatchers.resetMain()
         }
     }

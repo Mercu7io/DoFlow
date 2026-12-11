@@ -41,11 +41,32 @@ import org.koin.dsl.module
 
 expect val platformModule: Module
 
+internal class KoinCleanupRegistry {
+    private val viewModelClearers = mutableListOf<() -> Unit>()
+    var httpClient: HttpClient? = null
+    var sqlDriver: SqlDriver? = null
+
+    fun registerViewModel(clearBlock: () -> Unit) {
+        viewModelClearers.add(clearBlock)
+    }
+
+    fun closeAll() {
+        val snapshot = viewModelClearers.toList()
+        viewModelClearers.clear()
+        snapshot.forEach { runCatching { it() } }
+        runCatching { httpClient?.close() }
+        httpClient = null
+        runCatching { sqlDriver?.close() }
+        sqlDriver = null
+    }
+}
+
 val sharedModule = module {
-    single { get<DatabaseDriverFactory>().createDriver() }
+    single { KoinCleanupRegistry() }
+    single { get<DatabaseDriverFactory>().createDriver().also { get<KoinCleanupRegistry>().sqlDriver = it } }
     single { DoFlowDatabaseFactory.createDatabase(get()) }
 
-    single { HttpClientFactory.create() }
+    single { HttpClientFactory.create().also { get<KoinCleanupRegistry>().httpClient = it } }
     single { OpenTodoApiClient(get()) }
 
     // Repository layer (only layer accessing DoFlowDatabase)
@@ -89,13 +110,13 @@ val sharedModule = module {
     }
 
     // ViewModels
-    single { MainShellViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
-    single { TaskListViewModel(get(), get(), get(), get(), get(), get()) }
-    single { TaskDetailViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
-    single { PomodoroViewModel(get(), get(), get()) }
-    single { SettingsViewModel(get(), get(), get(), get(), get()) }
-    single { AuthViewModel(get(), get(), get(), get()) }
-    single { CalendarViewModel(get(), get(), get()) }
+    single { MainShellViewModel(get(), get(), get(), get(), get(), get(), get(), get()).also { vm -> get<KoinCleanupRegistry>().registerViewModel(vm::clear) } }
+    single { TaskListViewModel(get(), get(), get(), get(), get(), get()).also { vm -> get<KoinCleanupRegistry>().registerViewModel(vm::clear) } }
+    single { TaskDetailViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()).also { vm -> get<KoinCleanupRegistry>().registerViewModel(vm::clear) } }
+    single { PomodoroViewModel(get(), get(), get()).also { vm -> get<KoinCleanupRegistry>().registerViewModel(vm::clear) } }
+    single { SettingsViewModel(get(), get(), get(), get(), get()).also { vm -> get<KoinCleanupRegistry>().registerViewModel(vm::clear) } }
+    single { AuthViewModel(get(), get(), get(), get()).also { vm -> get<KoinCleanupRegistry>().registerViewModel(vm::clear) } }
+    single { CalendarViewModel(get(), get(), get()).also { vm -> get<KoinCleanupRegistry>().registerViewModel(vm::clear) } }
 }
 
 fun initDoFlowKoin(appDeclaration: KoinAppDeclaration = {}): KoinApplication {
@@ -107,13 +128,6 @@ fun initDoFlowKoin(appDeclaration: KoinAppDeclaration = {}): KoinApplication {
 
 fun shutdownDoFlowKoin() {
     val koin = GlobalContext.getOrNull() ?: return
-    runCatching { koin.get<MainShellViewModel>().clear() }
-    runCatching { koin.get<TaskListViewModel>().clear() }
-    runCatching { koin.get<TaskDetailViewModel>().clear() }
-    runCatching { koin.get<PomodoroViewModel>().clear() }
-    runCatching { koin.get<SettingsViewModel>().clear() }
-    runCatching { koin.get<AuthViewModel>().clear() }
-    runCatching { koin.get<HttpClient>().close() }
-    runCatching { koin.get<SqlDriver>().close() }
+    runCatching { koin.get<KoinCleanupRegistry>().closeAll() }
     runCatching { stopKoin() }
 }
