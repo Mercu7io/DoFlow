@@ -15,8 +15,8 @@
   <a href="https://mercu7io.github.io/DoFlow/testers.html">
     <img alt="Join Android Beta" src="https://img.shields.io/badge/Android%20Beta-Join%20Testers-2564CF?style=for-the-badge&logo=android&logoColor=white" />
   </a>
-  <a href="https://github.com/Mercu7io/DoFlow/releases">
-    <img alt="GitHub Releases" src="https://img.shields.io/badge/Windows%20%26%20APK-Latest%20Release-0078D4?style=for-the-badge&logo=windows&logoColor=white" />
+  <a href="https://apps.microsoft.com/detail/9PCXM5GM0BTH">
+    <img alt="Get it on MS Store" src="https://img.shields.io/badge/Windows%20%26%20APK-Latest%20Release-0078D4?style=for-the-badge&logo=windows&logoColor=white" />
   </a>
 </p>
 
