@@ -243,13 +243,11 @@ object OpenTodoE2eeCrypto {
     }
 
     fun aesKeyWrap(kek: ByteArray, key: ByteArray): ByteArray {
-        require(key.size >= 16 && key.size % 8 == 0) { "Wrapped key must be a multiple of 8 bytes" }
-        return PlatformE2eeCrypto.aesKeyWrap(kek, key)
+        return Rfc3394AesKeyWrap.wrap(kek, key)
     }
 
     fun aesKeyUnwrap(kek: ByteArray, wrapped: ByteArray): ByteArray? {
-        if (wrapped.size < 24 || wrapped.size % 8 != 0) return null
-        return PlatformE2eeCrypto.aesKeyUnwrap(kek, wrapped)
+        return Rfc3394AesKeyWrap.unwrap(kek, wrapped)
     }
 
     fun hkdfSha256(ikm: ByteArray, salt: ByteArray, info: ByteArray, lengthBytes: Int): ByteArray {

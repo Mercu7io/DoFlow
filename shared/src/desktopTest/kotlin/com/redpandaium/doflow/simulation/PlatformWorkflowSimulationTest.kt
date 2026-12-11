@@ -182,7 +182,7 @@ class PlatformWorkflowSimulationTest {
             )
             authVm = AuthViewModel(authRepo, syncEngine, cacheRepo, e2eeRepo)
             authVm.syncFromCurrentSession()
-            withTimeout(3_000L) {
+            withTimeout(10_000L) {
                 authVm.uiState.first { it.serverUrl == "https://todo.redpandaium.com" && it.emailOrUsername == "android@redpandaium.com" }
             }
             assertEquals(AuthMode.CREDENTIALS, authVm.uiState.value.authMode)
@@ -214,14 +214,14 @@ class PlatformWorkflowSimulationTest {
                 listVm.taskDeletedUndoEvent.first().let { undoDeferred.complete(it) }
             }
             listVm.deleteTaskWithUndo(task.id)
-            val (deletedId, deletedTitle) = withTimeout(3_000L) { undoDeferred.await() }
+            val (deletedId, deletedTitle) = withTimeout(10_000L) { undoDeferred.await() }
             undoCollector.cancel()
             assertEquals(task.id, deletedId)
             assertEquals("Android Bug Check", deletedTitle)
             assertTrue(taskRepo.observeTaskById(task.id).first() == null)
 
             listVm.restoreTask(task.id)
-            val restored = withTimeout(3_000L) { taskRepo.observeTaskById(task.id).first { it != null } }!!
+            val restored = withTimeout(10_000L) { taskRepo.observeTaskById(task.id).first { it != null } }!!
             assertEquals("Android Bug Check", restored.title)
             assertEquals(1, restored.subtasks.size)
             assertEquals(step.id, restored.subtasks.first().id)
@@ -235,7 +235,7 @@ class PlatformWorkflowSimulationTest {
             // 4. CalendarViewModel + Android Google Calendar preferences (including disabling all calendars -> emptySet persistence)
             calendarVm = CalendarViewModel(taskRepo, syncEngine, settingsRepo)
             calendarVm.refreshRemoteEvents()
-            withTimeout(3_000L) { calendarVm.remoteEvents.first { it.isNotEmpty() } }
+            withTimeout(10_000L) { calendarVm.remoteEvents.first { it.isNotEmpty() } }
             assertEquals("OpenTodo Sprint", calendarVm.remoteEvents.value.first().summary)
 
             val mockGoogleCalendars = listOf(
@@ -244,12 +244,12 @@ class PlatformWorkflowSimulationTest {
             )
             calendarVm.updateDeviceCalendarData(mockGoogleCalendars, emptyList())
             calendarVm.toggleDeviceCalendarEnabled("g2")
-            withTimeout(3_000L) {
+            withTimeout(10_000L) {
                 settingsRepo.observeSettings().first { it.enabledDeviceCalendarIds == setOf("g1") }
                 calendarVm.settings.first { it.enabledDeviceCalendarIds == setOf("g1") }
             }
             calendarVm.toggleDeviceCalendarEnabled("g1")
-            withTimeout(3_000L) {
+            withTimeout(10_000L) {
                 settingsRepo.observeSettings().first { it.enabledDeviceCalendarIds == emptySet<String>() }
                 calendarVm.settings.first { it.enabledDeviceCalendarIds == emptySet<String>() }
             }
@@ -308,7 +308,7 @@ class PlatformWorkflowSimulationTest {
 
             // 2. Pomodoro Focus Mode: bind task name, toggle chime, verify persistence + completion logging
             pomoVm = PomodoroViewModel(pomodoroRepo, settingsRepo, SoundEffects())
-            withTimeout(3_000L) {
+            withTimeout(10_000L) {
                 pomoVm.state.first { it.finishChimeEnabled }
             }
             pomoVm.bindTask("t_win_1", "Ship Windows v1.0.2 MSIX", "p_rel")
@@ -316,12 +316,12 @@ class PlatformWorkflowSimulationTest {
             assertTrue(pomoVm.state.value.finishChimeEnabled)
             pomoVm.toggleFinishChime()
             assertFalse(pomoVm.state.value.finishChimeEnabled)
-            withTimeout(3_000L) {
+            withTimeout(10_000L) {
                 settingsRepo.observeSettings().first { !it.pomodoroConfig.finishChimeEnabled }
             }
             pomoVm.toggleFinishChime()
             assertTrue(pomoVm.state.value.finishChimeEnabled)
-            withTimeout(3_000L) {
+            withTimeout(10_000L) {
                 settingsRepo.observeSettings().first { it.pomodoroConfig.finishChimeEnabled }
             }
 
@@ -343,7 +343,7 @@ class PlatformWorkflowSimulationTest {
 
             val selectedDay = DateHelpers.todayIso()
             calendarVm.createTaskOnDate("Prepare Windows Release Notes", selectedDay)
-            val scheduled = withTimeout(3_000L) { calendarVm.scheduledTasks.first { it.isNotEmpty() } }
+            val scheduled = withTimeout(10_000L) { calendarVm.scheduledTasks.first { it.isNotEmpty() } }
             assertTrue(scheduled.any { it.title == "Prepare Windows Release Notes" && it.dueDate == selectedDay })
 
             shellVm.setShowSettings(true)

@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class PomodoroViewModel(
     private val pomodoroRepository: PomodoroRepository,
@@ -32,6 +34,8 @@ class PomodoroViewModel(
     private var config = PomodoroConfig()
     private var tickJob: Job? = null
     private var activeProjectId: String? = null
+    private var pendingChimeWrites = 0
+    private val chimeWriteMutex = Mutex()
 
     private val _state = MutableStateFlow(PomodoroTimerState())
     val state: StateFlow<PomodoroTimerState> = _state.asStateFlow()
@@ -42,16 +46,21 @@ class PomodoroViewModel(
     init {
         scope.launch {
             settingsRepository.observeSettings().collectLatest { settings ->
-                config = settings.pomodoroConfig
+                val effectiveChime = if (pendingChimeWrites > 0) {
+                    _state.value.finishChimeEnabled
+                } else {
+                    settings.pomodoroConfig.finishChimeEnabled
+                }
+                config = settings.pomodoroConfig.copy(finishChimeEnabled = effectiveChime)
                 if (!_state.value.isRunning && _state.value.sessionStartedAt == null) {
                     val sec = durationSecondsFor(_state.value.mode)
                     _state.value = _state.value.copy(
                         remainingSeconds = sec,
                         totalSeconds = sec,
-                        finishChimeEnabled = config.finishChimeEnabled
+                        finishChimeEnabled = effectiveChime
                     )
                 } else {
-                    _state.value = _state.value.copy(finishChimeEnabled = config.finishChimeEnabled)
+                    _state.value = _state.value.copy(finishChimeEnabled = effectiveChime)
                 }
             }
         }
@@ -108,9 +117,18 @@ class PomodoroViewModel(
 
     fun toggleFinishChime() {
         val next = !_state.value.finishChimeEnabled
+        pendingChimeWrites += 1
         config = config.copy(finishChimeEnabled = next)
         _state.value = _state.value.copy(finishChimeEnabled = next)
-        scope.launch { settingsRepository.updatePomodoroChime(next) }
+        scope.launch {
+            try {
+                chimeWriteMutex.withLock {
+                    settingsRepository.updatePomodoroChime(next)
+                }
+            } finally {
+                pendingChimeWrites = (pendingChimeWrites - 1).coerceAtLeast(0)
+            }
+        }
     }
 
     fun finishAndLogCurrentSession() {

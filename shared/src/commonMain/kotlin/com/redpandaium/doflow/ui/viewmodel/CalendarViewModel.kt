@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.number
 
@@ -27,6 +29,7 @@ class CalendarViewModel(
     private val settingsRepository: SettingsRepository
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val prefsMutex = Mutex()
 
     private val initialToday = DateHelpers.today()
     private val _selectedDate = MutableStateFlow(initialToday)
@@ -84,8 +87,7 @@ class CalendarViewModel(
     }
 
     fun setShowCalendarTasks(show: Boolean) {
-        scope.launch {
-            val cur = settingsRepository.getSettings()
+        updatePreferences { cur ->
             settingsRepository.updateCalendarPreferences(
                 showTasks = show,
                 showDeviceCalendars = cur.showDeviceCalendars,
@@ -96,8 +98,7 @@ class CalendarViewModel(
     }
 
     fun setShowOpenTodoCalendars(show: Boolean) {
-        scope.launch {
-            val cur = settingsRepository.getSettings()
+        updatePreferences { cur ->
             settingsRepository.updateCalendarPreferences(
                 showTasks = cur.showCalendarTasks,
                 showDeviceCalendars = cur.showDeviceCalendars,
@@ -108,8 +109,7 @@ class CalendarViewModel(
     }
 
     fun setShowDeviceCalendars(show: Boolean) {
-        scope.launch {
-            val cur = settingsRepository.getSettings()
+        updatePreferences { cur ->
             settingsRepository.updateCalendarPreferences(
                 showTasks = cur.showCalendarTasks,
                 showDeviceCalendars = show,
@@ -121,8 +121,7 @@ class CalendarViewModel(
 
     fun toggleDeviceCalendarEnabled(calendarId: String) {
         val allIds = _deviceCalendars.value.map { it.id }.toSet()
-        scope.launch {
-            val cur = settingsRepository.getSettings()
+        updatePreferences { cur ->
             val currentEnabled = cur.enabledDeviceCalendarIds ?: allIds
             val nextEnabled = if (calendarId in currentEnabled) {
                 currentEnabled - calendarId
@@ -135,6 +134,14 @@ class CalendarViewModel(
                 showOpenTodoCalendars = cur.showOpenTodoCalendars,
                 enabledDeviceCalendarIds = nextEnabled
             )
+        }
+    }
+
+    private inline fun updatePreferences(crossinline block: suspend (AppSettings) -> Unit) {
+        scope.launch {
+            prefsMutex.withLock {
+                block(settingsRepository.getSettings())
+            }
         }
     }
 

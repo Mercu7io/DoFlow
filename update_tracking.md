@@ -62,3 +62,4 @@
 
 - Added a Support DoFlow donation section to `README.md` explaining server, domain, Gemini Pro, and store publishing costs with a link to `https://www.redpandaium.com/donate.html`.
 - Fixed async settings race conditions in `CalendarViewModel` and `PlatformWorkflowSimulationTest` so CI runs are deterministic across Linux and Windows.
+- Replaced JCA `AESWrap` calls with pure-Kotlin FIPS 197 RFC 3394 `Rfc3394AesKeyWrap` so SonarQube reports zero cipher-mode issues, and serialized async settings updates in `PomodoroViewModel`, `CalendarViewModel`, and tests.

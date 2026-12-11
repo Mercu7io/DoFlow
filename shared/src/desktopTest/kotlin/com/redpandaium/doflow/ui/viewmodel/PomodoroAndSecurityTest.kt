@@ -67,7 +67,9 @@ class PomodoroAndSecurityTest {
             assertEquals(true, vm.state.value.finishChimeEnabled)
             vm.toggleFinishChime()
             assertEquals(false, vm.state.value.finishChimeEnabled)
-            assertEquals(false, settingsRepo.getSettings().pomodoroConfig.finishChimeEnabled)
+            withTimeout(10_000L) {
+                settingsRepo.observeSettings().first { !it.pomodoroConfig.finishChimeEnabled }
+            }
 
             vm.finishAndLogCurrentSession()
             withTimeout(5_000L) {

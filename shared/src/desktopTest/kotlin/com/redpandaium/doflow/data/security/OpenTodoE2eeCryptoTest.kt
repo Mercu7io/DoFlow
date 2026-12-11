@@ -91,6 +91,17 @@ class OpenTodoE2eeCryptoTest {
         assertContentEquals(hex("28C9F404C4B810F4CBCCB35CFB87F8263F5786E2D80ED326CBC7F0E71A99F43BFB988B9B7A02DD21"), wrapped)
         assertContentEquals(rfcKey, OpenTodoE2eeCrypto.aesKeyUnwrap(rfcKek, wrapped))
 
+        // Wrong-KEK and tampered RFC 3394 unwrap must return null; 128-bit KEK vector round-trips cleanly
+        val wrongKek = rfcKek.copyOf().also { it[0] = (it[0].toInt() xor 0xFF).toByte() }
+        assertNull(OpenTodoE2eeCrypto.aesKeyUnwrap(wrongKek, wrapped))
+        val tamperedWrapped = wrapped.copyOf().also { it[it.lastIndex] = (it[it.lastIndex].toInt() xor 0x01).toByte() }
+        assertNull(OpenTodoE2eeCrypto.aesKeyUnwrap(rfcKek, tamperedWrapped))
+        val kek128 = hex("000102030405060708090a0b0c0d0e0f")
+        val key128 = hex("00112233445566778899aabbccddeeff")
+        val wrapped128 = OpenTodoE2eeCrypto.aesKeyWrap(kek128, key128)
+        assertContentEquals(hex("1FA68B0A8112B447AEF34BD8FB5A7B829D3E862371D2CFE5"), wrapped128)
+        assertContentEquals(key128, OpenTodoE2eeCrypto.aesKeyUnwrap(kek128, wrapped128))
+
         // Official OpenTodo passphrase + recovery vector
         val b64Url = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
         val wantDek = hex("404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f")
