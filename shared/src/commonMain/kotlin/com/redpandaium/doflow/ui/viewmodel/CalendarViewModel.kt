@@ -84,8 +84,8 @@ class CalendarViewModel(
     }
 
     fun setShowCalendarTasks(show: Boolean) {
-        val cur = settings.value
         scope.launch {
+            val cur = settingsRepository.getSettings()
             settingsRepository.updateCalendarPreferences(
                 showTasks = show,
                 showDeviceCalendars = cur.showDeviceCalendars,
@@ -96,8 +96,8 @@ class CalendarViewModel(
     }
 
     fun setShowOpenTodoCalendars(show: Boolean) {
-        val cur = settings.value
         scope.launch {
+            val cur = settingsRepository.getSettings()
             settingsRepository.updateCalendarPreferences(
                 showTasks = cur.showCalendarTasks,
                 showDeviceCalendars = cur.showDeviceCalendars,
@@ -108,8 +108,8 @@ class CalendarViewModel(
     }
 
     fun setShowDeviceCalendars(show: Boolean) {
-        val cur = settings.value
         scope.launch {
+            val cur = settingsRepository.getSettings()
             settingsRepository.updateCalendarPreferences(
                 showTasks = cur.showCalendarTasks,
                 showDeviceCalendars = show,
@@ -120,15 +120,15 @@ class CalendarViewModel(
     }
 
     fun toggleDeviceCalendarEnabled(calendarId: String) {
-        val cur = settings.value
         val allIds = _deviceCalendars.value.map { it.id }.toSet()
-        val currentEnabled = cur.enabledDeviceCalendarIds ?: allIds
-        val nextEnabled = if (calendarId in currentEnabled) {
-            currentEnabled - calendarId
-        } else {
-            currentEnabled + calendarId
-        }
         scope.launch {
+            val cur = settingsRepository.getSettings()
+            val currentEnabled = cur.enabledDeviceCalendarIds ?: allIds
+            val nextEnabled = if (calendarId in currentEnabled) {
+                currentEnabled - calendarId
+            } else {
+                currentEnabled + calendarId
+            }
             settingsRepository.updateCalendarPreferences(
                 showTasks = cur.showCalendarTasks,
                 showDeviceCalendars = cur.showDeviceCalendars,

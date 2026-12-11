@@ -246,10 +246,12 @@ class PlatformWorkflowSimulationTest {
             calendarVm.toggleDeviceCalendarEnabled("g2")
             withTimeout(3_000L) {
                 settingsRepo.observeSettings().first { it.enabledDeviceCalendarIds == setOf("g1") }
+                calendarVm.settings.first { it.enabledDeviceCalendarIds == setOf("g1") }
             }
             calendarVm.toggleDeviceCalendarEnabled("g1")
             withTimeout(3_000L) {
                 settingsRepo.observeSettings().first { it.enabledDeviceCalendarIds == emptySet<String>() }
+                calendarVm.settings.first { it.enabledDeviceCalendarIds == emptySet<String>() }
             }
 
             // 5. Widget click on blank area vs quick-add '+' routing
@@ -306,14 +308,22 @@ class PlatformWorkflowSimulationTest {
 
             // 2. Pomodoro Focus Mode: bind task name, toggle chime, verify persistence + completion logging
             pomoVm = PomodoroViewModel(pomodoroRepo, settingsRepo, SoundEffects())
+            withTimeout(3_000L) {
+                pomoVm.state.first { it.finishChimeEnabled }
+            }
             pomoVm.bindTask("t_win_1", "Ship Windows v1.0.2 MSIX", "p_rel")
             assertEquals("Ship Windows v1.0.2 MSIX", pomoVm.state.value.activeTaskTitle)
             assertTrue(pomoVm.state.value.finishChimeEnabled)
             pomoVm.toggleFinishChime()
             assertFalse(pomoVm.state.value.finishChimeEnabled)
-            assertFalse(settingsRepo.getSettings().pomodoroConfig.finishChimeEnabled)
+            withTimeout(3_000L) {
+                settingsRepo.observeSettings().first { !it.pomodoroConfig.finishChimeEnabled }
+            }
             pomoVm.toggleFinishChime()
-            assertTrue(settingsRepo.getSettings().pomodoroConfig.finishChimeEnabled)
+            assertTrue(pomoVm.state.value.finishChimeEnabled)
+            withTimeout(3_000L) {
+                settingsRepo.observeSettings().first { it.pomodoroConfig.finishChimeEnabled }
+            }
 
             // 3. Visual Custom Recurrence rules round-trip
             val customRule1 = "every 3 days after completion"
