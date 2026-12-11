@@ -104,6 +104,7 @@ class MainShellViewModel(
         .flatMapLatest { session -> taskRepository.observeSmartListCounts(session?.user?.id) }
         .stateIn(scope, SharingStarted.Eagerly, SmartListCounts())
 
+    @kotlin.concurrent.Volatile
     private var explicitSelectionApplied = false
 
     init {

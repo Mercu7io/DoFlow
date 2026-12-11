@@ -44,6 +44,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -210,7 +211,7 @@ class PlatformWorkflowSimulationTest {
             // 3. Swipe Delete -> 3s Undo -> TaskRepository.restoreTask (task + cascade-deleted step restored & SyncQueue cleaned)
             listVm = TaskListViewModel(taskRepo, settingsRepo, authRepo, SoundEffects(), sectionRepo, labelRepo)
             val undoDeferred = CompletableDeferred<Pair<String, String>>()
-            val undoCollector = launch {
+            val undoCollector = launch(start = CoroutineStart.UNDISPATCHED) {
                 listVm.taskDeletedUndoEvent.first().let { undoDeferred.complete(it) }
             }
             listVm.deleteTaskWithUndo(task.id)
@@ -218,10 +219,14 @@ class PlatformWorkflowSimulationTest {
             undoCollector.cancel()
             assertEquals(task.id, deletedId)
             assertEquals("Android Bug Check", deletedTitle)
-            assertTrue(taskRepo.observeTaskById(task.id).first() == null)
+            withTimeout(10_000L) {
+                taskRepo.observeTaskById(task.id).first { it == null }
+            }
 
             listVm.restoreTask(task.id)
-            val restored = withTimeout(10_000L) { taskRepo.observeTaskById(task.id).first { it != null } }!!
+            val restored = withTimeout(10_000L) {
+                taskRepo.observeTaskById(task.id).first { it != null && it.subtasks.size == 1 }
+            }!!
             assertEquals("Android Bug Check", restored.title)
             assertEquals(1, restored.subtasks.size)
             assertEquals(step.id, restored.subtasks.first().id)
