@@ -17,7 +17,7 @@ This guide covers setting up your local development environment, running tests, 
 Verify SQLDelight schema migrations, shared multiplatform unit tests, desktop tests, and Android Lint:
 
 ```bash
-./gradlew :shared:verifyCommonMainDoFlowDatabaseMigration :shared:desktopTest :shared:testDebugUnitTest :desktopApp:desktopTest :androidApp:lintRelease --no-daemon
+./gradlew :shared:verifyCommonMainDoFlowDatabaseMigration :shared:desktopTest :shared:testDebugUnitTest :desktopApp:desktopTest :androidApp:lintRelease :wearApp:testDebugUnitTest :wearApp:lintRelease --no-daemon
 ```
 
 > Pass `-PskipVersionBump` locally to prevent `version.properties` from incrementing `versionCode` during test/local builds.

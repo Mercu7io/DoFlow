@@ -97,6 +97,10 @@ class SettingsViewModel(
         scope.launch { settingsRepository.updatePomodoroDefaultFullScreen(enabled) }
     }
 
+    fun setWearStartOnLists(startOnLists: Boolean) {
+        scope.launch { settingsRepository.updateWearStartOnLists(startOnLists) }
+    }
+
     fun setModuleFlags(flags: ModuleFlags) {
         scope.launch { settingsRepository.updateModuleFlags(flags) }
     }

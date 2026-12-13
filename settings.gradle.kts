@@ -31,4 +31,5 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 include(":shared")
 include(":androidApp")
+include(":wearApp")
 include(":desktopApp")

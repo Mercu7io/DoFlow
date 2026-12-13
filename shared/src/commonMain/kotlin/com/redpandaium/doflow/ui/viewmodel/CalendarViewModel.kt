@@ -54,8 +54,13 @@ class CalendarViewModel(
         .stateIn(scope, SharingStarted.Eagerly, AppSettings())
 
     fun selectDate(date: LocalDate) {
-        _selectedDate.value = date
-        _displayedYearMonth.value = date.year to date.month.number
+        if (_selectedDate.value != date) {
+            _selectedDate.value = date
+        }
+        val ym = date.year to date.month.number
+        if (_displayedYearMonth.value != ym) {
+            _displayedYearMonth.value = ym
+        }
     }
 
     fun stepMonth(delta: Int) {

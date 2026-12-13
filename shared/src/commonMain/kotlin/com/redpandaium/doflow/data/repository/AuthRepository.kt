@@ -4,6 +4,7 @@ import com.redpandaium.doflow.data.remote.OpenTodoApiClient
 import com.redpandaium.doflow.data.remote.OpenTodoApiException
 import com.redpandaium.doflow.data.security.SecureCredentialStore
 import com.redpandaium.doflow.data.security.StoredCredentialsPayload
+import com.redpandaium.doflow.data.sync.WearCompanionAuthPayload
 import com.redpandaium.doflow.domain.model.AuthMode
 import com.redpandaium.doflow.domain.model.AuthSession
 import com.redpandaium.doflow.domain.model.ConnectionHealthResult
@@ -225,6 +226,62 @@ class AuthRepository(
     suspend fun saveStoredE2eeKeyB64(keyB64: String?) {
         val current = credentialStore.loadCredentials() ?: return
         credentialStore.saveCredentials(current.copy(e2eeAccountKeyB64 = keyB64))
+    }
+
+    suspend fun exportWearCompanionPayload(): WearCompanionAuthPayload? {
+        val stored = credentialStore.loadCredentials() ?: return null
+        if (stored.bearerToken.isBlank() || stored.serverUrl.isBlank()) return null
+        val profile = settingsRepository.getCachedUserProfile()
+        val settings = settingsRepository.getSettings()
+        return WearCompanionAuthPayload(
+            serverUrl = stored.serverUrl,
+            authMode = stored.authMode,
+            bearerToken = stored.bearerToken,
+            usernameOrEmail = stored.usernameOrEmail,
+            userId = profile?.id?.takeIf { it.isNotBlank() },
+            userName = profile?.name?.takeIf { it.isNotBlank() },
+            e2eeKeyB64 = stored.e2eeAccountKeyB64,
+            defaultListId = settings.defaultListId,
+            updatedAt = currentEpochMillis()
+        )
+    }
+
+    suspend fun applyWearCompanionPayload(payload: WearCompanionAuthPayload): Boolean {
+        val (_, switchedAccount) = resolveAccountContinuity(
+            newServerUrl = payload.serverUrl,
+            newUserId = payload.userId,
+            newEmailOrUser = payload.usernameOrEmail
+        )
+        if (switchedAccount) {
+            settingsRepository.resetSyncState()
+        }
+        val deviceId = settingsRepository.getOrCreateDeviceId()
+        val now = currentEpochMillis()
+        credentialStore.saveCredentials(
+            StoredCredentialsPayload(
+                serverUrl = payload.serverUrl,
+                authMode = payload.authMode,
+                bearerToken = payload.bearerToken,
+                usernameOrEmail = payload.usernameOrEmail,
+                authenticatedAt = payload.updatedAt.takeIf { it > 0L } ?: now,
+                e2eeAccountKeyB64 = payload.e2eeKeyB64
+            )
+        )
+        val profile = UserProfile(
+            id = payload.userId.orEmpty(),
+            name = payload.userName ?: payload.usernameOrEmail.orEmpty(),
+            email = payload.usernameOrEmail.orEmpty()
+        )
+        settingsRepository.saveUserProfile(profile)
+        _session.value = AuthSession(
+            serverUrl = payload.serverUrl,
+            authMode = payload.authMode,
+            bearerToken = payload.bearerToken,
+            user = profile,
+            deviceId = deviceId,
+            authenticatedAt = now
+        )
+        return switchedAccount
     }
 
     suspend fun logout() {

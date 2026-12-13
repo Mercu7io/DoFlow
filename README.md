@@ -29,6 +29,7 @@
 | Platform | Download | Highlights |
 | --- | --- | --- |
 | **Android** | [Google Play Store](https://play.google.com/store/apps/details?id=com.redpandaium.doflow) · [GitHub APK](https://github.com/Mercu7io/DoFlow/releases) | Home screen widget, native Google Calendar view, Focus mode, snoozable reminders ([Closed Beta guide](https://mercu7io.github.io/DoFlow/testers.html)) |
+| **Wear OS (Galaxy Watch)** | [Google Play Store](https://play.google.com/store/apps/details?id=com.redpandaium.doflow) · [GitHub APK](https://github.com/Mercu7io/DoFlow/releases) | *My Day* & Lists on wrist, Voice/Keyboard quick add, Focus Pomodoro timer, Tile & Complication, phone companion sync |
 | **Windows 10 / 11** | [Microsoft Store](https://apps.microsoft.com/detail/9pcxm5gm0bth?hl=en-GB&gl=IL) · [GitHub Releases (`.msi` / `.exe`)](https://github.com/Mercu7io/DoFlow/releases) | Floating always-on-top Mini-Widget (`Ctrl+Shift+Space`), System Tray, keyboard shortcuts |
 
 ---

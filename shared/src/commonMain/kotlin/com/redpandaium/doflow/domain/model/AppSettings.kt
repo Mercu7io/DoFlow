@@ -67,7 +67,8 @@ data class AppSettings(
     val showCalendarTasks: Boolean = true,
     val showDeviceCalendars: Boolean = true,
     val showOpenTodoCalendars: Boolean = true,
-    val enabledDeviceCalendarIds: Set<String>? = null
+    val enabledDeviceCalendarIds: Set<String>? = null,
+    val wearStartOnLists: Boolean = false
 )
 
 data class WorkspaceInfo(
