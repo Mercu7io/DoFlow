@@ -15,8 +15,11 @@
   <a href="https://mercu7io.github.io/DoFlow/testers.html">
     <img alt="Join Android Beta" src="https://img.shields.io/badge/Android%20Beta-Join%20Testers-2564CF?style=for-the-badge&logo=android&logoColor=white" />
   </a>
+  <a href="https://apps.microsoft.com/detail/9pcxm5gm0bth?hl=en-GB&gl=IL">
+    <img alt="Get it on Microsoft Store" src="https://img.shields.io/badge/Microsoft%20Store-Download%20Windows-0078D4?style=for-the-badge&logo=microsoft&logoColor=white" />
+  </a>
   <a href="https://github.com/Mercu7io/DoFlow/releases">
-    <img alt="GitHub Releases" src="https://img.shields.io/badge/Windows%20%26%20APK-Latest%20Release-0078D4?style=for-the-badge&logo=windows&logoColor=white" />
+    <img alt="GitHub Releases" src="https://img.shields.io/badge/GitHub-Releases%20(APK%20%2F%20MSI)-181717?style=for-the-badge&logo=github&logoColor=white" />
   </a>
 </p>
 
@@ -29,7 +32,7 @@
 | Platform | Download | Highlights |
 | --- | --- | --- |
 | **Android** | [Google Play Store](https://play.google.com/store/apps/details?id=com.redpandaium.doflow) · [GitHub APK](https://github.com/Mercu7io/DoFlow/releases) | Home screen widget, native Google Calendar view, Focus mode, snoozable reminders ([Closed Beta guide](https://mercu7io.github.io/DoFlow/testers.html)) |
-| **Windows 10 / 11** | [GitHub Releases (`.msi` / `.exe`)](https://github.com/Mercu7io/DoFlow/releases) *(Microsoft Store `9PCXM5GM0BTH` coming soon)* | Floating always-on-top Mini-Widget (`Ctrl+Shift+Space`), System Tray, keyboard shortcuts |
+| **Windows 10 / 11** | [Microsoft Store](https://apps.microsoft.com/detail/9pcxm5gm0bth?hl=en-GB&gl=IL) · [GitHub Releases (`.msi` / `.exe`)](https://github.com/Mercu7io/DoFlow/releases) | Floating always-on-top Mini-Widget (`Ctrl+Shift+Space`), System Tray, keyboard shortcuts |
 
 ---
 

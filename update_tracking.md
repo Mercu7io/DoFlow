@@ -66,3 +66,4 @@
 - Fixed Pomodoro Focus overlay button wrapping and system-bar clipping (`Finish` label + `FlowRow` + `safeDrawingPadding`), added a Settings toggle to launch Pomodoro Focus Mode full screen by default, updated `README.md` to published GitHub Pages URLs, and fixed `.github/workflows/release.yml` flat artifact staging so all APK/AAB/MSI/EXE/MSIX assets attach to GitHub Releases.
 - Fixed intermediate `combine(...)` emission race in `PlatformWorkflowSimulationTest` when awaiting cascade-restored subtasks and marked `explicitSelectionApplied` volatile in `MainShellViewModel`.
 - Added `cancelAndAwaitChildren` (`clearAndJoin`) across ViewModels before `Dispatchers.resetMain()` in tests and tracked created resources in `KoinCleanupRegistry` so `shutdownDoFlowKoin()` never instantiates unused ViewModels or closes `SqlDriver` while coroutines run.
+- Updated `README.md` with the published Microsoft Store badge and download link (`9pcxm5gm0bth`).

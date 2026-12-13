@@ -15,7 +15,7 @@
     <Identity
         Name="RedPandaium.DoFlow"
         Publisher="CN=E3722C88-164C-48C1-B78C-5679383101E1"
-        Version="1.0.0.0"
+        Version="1.0.0.4"
         ProcessorArchitecture="x64" />
 
     <Properties>
