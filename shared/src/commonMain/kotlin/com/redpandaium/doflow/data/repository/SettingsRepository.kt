@@ -102,6 +102,8 @@ class SettingsRepository(
 
     suspend fun updatePomodoroDefaultFullScreen(enabled: Boolean) = put(KEY_POMODORO_FULLSCREEN, enabled.toString())
 
+    suspend fun updateWearStartOnLists(startOnLists: Boolean) = put(KEY_WEAR_START_ON_LISTS, startOnLists.toString())
+
     suspend fun updateCalendarPreferences(
         showTasks: Boolean,
         showDeviceCalendars: Boolean,
@@ -259,7 +261,8 @@ class SettingsRepository(
                     EMPTY_SET_SENTINEL, "" -> emptySet()
                     else -> raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
                 }
-            }
+            },
+            wearStartOnLists = map[KEY_WEAR_START_ON_LISTS]?.toBooleanStrictOrNull() ?: false
         )
     }
 
@@ -293,6 +296,7 @@ class SettingsRepository(
         private const val KEY_CAL_SHOW_DEVICE = "pref_cal_show_device"
         private const val KEY_CAL_SHOW_REMOTE = "pref_cal_show_remote"
         private const val KEY_CAL_ENABLED_IDS = "pref_cal_enabled_ids"
+        private const val KEY_WEAR_START_ON_LISTS = "pref_wear_start_on_lists"
         private const val EMPTY_SET_SENTINEL = "__NONE__"
         private const val KEY_MODULE_POMODORO = "pref_module_pomodoro"
         private const val KEY_MODULE_CALENDAR = "pref_module_calendar"

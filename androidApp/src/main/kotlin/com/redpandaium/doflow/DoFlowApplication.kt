@@ -17,11 +17,13 @@ import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.di.initDoFlowKoin
 import com.redpandaium.doflow.notifications.TaskReminderWorker
 import com.redpandaium.doflow.util.currentEpochMillis
+import com.redpandaium.doflow.wear.PhoneWearBridge
 import com.redpandaium.doflow.widget.DoFlowGlanceWidget
 import com.redpandaium.doflow.widget.WidgetConfigStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import org.koin.android.ext.koin.androidContext
@@ -38,6 +40,30 @@ class DoFlowApplication : Application() {
         TaskReminderWorker.schedulePeriodicCheck(this)
         observeTasksForWidgetRefresh()
         observeNetworkConnectivity()
+        observeCompanionSyncToWatch()
+    }
+
+    private fun observeCompanionSyncToWatch() {
+        val koin = GlobalContext.getOrNull() ?: return
+        val authRepo = koin.get<com.redpandaium.doflow.data.repository.AuthRepository>()
+        val e2eeRepo = koin.get<com.redpandaium.doflow.data.repository.E2eeRepository>()
+        appScope.launch {
+            var hadActiveSession = false
+            combine(authRepo.session, e2eeRepo.state) { session, e2ee ->
+                session to e2ee.isUnlocked
+            }.collect { (session, _) ->
+                if (session != null) {
+                    hadActiveSession = true
+                    val payload = authRepo.exportWearCompanionPayload()
+                    if (payload != null) {
+                        PhoneWearBridge.pushAuthPayload(this@DoFlowApplication, payload)
+                    }
+                } else if (hadActiveSession) {
+                    hadActiveSession = false
+                    PhoneWearBridge.pushAuthClear(this@DoFlowApplication)
+                }
+            }
+        }
     }
 
     private fun observeNetworkConnectivity() {

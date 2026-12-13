@@ -1,8 +1,12 @@
 package com.redpandaium.doflow.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -31,9 +36,11 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.Tune
@@ -54,22 +61,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.redpandaium.doflow.domain.calendar.CalendarAgendaBuilder
+import com.redpandaium.doflow.domain.calendar.CalendarAgendaEntry
 import com.redpandaium.doflow.domain.model.CalendarEventItem
 import com.redpandaium.doflow.domain.model.TaskItem
+import com.redpandaium.doflow.platform.PlatformDateFormatter
 import com.redpandaium.doflow.platform.rememberPlatformCalendarActions
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.add_task_button
@@ -88,12 +102,34 @@ import com.redpandaium.doflow.resources.dialog_done
 import com.redpandaium.doflow.resources.nav_menu
 import com.redpandaium.doflow.ui.theme.DoFlowColors
 import com.redpandaium.doflow.util.DateHelpers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.stringResource
+
+private sealed interface AgendaTimelineRow {
+    val date: LocalDate
+    val rowKey: String
+
+    data class DayHeader(
+        override val date: LocalDate,
+        val count: Int,
+        override val rowKey: String = "hdr_${date}"
+    ) : AgendaTimelineRow
+
+    data class EntryItem(
+        override val date: LocalDate,
+        val entry: CalendarAgendaEntry,
+        override val rowKey: String
+    ) : AgendaTimelineRow
+
+    data class EmptyDay(
+        override val date: LocalDate,
+        override val rowKey: String = "empty_${date}"
+    ) : AgendaTimelineRow
+}
 
 @Composable
 fun CalendarScreen(
@@ -114,10 +150,16 @@ fun CalendarScreen(
     val deviceEvents by viewModel.deviceEvents.collectAsState()
     val settings by viewModel.settings.collectAsState()
 
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val today = remember { DateHelpers.today() }
     val scope = rememberCoroutineScope()
     var showSourcesDialog by remember { mutableStateOf(false) }
+    var isAgendaExpanded by remember { mutableStateOf(false) }
     var reloadNonce by remember { mutableStateOf(0) }
     var quickAddTitle by remember(selectedDate) { mutableStateOf("") }
+    var timelineAnchor by remember { mutableStateOf(selectedDate) }
+    var pendingScrollToDate by remember { mutableStateOf<LocalDate?>(selectedDate) }
+    var isProgrammaticScroll by remember { mutableStateOf(false) }
 
     val calendarActions = rememberPlatformCalendarActions { granted ->
         if (granted) reloadNonce += 1
@@ -137,8 +179,8 @@ fun CalendarScreen(
         ) {
             val (y, m) = yearMonth
             val firstDay = LocalDate(y, m, 1)
-            val startMillis = DateHelpers.dayStartMillis(firstDay.plus(DatePeriod(days = -7)))
-            val endMillis = DateHelpers.dayStartMillis(firstDay.plus(DatePeriod(days = 42)))
+            val startMillis = DateHelpers.dayStartMillis(firstDay.plus(DatePeriod(days = -30)))
+            val endMillis = DateHelpers.dayStartMillis(firstDay.plus(DatePeriod(days = 65)))
             val cals = calendarActions.loadDeviceCalendars()
             val evs = calendarActions.loadDeviceEvents(
                 startMillis = startMillis,
@@ -169,16 +211,83 @@ fun CalendarScreen(
         out
     }
 
-    val selectedIso = selectedDate.toString()
-    val tasksForSelectedDate = remember(visibleTasks, selectedIso) {
-        visibleTasks.filter { it.dueDate == selectedIso || (it.dueDate == null && it.startDate == selectedIso) }
-            .sortedBy { it.isCompleted }
+    val dayAgendas = remember(visibleTasks, visibleEvents, timelineAnchor, today) {
+        CalendarAgendaBuilder.buildTimelineDays(
+            anchorDate = timelineAnchor,
+            today = today,
+            tasks = visibleTasks,
+            events = visibleEvents
+        )
     }
-    val eventsForSelectedDate = remember(visibleEvents, selectedIso) {
-        visibleEvents.filter { ev ->
-            val end = ev.endDate ?: ev.startDate
-            selectedIso >= ev.startDate && selectedIso <= end
-        }.sortedWith(compareBy<CalendarEventItem> { !it.allDay }.thenBy { it.startTime ?: "" })
+
+    LaunchedEffect(selectedDate, dayAgendas) {
+        if (dayAgendas.none { it.date == selectedDate }) {
+            timelineAnchor = selectedDate
+            pendingScrollToDate = selectedDate
+        }
+    }
+
+    val timelineRows = remember(dayAgendas) {
+        buildList {
+            dayAgendas.forEach { dayAgenda ->
+                add(AgendaTimelineRow.DayHeader(date = dayAgenda.date, count = dayAgenda.entries.size))
+                if (dayAgenda.entries.isEmpty()) {
+                    add(AgendaTimelineRow.EmptyDay(date = dayAgenda.date))
+                } else {
+                    dayAgenda.entries.forEachIndexed { idx, entry ->
+                        val suffix = when (entry) {
+                            is CalendarAgendaEntry.TaskEntry -> "t_${dayAgenda.date}_${entry.task.id}"
+                            is CalendarAgendaEntry.EventEntry -> "e_${dayAgenda.date}_${entry.event.id}_$idx"
+                        }
+                        add(AgendaTimelineRow.EntryItem(date = dayAgenda.date, entry = entry, rowKey = suffix))
+                    }
+                }
+            }
+        }
+    }
+
+    val dayHeaderIndexMap = remember(timelineRows) {
+        buildMap {
+            timelineRows.forEachIndexed { index, row ->
+                if (row is AgendaTimelineRow.DayHeader) {
+                    put(row.date, index)
+                }
+            }
+        }
+    }
+
+    val agendaListState = rememberLazyListState()
+
+    // Scroll timeline cleanly when user picks a date on the Calendar grid or taps Today
+    LaunchedEffect(pendingScrollToDate, dayHeaderIndexMap) {
+        val target = pendingScrollToDate ?: return@LaunchedEffect
+        val idx = dayHeaderIndexMap[target] ?: return@LaunchedEffect
+        isProgrammaticScroll = true
+        try {
+            agendaListState.animateScrollToItem(idx)
+        } finally {
+            isProgrammaticScroll = false
+            pendingScrollToDate = null
+        }
+    }
+
+    // Automatically sync selected Calendar date & month when scrolling through multi-day agenda
+    LaunchedEffect(agendaListState, timelineRows) {
+        snapshotFlow {
+            agendaListState.firstVisibleItemIndex to agendaListState.isScrollInProgress
+        }
+            .distinctUntilChanged()
+            .collect { (firstIdx, scrolling) ->
+                if (!scrolling || isProgrammaticScroll || pendingScrollToDate != null) return@collect
+                val visibleDate = timelineRows.getOrNull(firstIdx)?.date ?: return@collect
+                viewModel.selectDate(visibleDate)
+            }
+    }
+
+    val selectedIso = selectedDate.toString()
+    val selectedDayFormatted = remember(selectedDate) { PlatformDateFormatter.formatShortDate(selectedDate) }
+    val selectedDayCount = remember(dayAgendas, selectedDate) {
+        dayAgendas.firstOrNull { it.date == selectedDate }?.entries?.size ?: 0
     }
 
     val taskDatesSet = remember(visibleTasks) {
@@ -195,7 +304,7 @@ fun CalendarScreen(
     ) {
         // Header bar
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
             tonalElevation = 1.dp
         ) {
             Row(
@@ -227,7 +336,12 @@ fun CalendarScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                IconButton(onClick = { viewModel.jumpToToday() }) {
+                IconButton(onClick = {
+                    val todayDate = DateHelpers.today()
+                    timelineAnchor = todayDate
+                    viewModel.jumpToToday()
+                    pendingScrollToDate = todayDate
+                }) {
                     Icon(Icons.Rounded.Today, contentDescription = stringResource(Res.string.cal_today_btn))
                 }
                 IconButton(onClick = { reloadNonce += 1 }) {
@@ -252,66 +366,203 @@ fun CalendarScreen(
                 selectedDate = selectedDate,
                 taskDates = taskDatesSet,
                 eventDates = eventDatesSet,
+                isDark = isDark,
                 onPrevMonth = { viewModel.stepMonth(-1) },
                 onNextMonth = { viewModel.stepMonth(1) },
-                onSelectDate = viewModel::selectDate,
+                onSelectDate = { tapped ->
+                    timelineAnchor = tapped
+                    viewModel.selectDate(tapped)
+                    pendingScrollToDate = tapped
+                },
                 modifier = mod
             )
         }
 
         val agendaContent: @Composable (Modifier) -> Unit = { mod ->
+            var cumulativeDrag by remember { mutableFloatStateOf(0f) }
+
             Column(modifier = mod) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                // Interactive date + drag/expand handle bar
+                Surface(
+                    color = if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(isWideLayout) {
+                            if (isWideLayout) return@pointerInput
+                            detectVerticalDragGestures(
+                                onDragStart = { cumulativeDrag = 0f },
+                                onVerticalDrag = { _, dragAmount ->
+                                    cumulativeDrag += dragAmount
+                                    if (cumulativeDrag < -28f) {
+                                        isAgendaExpanded = true
+                                    } else if (cumulativeDrag > 28f) {
+                                        isAgendaExpanded = false
+                                    }
+                                }
+                            )
+                        }
                 ) {
-                    Text(
-                        text = selectedIso,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "${tasksForSelectedDate.size + eventsForSelectedDate.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (!isWideLayout) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(38.dp)
+                                        .height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                                alpha = if (isDark) 0.55f else 0.35f
+                                            )
+                                        )
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = selectedDayFormatted,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = if (isDark) Color(0xFF93C5FD) else MaterialTheme.colorScheme.primary
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest
+                                ) {
+                                    Text(
+                                        text = "$selectedDayCount",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                                if (!isWideLayout) {
+                                    IconButton(
+                                        onClick = { isAgendaExpanded = !isAgendaExpanded },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isAgendaExpanded) {
+                                                Icons.Rounded.CloseFullscreen
+                                            } else {
+                                                Icons.Rounded.OpenInFull
+                                            },
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.7f else 1f)
+                )
 
                 LazyColumn(
+                    state = agendaListState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (tasksForSelectedDate.isEmpty() && eventsForSelectedDate.isEmpty()) {
-                        item(key = "cal_empty") {
-                            Text(
-                                text = stringResource(Res.string.cal_empty_day),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(12.dp)
-                            )
+                    items(timelineRows, key = { it.rowKey }) { row ->
+                        when (row) {
+                            is AgendaTimelineRow.DayHeader -> {
+                                val isCurrentSelected = row.date == selectedDate
+                                val isTodayHeader = row.date == today
+                                val label = buildString {
+                                    append(PlatformDateFormatter.formatShortDate(row.date))
+                                    if (isTodayHeader) append(" • ").append(stringResource(Res.string.cal_today_btn))
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            viewModel.selectDate(row.date)
+                                            pendingScrollToDate = row.date
+                                        }
+                                        .padding(top = 6.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (isCurrentSelected) FontWeight.Bold else FontWeight.SemiBold
+                                        ),
+                                        color = when {
+                                            isCurrentSelected && isDark -> Color(0xFF93C5FD)
+                                            isCurrentSelected -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                    if (row.count > 0) {
+                                        Text(
+                                            text = "${row.count}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                            is AgendaTimelineRow.EmptyDay -> {
+                                Text(
+                                    text = stringResource(Res.string.cal_empty_day),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                                )
+                            }
+                            is AgendaTimelineRow.EntryItem -> {
+                                when (val entry = row.entry) {
+                                    is CalendarAgendaEntry.TaskEntry -> {
+                                        CalendarAgendaTaskRow(
+                                            task = entry.task,
+                                            isDark = isDark,
+                                            onToggleComplete = { onToggleTaskComplete(entry.task.id) },
+                                            onClick = { onSelectTask(entry.task.id) }
+                                        )
+                                    }
+                                    is CalendarAgendaEntry.EventEntry -> {
+                                        CalendarAgendaEventRow(
+                                            event = entry.event,
+                                            isDark = isDark
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    }
-
-                    items(eventsForSelectedDate, key = { "ev_${it.id}" }) { ev ->
-                        CalendarAgendaEventRow(event = ev)
-                    }
-
-                    items(tasksForSelectedDate, key = { "task_${it.id}" }) { task ->
-                        CalendarAgendaTaskRow(
-                            task = task,
-                            onToggleComplete = { onToggleTaskComplete(task.id) },
-                            onClick = { onSelectTask(task.id) }
-                        )
                     }
                 }
 
-                // Inline Quick-Add directly bound to selected calendar day
+                // Inline Quick-Add directly bound to active selected calendar day
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    color = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.75f else 0.4f),
+                            shape = RoundedCornerShape(12.dp)
+                        ),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Row(
@@ -321,7 +572,13 @@ fun CalendarScreen(
                         OutlinedTextField(
                             value = quickAddTitle,
                             onValueChange = { quickAddTitle = it },
-                            placeholder = { Text(stringResource(Res.string.add_task_placeholder)) },
+                            placeholder = {
+                                Text(
+                                    text = "${stringResource(Res.string.add_task_placeholder)} ($selectedDayFormatted)",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(
@@ -358,7 +615,13 @@ fun CalendarScreen(
             }
         } else {
             Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                gridContent(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
+                AnimatedVisibility(
+                    visible = !isAgendaExpanded,
+                    enter = expandVertically(),
+                    exit = shrinkVertically()
+                ) {
+                    gridContent(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
+                }
                 agendaContent(Modifier.weight(1f).fillMaxWidth())
             }
         }
@@ -510,21 +773,27 @@ private fun MonthCalendarGrid(
     selectedDate: LocalDate,
     taskDates: Set<String>,
     eventDates: Set<String>,
+    isDark: Boolean,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onSelectDate: (LocalDate) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val today = DateHelpers.today()
+    val today = remember { DateHelpers.today() }
     val firstOfMonth = remember(year, month) { LocalDate(year, month, 1) }
-    val leadingBlanks = (firstOfMonth.dayOfWeek.ordinal) // Mon=0 .. Sun=6
+    val leadingBlanks = firstOfMonth.dayOfWeek.ordinal
     val totalDays = daysInMonth(year, month)
-    val monthHeader = "$year-${month.toString().padStart(2, '0')}"
+    val monthHeader = remember(year, month) { PlatformDateFormatter.formatMonthYear(year, month) }
+    val weekdayLabels = remember { PlatformDateFormatter.weekdayShortLabels() }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier
+        color = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.border(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.65f else 0.35f),
+            shape = RoundedCornerShape(14.dp)
+        )
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -537,7 +806,8 @@ private fun MonthCalendarGrid(
                 }
                 Text(
                     text = monthHeader,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 IconButton(onClick = onNextMonth) {
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null)
@@ -545,11 +815,11 @@ private fun MonthCalendarGrid(
             }
 
             Row(modifier = Modifier.fillMaxWidth()) {
-                listOf("M", "T", "W", "T", "F", "S", "S").forEach { wd ->
+                weekdayLabels.forEach { wd ->
                     Text(
                         text = wd,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (isDark) Color(0xFFCBD5E1) else MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f)
                     )
@@ -577,13 +847,22 @@ private fun MonthCalendarGrid(
                             val hasEvent = iso in eventDates
                             val bg = when {
                                 isSelected -> MaterialTheme.colorScheme.primary
-                                isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                isToday -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.25f else 0.16f)
                                 else -> Color.Transparent
                             }
                             val fg = when {
                                 isSelected -> MaterialTheme.colorScheme.onPrimary
-                                isToday -> MaterialTheme.colorScheme.primary
+                                isToday -> if (isDark) Color(0xFF93C5FD) else MaterialTheme.colorScheme.primary
                                 else -> MaterialTheme.colorScheme.onSurface
+                            }
+                            val todayBorderModifier = if (isToday && !isSelected) {
+                                Modifier.border(
+                                    width = 1.5.dp,
+                                    color = if (isDark) Color(0xFF60A5FA) else MaterialTheme.colorScheme.primary,
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                            } else {
+                                Modifier
                             }
                             Column(
                                 modifier = Modifier
@@ -591,6 +870,7 @@ private fun MonthCalendarGrid(
                                     .aspectRatio(1f)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(bg)
+                                    .then(todayBorderModifier)
                                     .clickable { onSelectDate(cellDate) }
                                     .padding(2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -599,7 +879,7 @@ private fun MonthCalendarGrid(
                                 Text(
                                     text = dayNum.toString(),
                                     style = MaterialTheme.typography.bodySmall.copy(
-                                        fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal
+                                        fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium
                                     ),
                                     color = fg
                                 )
@@ -611,7 +891,13 @@ private fun MonthCalendarGrid(
                                                 modifier = Modifier
                                                     .size(5.dp)
                                                     .clip(CircleShape)
-                                                    .background(if (isSelected) Color.White else DoFlowColors.Cobalt)
+                                                    .background(
+                                                        when {
+                                                            isSelected -> MaterialTheme.colorScheme.onPrimary
+                                                            isDark -> Color(0xFF60A5FA)
+                                                            else -> DoFlowColors.Cobalt
+                                                        }
+                                                    )
                                             )
                                         }
                                         if (hasEvent) {
@@ -619,7 +905,13 @@ private fun MonthCalendarGrid(
                                                 modifier = Modifier
                                                     .size(5.dp)
                                                     .clip(CircleShape)
-                                                    .background(if (isSelected) Color.White else DoFlowColors.Emerald)
+                                                    .background(
+                                                        when {
+                                                            isSelected -> MaterialTheme.colorScheme.onPrimary
+                                                            isDark -> Color(0xFF34D399)
+                                                            else -> DoFlowColors.Emerald
+                                                        }
+                                                    )
                                             )
                                         }
                                     }
@@ -634,22 +926,39 @@ private fun MonthCalendarGrid(
 }
 
 @Composable
-private fun CalendarAgendaEventRow(event: CalendarEventItem) {
+private fun CalendarAgendaEventRow(
+    event: CalendarEventItem,
+    isDark: Boolean
+) {
     val accent = event.colorInt?.let { Color(it) } ?: DoFlowColors.Emerald
     val allDayText = stringResource(Res.string.cal_all_day)
+    val bgColor = if (isDark) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        accent.copy(alpha = 0.14f)
+    }
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = accent.copy(alpha = 0.12f),
-        modifier = Modifier.fillMaxWidth()
+        color = bgColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                color = accent.copy(alpha = if (isDark) 0.55f else 0.35f),
+                shape = RoundedCornerShape(10.dp)
+            )
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(if (isDark) accent.copy(alpha = 0.14f) else Color.Transparent)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
                     .width(4.dp)
-                    .height(32.dp)
+                    .height(34.dp)
                     .clip(CircleShape)
                     .background(accent)
             )
@@ -658,6 +967,7 @@ private fun CalendarAgendaEventRow(event: CalendarEventItem) {
                 Text(
                     text = event.summary,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -679,7 +989,7 @@ private fun CalendarAgendaEventRow(event: CalendarEventItem) {
                     Text(
                         text = timeDesc,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (isDark) Color(0xFFCBD5E1) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (!event.location.isNullOrBlank()) {
@@ -689,7 +999,7 @@ private fun CalendarAgendaEventRow(event: CalendarEventItem) {
                         Text(
                             text = event.location,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isDark) Color(0xFFCBD5E1) else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -704,15 +1014,21 @@ private fun CalendarAgendaEventRow(event: CalendarEventItem) {
 @Composable
 private fun CalendarAgendaTaskRow(
     task: TaskItem,
+    isDark: Boolean,
     onToggleComplete: () -> Unit,
     onClick: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.65f else 0.35f),
+                shape = RoundedCornerShape(10.dp)
+            )
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
     ) {
@@ -727,7 +1043,7 @@ private fun CalendarAgendaTaskRow(
                     .background(if (task.isCompleted) DoFlowColors.Cobalt else Color.Transparent)
                     .border(
                         width = 1.8.dp,
-                        color = if (task.isCompleted) DoFlowColors.Cobalt else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (task.isCompleted) DoFlowColors.Cobalt else if (isDark) Color(0xFFCBD5E1) else MaterialTheme.colorScheme.onSurfaceVariant,
                         shape = CircleShape
                     )
                     .clickable(onClick = onToggleComplete),
@@ -742,20 +1058,22 @@ private fun CalendarAgendaTaskRow(
                 Text(
                     text = task.title,
                     style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.Medium,
                         textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                     ),
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 val meta = listOfNotNull(
-                    task.dueTime,
-                    task.projectName
+                    task.dueTime?.takeIf { it.isNotBlank() },
+                    task.projectName?.takeIf { it.isNotBlank() }
                 ).joinToString(" • ")
                 if (meta.isNotBlank()) {
                     Text(
                         text = meta,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (isDark) Color(0xFF93C5FD) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

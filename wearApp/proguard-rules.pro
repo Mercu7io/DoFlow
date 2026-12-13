@@ -1,0 +1,4 @@
+-keep class com.redpandaium.doflow.** { *; }
+-dontwarn java.awt.**
+-dontwarn javax.swing.**
+-dontwarn org.slf4j.**
