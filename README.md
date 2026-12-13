@@ -5,31 +5,61 @@
 <h1 align="center">DoFlow</h1>
 
 <p align="center">
-  Your calm, ultra-fast to-do list for <strong>Android</strong> and <strong>Windows</strong> — offline-first, end-to-end encrypted, and synced via self-hosted <a href="https://github.com/OpenTodoApp/OpenTodo">OpenTodo</a>.
+  Your calm, ultra-fast to-do list for <strong>Android</strong>, <strong>Wear OS</strong>, and <strong>Windows</strong> — offline-first, end-to-end encrypted, and synced via self-hosted <a href="https://github.com/OpenTodoApp/OpenTodo">OpenTodo</a>.
 </p>
 
 <p align="center">
   <a href="https://play.google.com/store/apps/details?id=com.redpandaium.doflow">
-    <img alt="Get it on Google Play" src="https://img.shields.io/badge/Google%20Play-Download%20Android-34A853?style=for-the-badge&logo=google-play&logoColor=white" />
+    <img alt="Get it on Google Play" src="https://img.shields.io/badge/Google%20Play-Android%20%26%20Wear%20OS-34A853?style=for-the-badge&logo=google-play&logoColor=white" />
   </a>
   <a href="https://mercu7io.github.io/DoFlow/testers.html">
     <img alt="Join Android Beta" src="https://img.shields.io/badge/Android%20Beta-Join%20Testers-2564CF?style=for-the-badge&logo=android&logoColor=white" />
   </a>
   <a href="https://apps.microsoft.com/detail/9PCXM5GM0BTH">
-    <img alt="Get it on MS Store" src="https://img.shields.io/badge/Windows%20%26%20APK-Latest%20Release-0078D4?style=for-the-badge&logo=windows&logoColor=white" />
+    <img alt="Get it on MS Store" src="https://img.shields.io/badge/Microsoft%20Store-Windows%2010%2F11-0078D4?style=for-the-badge&logo=windows&logoColor=white" />
   </a>
+  <a href="https://github.com/Mercu7io/DoFlow/releases">
+    <img alt="GitHub Releases" src="https://img.shields.io/badge/GitHub-APK%20%7C%20MSI%20%7C%20EXE-181717?style=for-the-badge&logo=github&logoColor=white" />
+  </a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Offline--First-SQLite-0F766E?style=flat-square" alt="Offline-First" />
+  <img src="https://img.shields.io/badge/Security-AES--256--GCM%20E2EE-7C3AED?style=flat-square" alt="E2EE" />
+  <img src="https://img.shields.io/badge/Tracking-Zero%20Telemetry-16A34A?style=flat-square" alt="Zero Telemetry" />
+  <img src="https://img.shields.io/badge/Languages-10%20Supported-2563EB?style=flat-square" alt="10 Languages" />
 </p>
 
 ---
 
-**DoFlow** brings the clean, distraction-free experience of Microsoft To Do to the self-hosted **OpenTodo** ecosystem — keeping your lists, notes, calendars, and focus timers synchronized privately across your phone and PC, even when you are offline.
+**DoFlow** brings the clean, distraction-free experience of Microsoft To Do to the self-hosted **OpenTodo** ecosystem — keeping your lists, notes, calendars, and focus timers synchronized privately across your phone, watch, and PC, even when you are offline.
+
+## Screenshots
+
+### 📱 Android — Clean Lists, Task Details & Pomodoro Focus
+<p align="center">
+  <img src="docs/screenshots/android-showcase.png" alt="DoFlow on Android" width="100%" />
+</p>
+
+### 💻 Windows 10 / 11 — Full Desktop App & Floating Mini-Widget
+<p align="center">
+  <img src="docs/screenshots/windows-showcase.png" alt="DoFlow on Windows" width="100%" />
+</p>
+
+### ⌚ Wear OS — Smart Lists, Wrist Focus Timer & Glanceable Tiles
+<p align="center">
+  <img src="docs/screenshots/wearos-showcase.png" alt="DoFlow on Wear OS" width="100%" />
+</p>
+
+---
 
 ## Get Started
 
 | Platform | Download | Highlights |
 | --- | --- | --- |
 | **Android** | [Google Play Store](https://play.google.com/store/apps/details?id=com.redpandaium.doflow) · [GitHub APK](https://github.com/Mercu7io/DoFlow/releases) | Home screen widget, native Google Calendar view, Focus mode, snoozable reminders ([Closed Beta guide](https://mercu7io.github.io/DoFlow/testers.html)) |
-| **Windows 10 / 11** | [Microsoft Store](https://apps.microsoft.com/detail/9pcxm5gm0bth?hl=en-GB&gl=IL) · [GitHub Releases (`.msi` / `.exe`)](https://github.com/Mercu7io/DoFlow/releases) | Floating always-on-top Mini-Widget (`Ctrl+Shift+Space`), System Tray, keyboard shortcuts |
+| **Wear OS** | [Google Play Store](https://play.google.com/store/apps/details?id=com.redpandaium.doflow) | Standalone & phone-synced watch app, wrist Pomodoro timer, quick-add **Tiles** |
+| **Windows 10 / 11** | [Microsoft Store](https://apps.microsoft.com/detail/9pcxm5gm0bth?hl=en-GB&gl=IL) · [GitHub Releases (`.msi` / `.exe`)](https://github.com/Mercu7io/DoFlow/releases) | Detachable always-on-top Mini-Widget (`Ctrl+Shift+Space`), System Tray, keyboard shortcuts |
 
 ---
 
@@ -41,7 +71,7 @@
 - **Effortless Task Entry** — Write naturally (*"Dentist tomorrow 14:30"* or `!urgent` `#health`) and DoFlow suggests setting the due date and time with one tap, alongside a visual color-coded priority selector and custom recurrence builder.
 - **Fast Mobile Gestures** — Swipe right to complete/reopen tasks, swipe left to delete with a **3-second Undo bar**, or long-press any task to copy just the task or the full checklist (`task + steps`) to your clipboard.
 - **Unified Calendar** — View your scheduled tasks, OpenTodo server calendars, and natively synced **Google / Android phone calendars** from a single clean monthly agenda.
-- **Pomodoro Focus Mode** — Launch a full-screen Focus timer attached to any task with an animated progress ring, quick step checkoff, Focus/Break intervals, and an optional completion chime.
+- **Pomodoro Focus Mode** — Launch a full-screen Focus timer attached to any task (on phone, desktop, or Wear OS) with an animated progress ring, quick step checkoff, Focus/Break intervals, and an optional completion chime.
 - **Attachments with Preview** — Attach links or upload files directly to tasks, preview images and text notes in-app, or save/open them with one tap.
 - **10 Languages & Dark Mode** — English, French, Spanish, German, Italian, Portuguese, Chinese Simplified, Japanese, Hindi, and Arabic (with full RTL support), plus adaptive Light/Dark themes.
 
@@ -50,6 +80,7 @@
 ## Quick Tips
 
 - **Widgets on Android**: Tap the list title on the widget to switch lists cleanly, tap any empty area to jump straight into that list, or tap **+** to capture a task immediately.
+- **Tiles on Wear OS**: Add the **DoFlow Tile** to your watch carousel to see remaining tasks at a glance or jump straight into Focus mode.
 - **Keyboard Shortcuts (Desktop)**: `Ctrl+N` quick-add task · `Ctrl+F` search · `Ctrl+,` settings · `Ctrl+Shift+Space` toggle floating mini-widget.
 - **Support DoFlow**: Optional donate links live inside *Settings* -> *Support DoFlow*.
 
