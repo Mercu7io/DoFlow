@@ -91,9 +91,9 @@ class AuthViewModel(
     }
 
     fun testConnection() {
-        val url = _uiState.value.serverUrl
+        val url = com.redpandaium.doflow.domain.validation.InputValidators.normalizeServerUrl(_uiState.value.serverUrl)
         scope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, healthResult = null, remoteError = null)
+            _uiState.value = _uiState.value.copy(serverUrl = url, isLoading = true, healthResult = null, remoteError = null)
             val result = authRepository.testConnection(url)
             _uiState.value = _uiState.value.copy(isLoading = false, healthResult = result)
         }
@@ -101,16 +101,17 @@ class AuthViewModel(
 
     fun signIn(onSuccess: () -> Unit = {}) {
         val current = _uiState.value
+        val normalizedUrl = com.redpandaium.doflow.domain.validation.InputValidators.normalizeServerUrl(current.serverUrl)
         scope.launch {
-            _uiState.value = current.copy(isLoading = true, validationError = null, remoteError = null)
+            _uiState.value = current.copy(serverUrl = normalizedUrl, isLoading = true, validationError = null, remoteError = null)
             val result = when (current.authMode) {
                 AuthMode.CREDENTIALS -> authRepository.loginWithCredentials(
-                    serverUrl = current.serverUrl,
+                    serverUrl = normalizedUrl,
                     emailOrUsername = current.emailOrUsername,
                     password = current.password
                 )
                 AuthMode.PERSONAL_ACCESS_TOKEN -> authRepository.loginWithPat(
-                    serverUrl = current.serverUrl,
+                    serverUrl = normalizedUrl,
                     token = current.patToken
                 )
             }

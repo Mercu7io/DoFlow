@@ -29,6 +29,7 @@ import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
     private val shellViewModel: MainShellViewModel by inject()
+    private val calendarViewModel: com.redpandaium.doflow.ui.viewmodel.CalendarViewModel by inject()
 
     private val requestNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
@@ -85,6 +86,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleWidgetQuickAddIntent(intent: Intent?) {
+        val openCalendar = intent?.getBooleanExtra(EXTRA_OPEN_CALENDAR, false) == true
+        val calendarDate = intent?.getStringExtra(EXTRA_CALENDAR_DATE)
+        if (openCalendar) {
+            if (!calendarDate.isNullOrBlank()) {
+                calendarViewModel.selectDateIso(calendarDate)
+            }
+            shellViewModel.setShowCalendar(true)
+            return
+        }
+
         val listId = intent?.getStringExtra(EXTRA_WIDGET_LIST_ID)
         val taskId = intent?.getStringExtra(EXTRA_WIDGET_TASK_ID)
         val openListOnly = intent?.getBooleanExtra(EXTRA_WIDGET_OPEN_LIST_ONLY, false) == true
@@ -103,5 +114,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_WIDGET_LIST_ID = "extra_widget_list_id"
         const val EXTRA_WIDGET_TASK_ID = "extra_widget_task_id"
         const val EXTRA_WIDGET_OPEN_LIST_ONLY = "extra_widget_open_list_only"
+        const val EXTRA_OPEN_CALENDAR = "extra_open_calendar"
+        const val EXTRA_CALENDAR_DATE = "extra_calendar_date"
     }
 }

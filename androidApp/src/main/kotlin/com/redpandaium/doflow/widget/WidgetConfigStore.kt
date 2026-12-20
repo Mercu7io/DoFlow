@@ -5,6 +5,7 @@ import com.redpandaium.doflow.domain.model.SmartListType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.ConcurrentHashMap
 
 enum class WidgetFontSize(val wireValue: String, val titleSp: Int, val detailSp: Int) {
     SMALL("small", 14, 11),
@@ -30,16 +31,29 @@ data class WidgetConfig(
 object WidgetConfigStore {
     private const val PREFS_NAME = "doflow_widget_config"
 
+    private val configCache = ConcurrentHashMap<Int, WidgetConfig>()
+    private val calendarOffsetCache = ConcurrentHashMap<Int, Int>()
+
     private val _changeVersion = MutableStateFlow(0)
     val changeVersion: StateFlow<Int> = _changeVersion.asStateFlow()
+
+    private val _calendarChangeVersion = MutableStateFlow(0)
+    val calendarChangeVersion: StateFlow<Int> = _calendarChangeVersion.asStateFlow()
 
     fun notifyChanged() {
         _changeVersion.value += 1
     }
 
+    fun notifyCalendarChanged() {
+        _calendarChangeVersion.value += 1
+    }
+
     fun getConfig(context: Context, appWidgetId: Int): WidgetConfig {
+        if (appWidgetId >= 0) {
+            configCache[appWidgetId]?.let { return it }
+        }
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return WidgetConfig(
+        val loaded = WidgetConfig(
             listId = prefs.getString(keyId(appWidgetId), SmartListType.MY_DAY.stableId)
                 ?: SmartListType.MY_DAY.stableId,
             listTitle = prefs.getString(keyTitle(appWidgetId), null),
@@ -49,20 +63,64 @@ object WidgetConfigStore {
             showTaskDetails = prefs.getBoolean(keyShowDetails(appWidgetId), true),
             overdueOnly = prefs.getBoolean(keyOverdue(appWidgetId), false)
         )
+        if (appWidgetId >= 0) {
+            configCache[appWidgetId] = loaded
+        }
+        return loaded
     }
 
     fun saveConfig(context: Context, appWidgetId: Int, config: WidgetConfig) {
+        val sanitized = config.copy(opacityPercent = config.opacityPercent.coerceIn(15, 100))
+        if (appWidgetId >= 0) {
+            configCache[appWidgetId] = sanitized
+        }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putString(keyId(appWidgetId), config.listId)
-            .putString(keyTitle(appWidgetId), config.listTitle)
-            .putInt(keyOpacity(appWidgetId), config.opacityPercent.coerceIn(15, 100))
-            .putString(keyFontSize(appWidgetId), config.fontSize.wireValue)
-            .putBoolean(keyShowCompleted(appWidgetId), config.showCompleted)
-            .putBoolean(keyShowDetails(appWidgetId), config.showTaskDetails)
-            .putBoolean(keyOverdue(appWidgetId), config.overdueOnly)
-            .commit()
+            .putString(keyId(appWidgetId), sanitized.listId)
+            .putString(keyTitle(appWidgetId), sanitized.listTitle)
+            .putInt(keyOpacity(appWidgetId), sanitized.opacityPercent)
+            .putString(keyFontSize(appWidgetId), sanitized.fontSize.wireValue)
+            .putBoolean(keyShowCompleted(appWidgetId), sanitized.showCompleted)
+            .putBoolean(keyShowDetails(appWidgetId), sanitized.showTaskDetails)
+            .putBoolean(keyOverdue(appWidgetId), sanitized.overdueOnly)
+            .apply()
         notifyChanged()
+    }
+
+    fun getCalendarMonthOffset(context: Context, appWidgetId: Int): Int {
+        if (appWidgetId >= 0) {
+            calendarOffsetCache[appWidgetId]?.let { return it }
+        }
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val offset = prefs.getInt(keyCalOffset(appWidgetId), 0)
+        if (appWidgetId >= 0) {
+            calendarOffsetCache[appWidgetId] = offset
+        }
+        return offset
+    }
+
+    fun stepCalendarMonthOffset(context: Context, appWidgetId: Int, delta: Int): Int {
+        val next = (getCalendarMonthOffset(context, appWidgetId) + delta).coerceIn(-60, 60)
+        if (appWidgetId >= 0) {
+            calendarOffsetCache[appWidgetId] = next
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(keyCalOffset(appWidgetId), next)
+            .apply()
+        notifyCalendarChanged()
+        return next
+    }
+
+    fun resetCalendarMonthOffset(context: Context, appWidgetId: Int) {
+        if (appWidgetId >= 0) {
+            calendarOffsetCache[appWidgetId] = 0
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(keyCalOffset(appWidgetId), 0)
+            .apply()
+        notifyCalendarChanged()
     }
 
     fun saveSelection(
@@ -80,16 +138,9 @@ object WidgetConfigStore {
         )
     }
 
-    fun isOverdueOnly(context: Context, appWidgetId: Int): Boolean =
-        getConfig(context, appWidgetId).overdueOnly
-
-    fun getSelectedListId(context: Context, appWidgetId: Int): String =
-        getConfig(context, appWidgetId).listId
-
-    fun getSelectedListTitle(context: Context, appWidgetId: Int): String? =
-        getConfig(context, appWidgetId).listTitle
-
     fun removeSelection(context: Context, appWidgetId: Int) {
+        configCache.remove(appWidgetId)
+        calendarOffsetCache.remove(appWidgetId)
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .remove(keyId(appWidgetId))
@@ -99,7 +150,8 @@ object WidgetConfigStore {
             .remove(keyShowCompleted(appWidgetId))
             .remove(keyShowDetails(appWidgetId))
             .remove(keyOverdue(appWidgetId))
-            .commit()
+            .remove(keyCalOffset(appWidgetId))
+            .apply()
         notifyChanged()
     }
 
@@ -110,4 +162,5 @@ object WidgetConfigStore {
     private fun keyShowCompleted(appWidgetId: Int) = "widget_show_completed_$appWidgetId"
     private fun keyShowDetails(appWidgetId: Int) = "widget_show_details_$appWidgetId"
     private fun keyOverdue(appWidgetId: Int) = "widget_overdue_only_$appWidgetId"
+    private fun keyCalOffset(appWidgetId: Int) = "widget_cal_month_offset_$appWidgetId"
 }

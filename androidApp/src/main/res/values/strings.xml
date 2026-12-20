@@ -2,4 +2,8 @@
 <resources>
     <string name="android_app_name">DoFlow</string>
     <string name="android_widget_desc">Quick view and add tasks for any DoFlow list</string>
+    <string name="android_calendar_widget_label">DoFlow Calendar</string>
+    <string name="android_calendar_widget_desc">Monthly calendar overview with scheduled DoFlow tasks and device calendar indicators.</string>
+    <string name="android_schedule_widget_label">DoFlow Schedule</string>
+    <string name="android_schedule_widget_desc">Chronological upcoming tasks and calendar events grouped by date.</string>
 </resources>

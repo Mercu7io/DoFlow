@@ -3,7 +3,6 @@ package com.redpandaium.doflow.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +32,6 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -60,7 +58,6 @@ import com.redpandaium.doflow.data.repository.ProjectRepository
 import com.redpandaium.doflow.data.repository.SettingsRepository
 import com.redpandaium.doflow.data.repository.TaskRepository
 import com.redpandaium.doflow.data.sync.DeltaSyncEngine
-import com.redpandaium.doflow.domain.model.AppThemeMode
 import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.TaskItem
 import com.redpandaium.doflow.domain.model.TaskListSelection
@@ -73,13 +70,14 @@ import com.redpandaium.doflow.resources.smart_important
 import com.redpandaium.doflow.resources.smart_my_day
 import com.redpandaium.doflow.resources.smart_planned
 import com.redpandaium.doflow.resources.smart_tasks
-import com.redpandaium.doflow.resources.steps_progress_fmt
 import com.redpandaium.doflow.resources.widget_empty
 import com.redpandaium.doflow.resources.widget_quick_add
 import com.redpandaium.doflow.resources.widget_refresh
 import com.redpandaium.doflow.resources.widget_settings_title
 import com.redpandaium.doflow.resources.widget_switch_list_cd
 import com.redpandaium.doflow.util.DateHelpers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import org.jetbrains.compose.resources.getString
 import org.koin.core.context.GlobalContext
 
@@ -97,29 +95,39 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
             GlanceAppWidgetManager(context).getAppWidgetId(id)
         }.getOrDefault(-1)
 
-        val initialConfig = if (appWidgetId >= 0) {
-            WidgetConfigStore.getConfig(context, appWidgetId)
-        } else {
-            WidgetConfig()
+        val (initialConfig, initialSettings, stringsBundle) = coroutineScope {
+            val cfg = if (appWidgetId >= 0) WidgetConfigStore.getConfig(context, appWidgetId) else WidgetConfig()
+            val settingsDeferred = async { settingsRepository.getSettings() }
+            val emptyDeferred = async { getString(Res.string.widget_empty) }
+            val refreshDeferred = async { getString(Res.string.widget_refresh) }
+            val quickAddDeferred = async { getString(Res.string.widget_quick_add) }
+            val switchListDeferred = async { getString(Res.string.widget_switch_list_cd) }
+            val settingsDescDeferred = async { getString(Res.string.widget_settings_title) }
+            val todayDeferred = async { getString(Res.string.due_today) }
+            val tomorrowDeferred = async { getString(Res.string.due_tomorrow) }
+            Triple(
+                cfg,
+                settingsDeferred.await(),
+                WidgetStaticStrings(
+                    emptyText = emptyDeferred.await(),
+                    refreshDesc = refreshDeferred.await(),
+                    quickAddDesc = quickAddDeferred.await(),
+                    switchListDesc = switchListDeferred.await(),
+                    settingsDesc = settingsDescDeferred.await(),
+                    todayLabel = todayDeferred.await(),
+                    tomorrowLabel = tomorrowDeferred.await()
+                )
+            )
         }
 
-        val initialSettings = settingsRepository.getSettings()
-        val initialIsDark = resolveIsDark(context, initialSettings.themeMode)
+        val initialIsDark = WidgetThemeAndHelpers.resolveIsDark(context, initialSettings.themeMode)
         val initialListTitle = resolveLocalizedTitle(initialConfig.listId, projectRepository)
-        val emptyText = getString(Res.string.widget_empty)
-        val refreshDesc = getString(Res.string.widget_refresh)
-        val quickAddDesc = getString(Res.string.widget_quick_add)
-        val switchListDesc = getString(Res.string.widget_switch_list_cd)
-        val settingsDesc = getString(Res.string.widget_settings_title)
-        val todayLabel = getString(Res.string.due_today)
-        val tomorrowLabel = getString(Res.string.due_tomorrow)
-
         val initialTasks = loadWidgetTasks(
             taskRepository = taskRepository,
             config = initialConfig,
             userId = authRepository.session.value?.user?.id,
-            todayLabel = todayLabel,
-            tomorrowLabel = tomorrowLabel
+            todayLabel = stringsBundle.todayLabel,
+            tomorrowLabel = stringsBundle.tomorrowLabel
         )
 
         provideContent {
@@ -128,8 +136,11 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
             var isDark by remember { mutableStateOf(initialIsDark) }
             var listTitle by remember { mutableStateOf(initialListTitle) }
             var tasks by remember { mutableStateOf(initialTasks) }
+            var lastSeenVersion by remember { mutableStateOf(changeVersion) }
 
             LaunchedEffect(changeVersion) {
+                if (changeVersion == lastSeenVersion) return@LaunchedEffect
+                lastSeenVersion = changeVersion
                 val updatedConfig = if (appWidgetId >= 0) {
                     WidgetConfigStore.getConfig(context, appWidgetId)
                 } else {
@@ -137,14 +148,14 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
                 }
                 val currentSettings = settingsRepository.getSettings()
                 config = updatedConfig
-                isDark = resolveIsDark(context, currentSettings.themeMode)
+                isDark = WidgetThemeAndHelpers.resolveIsDark(context, currentSettings.themeMode)
                 listTitle = resolveLocalizedTitle(updatedConfig.listId, projectRepository)
                 tasks = loadWidgetTasks(
                     taskRepository = taskRepository,
                     config = updatedConfig,
                     userId = authRepository.session.value?.user?.id,
-                    todayLabel = todayLabel,
-                    tomorrowLabel = tomorrowLabel
+                    todayLabel = stringsBundle.todayLabel,
+                    tomorrowLabel = stringsBundle.tomorrowLabel
                 )
             }
 
@@ -155,22 +166,11 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
                     isDark = isDark,
                     listTitle = listTitle,
                     tasks = tasks,
-                    emptyText = emptyText,
-                    refreshDesc = refreshDesc,
-                    quickAddDesc = quickAddDesc,
-                    switchListDesc = switchListDesc,
-                    settingsDesc = settingsDesc,
+                    strings = stringsBundle,
                     context = context
                 )
             }
         }
-    }
-
-    private fun resolveIsDark(context: Context, themeMode: AppThemeMode): Boolean = when (themeMode) {
-        AppThemeMode.DARK -> true
-        AppThemeMode.LIGHT -> false
-        AppThemeMode.SYSTEM ->
-            (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
 
     private suspend fun loadWidgetTasks(
@@ -196,41 +196,12 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
 
         return filtered.map { task ->
             val details = if (config.showTaskDetails) {
-                buildTaskDetails(task, showProjectBadge, todayLabel, tomorrowLabel)
+                WidgetThemeAndHelpers.formatTaskDetailsFast(task, showProjectBadge, todayLabel, tomorrowLabel)
             } else {
                 ""
             }
-            WidgetTaskRowModel(
-                task = task,
-                detailsText = details
-            )
+            WidgetTaskRowModel(task = task, detailsText = details)
         }
-    }
-
-    private suspend fun buildTaskDetails(
-        task: TaskItem,
-        showProjectBadge: Boolean,
-        todayLabel: String,
-        tomorrowLabel: String
-    ): String {
-        val parts = mutableListOf<String>()
-        val projectName = task.projectName
-        if (showProjectBadge && !projectName.isNullOrBlank()) {
-            parts.add(projectName)
-        }
-        if (task.totalSteps > 0) {
-            parts.add(getString(Res.string.steps_progress_fmt, task.completedSteps, task.totalSteps))
-        }
-        val dueDate = task.dueDate
-        if (!dueDate.isNullOrBlank()) {
-            val dueText = when {
-                DateHelpers.isToday(dueDate) -> todayLabel
-                DateHelpers.isTomorrow(dueDate) -> tomorrowLabel
-                else -> dueDate
-            }
-            parts.add(if (task.dueTime != null) "$dueText ${task.dueTime}" else dueText)
-        }
-        return parts.joinToString(" • ")
     }
 
     private suspend fun resolveLocalizedTitle(
@@ -248,6 +219,16 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
     }
 }
 
+private data class WidgetStaticStrings(
+    val emptyText: String,
+    val refreshDesc: String,
+    val quickAddDesc: String,
+    val switchListDesc: String,
+    val settingsDesc: String,
+    val todayLabel: String,
+    val tomorrowLabel: String
+)
+
 private data class WidgetTaskRowModel(
     val task: TaskItem,
     val detailsText: String
@@ -260,25 +241,10 @@ private fun WidgetBody(
     isDark: Boolean,
     listTitle: String,
     tasks: List<WidgetTaskRowModel>,
-    emptyText: String,
-    refreshDesc: String,
-    quickAddDesc: String,
-    switchListDesc: String,
-    settingsDesc: String,
+    strings: WidgetStaticStrings,
     context: Context
 ) {
-    val bodyAlpha = (config.opacityPercent.coerceIn(15, 100)) / 100f
-    val headerAlpha = (bodyAlpha + 0.14f).coerceIn(0.35f, 0.98f)
-
-    val cardBg = if (isDark) Color(0xFF1A1C20).copy(alpha = bodyAlpha) else Color(0xFFFFFFFF).copy(alpha = bodyAlpha)
-    val headerBg = if (isDark) Color(0xFF282B30).copy(alpha = headerAlpha) else Color(0xFFEEF2F7).copy(alpha = headerAlpha)
-    val primaryText = if (isDark) Color(0xFFF3F4F6) else Color(0xFF181A1E)
-    val secondaryText = if (isDark) Color(0xFFA1A6B0) else Color(0xFF5F6368)
-    val dividerColor = if (isDark) Color(0x36FFFFFF) else Color(0x22000000)
-    val accentColor = if (isDark) Color(0xFF6BA5FF) else Color(0xFF2564CF)
-    val starActiveColor = Color(0xFFEC4899)
-    val urgentColor = Color(0xFFEF4444)
-    val highColor = Color(0xFFF59E0B)
+    val palette = WidgetThemeAndHelpers.buildPalette(isDark, config.opacityPercent)
 
     val openListIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -312,14 +278,13 @@ private fun WidgetBody(
         modifier = GlanceModifier
             .fillMaxSize()
             .cornerRadius(18.dp)
-            .background(ColorProvider(cardBg))
+            .background(ColorProvider(palette.cardBg))
             .clickable(actionStartActivity(openListIntent))
     ) {
-        // MS To Do Style Top Bar: [Mini Logo + Current List v] + [Blank opens list] + Refresh + Quick Add + Settings Gear
         Row(
             modifier = GlanceModifier
                 .fillMaxWidth()
-                .background(ColorProvider(headerBg))
+                .background(ColorProvider(palette.headerBg))
                 .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
@@ -339,14 +304,14 @@ private fun WidgetBody(
             ) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_widget_app_logo),
-                    contentDescription = switchListDesc,
+                    contentDescription = strings.switchListDesc,
                     modifier = GlanceModifier.size(22.dp)
                 )
                 Spacer(modifier = GlanceModifier.width(8.dp))
                 Text(
                     text = listTitle,
                     style = TextStyle(
-                        color = ColorProvider(primaryText),
+                        color = ColorProvider(palette.primaryText),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     ),
@@ -356,8 +321,8 @@ private fun WidgetBody(
                     Spacer(modifier = GlanceModifier.width(4.dp))
                     Image(
                         provider = ImageProvider(R.drawable.ic_widget_chevron_down),
-                        contentDescription = switchListDesc,
-                        colorFilter = ColorFilter.tint(ColorProvider(secondaryText)),
+                        contentDescription = strings.switchListDesc,
+                        colorFilter = ColorFilter.tint(ColorProvider(palette.secondaryText)),
                         modifier = GlanceModifier.size(16.dp)
                     )
                 }
@@ -379,8 +344,8 @@ private fun WidgetBody(
             ) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_widget_refresh),
-                    contentDescription = refreshDesc,
-                    colorFilter = ColorFilter.tint(ColorProvider(primaryText)),
+                    contentDescription = strings.refreshDesc,
+                    colorFilter = ColorFilter.tint(ColorProvider(palette.primaryText)),
                     modifier = GlanceModifier.size(18.dp)
                 )
             }
@@ -394,8 +359,8 @@ private fun WidgetBody(
             ) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_widget_add),
-                    contentDescription = quickAddDesc,
-                    colorFilter = ColorFilter.tint(ColorProvider(primaryText)),
+                    contentDescription = strings.quickAddDesc,
+                    colorFilter = ColorFilter.tint(ColorProvider(palette.primaryText)),
                     modifier = GlanceModifier.size(20.dp)
                 )
             }
@@ -410,8 +375,8 @@ private fun WidgetBody(
                 ) {
                     Image(
                         provider = ImageProvider(R.drawable.ic_widget_settings),
-                        contentDescription = settingsDesc,
-                        colorFilter = ColorFilter.tint(ColorProvider(primaryText)),
+                        contentDescription = strings.settingsDesc,
+                        colorFilter = ColorFilter.tint(ColorProvider(palette.primaryText)),
                         modifier = GlanceModifier.size(18.dp)
                     )
                 }
@@ -422,7 +387,7 @@ private fun WidgetBody(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(ColorProvider(dividerColor))
+                .background(ColorProvider(palette.dividerColor))
         ) {}
 
         if (tasks.isEmpty()) {
@@ -434,9 +399,9 @@ private fun WidgetBody(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = emptyText,
+                    text = strings.emptyText,
                     style = TextStyle(
-                        color = ColorProvider(secondaryText),
+                        color = ColorProvider(palette.secondaryText),
                         fontSize = config.fontSize.titleSp.sp
                     )
                 )
@@ -457,9 +422,9 @@ private fun WidgetBody(
                         data = Uri.parse("doflow://widget/task/${config.listId}/${task.id}")
                     }
                     val circleTint = when {
-                        task.priority == 1 -> urgentColor
-                        task.priority == 2 -> highColor
-                        else -> secondaryText
+                        task.priority == 1 -> palette.urgentColor
+                        task.priority == 2 -> palette.highColor
+                        else -> palette.secondaryText
                     }
 
                     Column(modifier = GlanceModifier.fillMaxWidth()) {
@@ -504,7 +469,7 @@ private fun WidgetBody(
                                 Text(
                                     text = task.title,
                                     style = TextStyle(
-                                        color = ColorProvider(if (task.isCompleted) secondaryText else primaryText),
+                                        color = ColorProvider(if (task.isCompleted) palette.secondaryText else palette.primaryText),
                                         fontSize = config.fontSize.titleSp.sp,
                                         textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null
                                     ),
@@ -515,7 +480,7 @@ private fun WidgetBody(
                                         text = item.detailsText,
                                         style = TextStyle(
                                             color = ColorProvider(
-                                                if (DateHelpers.isOverdue(task.dueDate, task.isCompleted)) urgentColor else secondaryText
+                                                if (DateHelpers.isOverdue(task.dueDate, task.isCompleted)) palette.urgentColor else palette.secondaryText
                                             ),
                                             fontSize = config.fontSize.detailSp.sp
                                         ),
@@ -543,7 +508,7 @@ private fun WidgetBody(
                                     ),
                                     contentDescription = null,
                                     colorFilter = ColorFilter.tint(
-                                        ColorProvider(if (isImportant) starActiveColor else secondaryText.copy(alpha = 0.72f))
+                                        ColorProvider(if (isImportant) palette.starActiveColor else palette.secondaryText.copy(alpha = 0.72f))
                                     ),
                                     modifier = GlanceModifier.size(18.dp)
                                 )
@@ -560,7 +525,7 @@ private fun WidgetBody(
                                     modifier = GlanceModifier
                                         .fillMaxWidth()
                                         .height(1.dp)
-                                        .background(ColorProvider(dividerColor))
+                                        .background(ColorProvider(palette.dividerColor))
                                 ) {}
                             }
                         }
@@ -595,7 +560,11 @@ class ToggleTaskWidgetAction : ActionCallback {
         if (completedNow && settingsRepo.getSettings().completionSoundEnabled) {
             sound.playCompletionChime()
         }
-        DoFlowApplication.refreshWidgetsSuspend(context)
+        // Refresh widgets cleanly without double-triggering the active Glance session
+        WidgetConfigStore.notifyChanged()
+        DoFlowApplication.markDirectWidgetRefresh()
+        DoFlowGlanceWidget().update(context.applicationContext, glanceId)
+        DoFlowApplication.refreshCalendarAndScheduleWidgetsAsync(context, excludeListGlanceId = glanceId)
     }
 }
 
@@ -605,7 +574,10 @@ class ToggleImportantWidgetAction : ActionCallback {
         val taskId = parameters[WidgetTaskIdKey] ?: return
         val taskRepo = GlobalContext.get().get<TaskRepository>()
         taskRepo.toggleImportant(taskId)
-        DoFlowApplication.refreshWidgetsSuspend(context)
+        WidgetConfigStore.notifyChanged()
+        DoFlowApplication.markDirectWidgetRefresh()
+        DoFlowGlanceWidget().update(context.applicationContext, glanceId)
+        DoFlowApplication.refreshCalendarAndScheduleWidgetsAsync(context, excludeListGlanceId = glanceId)
     }
 }
 

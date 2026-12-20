@@ -205,10 +205,12 @@ object InputValidators {
 
     fun normalizeServerUrl(rawUrl: String): String {
         val trimmed = rawUrl.trim().trimEnd('/')
-        return if (trimmed.endsWith("/api/v1", ignoreCase = true)) {
-            trimmed.dropLast("/api/v1".length)
+        if (trimmed.isEmpty()) return ""
+        val withScheme = if (trimmed.contains("://")) trimmed else "https://$trimmed"
+        return if (withScheme.endsWith("/api/v1", ignoreCase = true)) {
+            withScheme.dropLast("/api/v1".length).trimEnd('/')
         } else {
-            trimmed
+            withScheme
         }
     }
 

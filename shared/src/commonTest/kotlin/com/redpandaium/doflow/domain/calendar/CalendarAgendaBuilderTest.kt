@@ -41,17 +41,26 @@ class CalendarAgendaBuilderTest {
     }
 
     @Test
-    fun buildTimelineDays_coversNearbyWindowAndActiveOutOfRangeDays() {
+    fun buildTimelineDays_skipsEmptyDaysAndHasNoFifteenDayLimit() {
         val anchor = LocalDate(2026, 12, 12)
-        val today = LocalDate(2026, 12, 13)
+        val jan = LocalDate(2027, 1, 15)
+        val farFuture = LocalDate(2028, 6, 20)
         val tasks = listOf(
-            TaskItem(id = "t_jan", title = "New Year Review", dueDate = "2027-01-15", createdAt = 1L, updatedAt = 1L)
+            TaskItem(id = "t_far", title = "Long-range Goal", dueDate = farFuture.toString(), createdAt = 3L, updatedAt = 3L),
+            TaskItem(id = "t_anchor", title = "Start Sprint", dueDate = anchor.toString(), createdAt = 1L, updatedAt = 1L),
+            TaskItem(id = "t_jan", title = "New Year Review", dueDate = jan.toString(), createdAt = 2L, updatedAt = 2L)
         )
-        val timeline = CalendarAgendaBuilder.buildTimelineDays(anchor, today, tasks, emptyList())
-        assertTrue(timeline.any { it.date == anchor })
-        assertTrue(timeline.any { it.date == today })
-        assertTrue(timeline.any { it.date == LocalDate(2027, 1, 15) })
-        assertEquals(timeline.map { it.date }, timeline.map { it.date }.sorted())
+        val timeline = CalendarAgendaBuilder.buildTimelineDays(tasks, emptyList())
+        assertEquals(listOf(anchor, jan, farFuture), timeline.map { it.date })
+        assertTrue(timeline.all { it.entries.isNotEmpty() })
+
+        // Selecting an empty date jumps straight to the next date with a task/event
+        assertEquals(jan, CalendarAgendaBuilder.resolveTargetDayForSelection(LocalDate(2026, 12, 13), timeline))
+        assertEquals(farFuture, CalendarAgendaBuilder.resolveTargetDayForSelection(LocalDate(2027, 2, 1), timeline))
+        // After all active days falls back to the last available active day
+        assertEquals(farFuture, CalendarAgendaBuilder.resolveTargetDayForSelection(LocalDate(2030, 1, 1), timeline))
+        // Empty agenda yields null
+        assertNull(CalendarAgendaBuilder.resolveTargetDayForSelection(anchor, emptyList()))
         assertNull(CalendarAgendaBuilder.normalizeTime("not-a-time"))
     }
 }

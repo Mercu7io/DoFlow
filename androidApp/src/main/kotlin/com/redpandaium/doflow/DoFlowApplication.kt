@@ -38,6 +38,10 @@ class DoFlowApplication : Application() {
         ensureKoinStarted(this)
         scheduleBackgroundSync()
         TaskReminderWorker.schedulePeriodicCheck(this)
+        appScope.launch {
+            runCatching { TaskReminderWorker.ensureChannel(this@DoFlowApplication) }
+            runCatching { TaskReminderWorker.deliverDueRemindersAndReschedule(this@DoFlowApplication) }
+        }
         observeTasksForWidgetRefresh()
         observeNetworkConnectivity()
         observeCompanionSyncToWatch()
@@ -88,20 +92,15 @@ class DoFlowApplication : Application() {
     private fun observeTasksForWidgetRefresh() {
         val taskRepo = GlobalContext.get().get<com.redpandaium.doflow.data.repository.TaskRepository>()
         appScope.launch {
-            taskRepo.observeAnyChangeSignal().debounce(400L).collect {
-                WidgetConfigStore.notifyChanged()
-                runCatching { DoFlowGlanceWidget().updateAll(this@DoFlowApplication) }
-                val upcoming = runCatching {
-                    taskRepo.getTasksWithPendingReminders()
-                        .mapNotNull { it.reminderAt }
-                        .filter { it >= currentEpochMillis() - 60_000L }
-                        .minOrNull()
-                }.getOrNull()
-                if (upcoming != null) {
-                    TaskReminderWorker.scheduleNextReminder(
-                        this@DoFlowApplication,
-                        (upcoming - currentEpochMillis()).coerceAtLeast(1_000L)
-                    )
+            taskRepo.observeAnyChangeSignal().debounce(50L).collect {
+                val elapsed = currentEpochMillis() - lastDirectWidgetUpdateAtMs.get()
+                if (elapsed !in 0L..350L) {
+                    WidgetConfigStore.notifyChanged()
+                    runCatching { DoFlowGlanceWidget().updateAll(this@DoFlowApplication) }
+                    refreshCalendarAndScheduleWidgetsSuspend(this@DoFlowApplication)
+                }
+                runCatching {
+                    TaskReminderWorker.scheduleNextFromDatabase(this@DoFlowApplication)
                 }
             }
         }
@@ -132,8 +131,55 @@ class DoFlowApplication : Application() {
             }
         }
 
+        private val lastDirectWidgetUpdateAtMs = java.util.concurrent.atomic.AtomicLong(0L)
+
+        fun markDirectWidgetRefresh() {
+            lastDirectWidgetUpdateAtMs.set(currentEpochMillis())
+        }
+
+        fun refreshCalendarAndScheduleWidgetsAsync(
+            context: Context,
+            excludeListGlanceId: androidx.glance.GlanceId? = null,
+            excludeScheduleGlanceId: androidx.glance.GlanceId? = null
+        ) {
+            val appCtx = context.applicationContext
+            (appCtx as? DoFlowApplication)?.appScope?.launch {
+                val mgr = runCatching { GlanceAppWidgetManager(appCtx) }.getOrNull()
+                if (excludeListGlanceId != null && mgr != null) {
+                    runCatching {
+                        val listIds = mgr.getGlanceIds(DoFlowGlanceWidget::class.java)
+                        for (gid in listIds) {
+                            if (gid != excludeListGlanceId) {
+                                runCatching { DoFlowGlanceWidget().update(appCtx, gid) }
+                            }
+                        }
+                    }
+                }
+                if (excludeScheduleGlanceId != null && mgr != null) {
+                    runCatching { DoFlowGlanceWidget().updateAll(appCtx) }
+                    runCatching { com.redpandaium.doflow.widget.DoFlowCalendarWidget().updateAll(appCtx) }
+                    runCatching {
+                        val scheduleIds = mgr.getGlanceIds(com.redpandaium.doflow.widget.DoFlowScheduleWidget::class.java)
+                        for (gid in scheduleIds) {
+                            if (gid != excludeScheduleGlanceId) {
+                                runCatching { com.redpandaium.doflow.widget.DoFlowScheduleWidget().update(appCtx, gid) }
+                            }
+                        }
+                    }
+                } else {
+                    refreshCalendarAndScheduleWidgetsSuspend(appCtx)
+                }
+            }
+        }
+
+        suspend fun refreshCalendarAndScheduleWidgetsSuspend(appCtx: Context) {
+            runCatching { com.redpandaium.doflow.widget.DoFlowCalendarWidget().updateAll(appCtx) }
+            runCatching { com.redpandaium.doflow.widget.DoFlowScheduleWidget().updateAll(appCtx) }
+        }
+
         fun refreshWidgetsAsync(context: Context, appWidgetId: Int = -1) {
             val appCtx = context.applicationContext
+            markDirectWidgetRefresh()
             WidgetConfigStore.notifyChanged()
             (appCtx as? DoFlowApplication)?.appScope?.launch {
                 refreshWidgetsSuspend(appCtx, appWidgetId)
@@ -142,6 +188,7 @@ class DoFlowApplication : Application() {
 
         suspend fun refreshWidgetsSuspend(context: Context, appWidgetId: Int = -1) {
             val appCtx = context.applicationContext
+            markDirectWidgetRefresh()
             WidgetConfigStore.notifyChanged()
             val updatedSpecific = if (appWidgetId >= 0) {
                 runCatching {
@@ -155,6 +202,7 @@ class DoFlowApplication : Application() {
             if (!updatedSpecific) {
                 runCatching { DoFlowGlanceWidget().updateAll(appCtx) }
             }
+            refreshCalendarAndScheduleWidgetsSuspend(appCtx)
         }
     }
 }
@@ -167,7 +215,9 @@ class DeltaSyncWorker(
         DoFlowApplication.ensureKoinStarted(applicationContext)
         val syncEngine = GlobalContext.get().get<DeltaSyncEngine>()
         val ok = syncEngine.syncNow(forceFullResync = false)
+        WidgetConfigStore.notifyChanged()
         runCatching { DoFlowGlanceWidget().updateAll(applicationContext) }
+        DoFlowApplication.refreshCalendarAndScheduleWidgetsSuspend(applicationContext)
         return if (ok) Result.success() else Result.retry()
     }
 }

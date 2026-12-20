@@ -30,9 +30,9 @@ class ReminderActionReceiver : BroadcastReceiver() {
                 val nextAt = currentEpochMillis() + snoozeMs
                 runBlocking {
                     taskRepo.snoozeTaskReminder(taskId, nextAt)
+                    TaskReminderWorker.scheduleNextFromDatabase(appContext)
                     DoFlowApplication.refreshWidgetsSuspend(appContext)
                 }
-                TaskReminderWorker.scheduleNextReminder(appContext, snoozeMs)
                 NotificationManagerCompat.from(appContext).cancel(notifId)
             } finally {
                 pendingResult.finish()
