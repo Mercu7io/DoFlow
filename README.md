@@ -57,7 +57,7 @@
 
 | Platform | Download | Highlights |
 | --- | --- | --- |
-| **Android** | [Google Play Store](https://play.google.com/store/apps/details?id=com.redpandaium.doflow) · [GitHub APK](https://github.com/Mercu7io/DoFlow/releases) | Home screen widget, native Google Calendar view, Focus mode, snoozable reminders ([Closed Beta guide](https://mercu7io.github.io/DoFlow/testers.html)) |
+| **Android** | [Google Play Store](https://play.google.com/store/apps/details?id=com.redpandaium.doflow) · [GitHub APK](https://github.com/Mercu7io/DoFlow/releases) | 3 home screen widgets (List, Calendar & Schedule), native Google Calendar view, Focus mode, reliable snoozable reminders ([Closed Beta guide](https://mercu7io.github.io/DoFlow/testers.html)) |
 | **Wear OS (Galaxy Watch)** | [Google Play Store](https://play.google.com/store/apps/details?id=com.redpandaium.doflow) · [GitHub APK](https://github.com/Mercu7io/DoFlow/releases) | *My Day* & Lists on wrist, Voice/Keyboard quick add, Focus Pomodoro timer, Tile & Complication, phone companion sync |
 | **Windows 10 / 11** | [Microsoft Store](https://apps.microsoft.com/detail/9pcxm5gm0bth?hl=en-GB&gl=IL) · [GitHub Releases (`.msi` / `.exe`)](https://github.com/Mercu7io/DoFlow/releases) | Floating always-on-top Mini-Widget (`Ctrl+Shift+Space`), System Tray, keyboard shortcuts |
 
@@ -70,7 +70,8 @@
 - **Smart Views & Custom Lists** — Built-in *My Day*, *Important*, *Planned*, *Assigned to me*, and *Inbox*, alongside color-coded lists, nested sublists, collapsible Sections, **Board (Kanban)** view, and Saved Views.
 - **Effortless Task Entry** — Write naturally (*"Dentist tomorrow 14:30"* or `!urgent` `#health`) and DoFlow suggests setting the due date and time with one tap, alongside a visual color-coded priority selector and custom recurrence builder.
 - **Fast Mobile Gestures** — Swipe right to complete/reopen tasks, swipe left to delete with a **3-second Undo bar**, or long-press any task to copy just the task or the full checklist (`task + steps`) to your clipboard.
-- **Unified Calendar** — View your scheduled tasks, OpenTodo server calendars, and natively synced **Google / Android phone calendars** from a single clean monthly agenda.
+- **Unified Calendar** — View your scheduled tasks, OpenTodo server calendars, and natively synced **Google / Android phone calendars** in a clean monthly agenda with continuous scrolling across all future dates (empty days are skipped automatically).
+- **Reliable Reminders & Smart Sign-In** — Doze-safe Android reminder notifications (`AlarmManager` + reboot recovery) with 15m/1h snooze actions, faster Windows tray alerts, and automatic `https://` prefixing when entering your server address.
 - **Pomodoro Focus Mode** — Launch a full-screen Focus timer attached to any task (on phone, desktop, or Wear OS) with an animated progress ring, quick step checkoff, Focus/Break intervals, and an optional completion chime.
 - **Attachments with Preview** — Attach links or upload files directly to tasks, preview images and text notes in-app, or save/open them with one tap.
 - **10 Languages & Dark Mode** — English, French, Spanish, German, Italian, Portuguese, Chinese Simplified, Japanese, Hindi, and Arabic (with full RTL support), plus adaptive Light/Dark themes.
@@ -79,7 +80,7 @@
 
 ## Quick Tips
 
-- **Widgets on Android**: Tap the list title on the widget to switch lists cleanly, tap any empty area to jump straight into that list, or tap **+** to capture a task immediately.
+- **Widgets on Android**: Choose from three fast home screen widgets — **List** (tap the title to switch lists, empty area to open, or **+** to quick-add), **Calendar** (monthly overview with task/event dots and month navigation), and **Schedule** (continuous tasks-by-date agenda with interactive checkboxes).
 - **Tiles on Wear OS**: Add the **DoFlow Tile** to your watch carousel to see remaining tasks at a glance or jump straight into Focus mode.
 - **Keyboard Shortcuts (Desktop)**: `Ctrl+N` quick-add task · `Ctrl+F` search · `Ctrl+,` settings · `Ctrl+Shift+Space` toggle floating mini-widget.
 - **Support DoFlow**: Optional donate links live inside *Settings* -> *Support DoFlow*.
