@@ -24,7 +24,7 @@ if ([string]::IsNullOrWhiteSpace($Version) -and (Test-Path $versionPropsPath)) {
 }
 if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "1.0.0" }
 
-$gradleArgs = @(":androidApp:assembleRelease", ":androidApp:bundleRelease", ":desktopApp:packageExe", ":desktopApp:packageMsi", "--no-daemon")
+$gradleArgs = @(":androidApp:assembleRelease", ":androidApp:bundleRelease", ":wearApp:assembleRelease", ":wearApp:bundleRelease", ":desktopApp:packageExe", ":desktopApp:packageMsi", "--no-daemon")
 if ($SkipVersionBump) { $gradleArgs += "-PskipVersionBump" }
 
 Push-Location $RepoRoot
@@ -41,9 +41,27 @@ try {
 }
 
 Write-Host ""
-Write-Host "Release artifacts ready:"
-Write-Host "  Android APK : $RepoRoot\androidApp\build\outputs\apk\release\androidApp-release.apk"
-Write-Host "  Android AAB : $RepoRoot\androidApp\build\outputs\bundle\release\androidApp-release.aab"
-Write-Host "  Windows MSIX: $RepoRoot\desktopApp\packaging\msix\out\DoFlow-$Version-x64.msix"
-Write-Host "  Windows EXE : $RepoRoot\desktopApp\build\compose\binaries\main\exe\"
-Write-Host "  Windows MSI : $RepoRoot\desktopApp\build\compose\binaries\main\msi\"
+$rootLinks = @(
+    @{ Src = "$RepoRoot\androidApp\build\outputs\apk\release\androidApp-release.apk"; Dst = "$RepoRoot\DoFlow.apk" },
+    @{ Src = "$RepoRoot\androidApp\build\outputs\bundle\release\androidApp-release.aab"; Dst = "$RepoRoot\DoFlow.aab" },
+    @{ Src = "$RepoRoot\wearApp\build\outputs\apk\release\wearApp-release.apk"; Dst = "$RepoRoot\DoFlow-Wear.apk" },
+    @{ Src = "$RepoRoot\wearApp\build\outputs\bundle\release\wearApp-release.aab"; Dst = "$RepoRoot\DoFlow-Wear.aab" },
+    @{ Src = (Get-ChildItem "$RepoRoot\desktopApp\build\compose\binaries\main\msi\*.msi" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName); Dst = "$RepoRoot\DoFlow.msi" },
+    @{ Src = (Get-ChildItem "$RepoRoot\desktopApp\build\compose\binaries\main\exe\*.exe" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName); Dst = "$RepoRoot\DoFlow.exe" },
+    @{ Src = "$RepoRoot\desktopApp\packaging\msix\out\DoFlow-$Version-x64.msix"; Dst = "$RepoRoot\DoFlow.msix" }
+)
+foreach ($link in $rootLinks) {
+    if ($link.Src -and (Test-Path $link.Src)) {
+        Remove-Item $link.Dst -Force -ErrorAction SilentlyContinue
+        try { New-Item -ItemType HardLink -Path $link.Dst -Target $link.Src | Out-Null } catch { Copy-Item $link.Src -Destination $link.Dst -Force }
+    }
+}
+
+Write-Host "Release artifacts ready (and linked at repo root):"
+Write-Host "  Android APK : $RepoRoot\DoFlow.apk"
+Write-Host "  Android AAB : $RepoRoot\DoFlow.aab"
+Write-Host "  Wear OS APK : $RepoRoot\DoFlow-Wear.apk"
+Write-Host "  Wear OS AAB : $RepoRoot\DoFlow-Wear.aab"
+Write-Host "  Windows MSIX: $RepoRoot\DoFlow.msix"
+Write-Host "  Windows EXE : $RepoRoot\DoFlow.exe"
+Write-Host "  Windows MSI : $RepoRoot\DoFlow.msi"

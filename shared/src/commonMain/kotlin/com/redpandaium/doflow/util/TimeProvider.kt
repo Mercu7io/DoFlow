@@ -20,6 +20,14 @@ object DateHelpers {
 
     fun dayStartMillis(date: LocalDate = today()): Long = localDateToEpochMillisStartOfDay(date)
 
+    fun isoDayStartMillis(dateIso: String): Long =
+        localDateToEpochMillisStartOfDay(parseIsoDateOrNull(dateIso) ?: today())
+
+    fun formatShortIsoDate(dateIso: String): String {
+        val parsed = parseIsoDateOrNull(dateIso) ?: return dateIso
+        return com.redpandaium.doflow.platform.PlatformDateFormatter.formatShortDate(parsed)
+    }
+
     fun parseIsoDateOrNull(value: String?): LocalDate? {
         if (value.isNullOrBlank()) return null
         return runCatching { LocalDate.parse(value.trim()) }.getOrNull()

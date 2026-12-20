@@ -14,7 +14,9 @@ sealed interface CalendarAgendaEntry {
 data class CalendarDayAgenda(
     val date: LocalDate,
     val entries: List<CalendarAgendaEntry>
-)
+) {
+    val dateIso: String get() = date.toString()
+}
 
 /**
  * Pure domain builder for Calendar agenda sorting and continuous multi-day scrolling.
@@ -68,44 +70,52 @@ object CalendarAgendaBuilder {
         return untimedTasks + untimedEvents + timedCombined.map { it.second.second }
     }
 
+    /**
+     * Builds the continuous chronological agenda containing ONLY days that actually have
+     * at least one task or calendar event across any date range (no 15-day/horizon cap).
+     */
     fun buildTimelineDays(
-        anchorDate: LocalDate,
-        today: LocalDate,
         tasks: List<TaskItem>,
-        events: List<CalendarEventItem>,
-        pastActiveDays: Int = 60,
-        futureActiveDays: Int = 180
+        events: List<CalendarEventItem>
     ): List<CalendarDayAgenda> {
-        val minBound = today.plus(DatePeriod(days = -pastActiveDays))
-        val maxBound = today.plus(DatePeriod(days = futureActiveDays))
         val dateSet = linkedSetOf<LocalDate>()
 
-        // Continuous nearby day window around anchorDate and today so scrolling smoothly steps day-by-day
-        for (offset in -7..14) {
-            dateSet += anchorDate.plus(DatePeriod(days = offset))
-        }
-        dateSet += today
-        dateSet += anchorDate
-
-        // Plus all active days with tasks or events within bounds
         tasks.forEach { t ->
             val iso = t.dueDate ?: t.startDate ?: return@forEach
             val parsed = runCatching { LocalDate.parse(iso) }.getOrNull() ?: return@forEach
-            if (parsed in minBound..maxBound) dateSet += parsed
+            dateSet += parsed
         }
         events.forEach { ev ->
-            val parsed = runCatching { LocalDate.parse(ev.startDate) }.getOrNull() ?: return@forEach
-            if (parsed in minBound..maxBound) dateSet += parsed
+            val start = runCatching { LocalDate.parse(ev.startDate) }.getOrNull() ?: return@forEach
+            val end = ev.endDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: start
+            var cur = start
+            var steps = 0
+            while (cur <= end && steps < MAX_MULTIDAY_SPAN) {
+                dateSet += cur
+                cur = cur.plus(DatePeriod(days = 1))
+                steps++
+            }
         }
 
         return dateSet
             .toSortedSet()
-            .map { day ->
-                CalendarDayAgenda(
-                    date = day,
-                    entries = buildDayEntries(day.toString(), tasks, events)
-                )
+            .mapNotNull { day ->
+                val entries = buildDayEntries(day.toString(), tasks, events)
+                if (entries.isEmpty()) null else CalendarDayAgenda(date = day, entries = entries)
             }
+    }
+
+    /**
+     * When the user selects an empty date with no tasks/events, jumps straight to the next
+     * upcoming date that has a task/event (or the last available active date if after all items).
+     */
+    fun resolveTargetDayForSelection(
+        tappedDate: LocalDate,
+        nonEmptyDays: List<CalendarDayAgenda>
+    ): LocalDate? {
+        if (nonEmptyDays.isEmpty()) return null
+        return nonEmptyDays.firstOrNull { it.date >= tappedDate }?.date
+            ?: nonEmptyDays.lastOrNull()?.date
     }
 
     internal fun normalizeTime(raw: String?): String? {
@@ -116,5 +126,6 @@ object CalendarAgendaBuilder {
         return "${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}"
     }
 
+    private const val MAX_MULTIDAY_SPAN = 31
     private val TIME_REGEX = Regex("(\\d{1,2}):(\\d{2})")
 }

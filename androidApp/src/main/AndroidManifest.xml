@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
     <application
@@ -14,6 +15,7 @@
         android:label="@string/android_app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.DoFlow"
+        android:usesCleartextTraffic="false"
         android:networkSecurityConfig="@xml/network_security_config">
 
         <activity
@@ -42,6 +44,7 @@
 
         <receiver
             android:name=".widget.DoFlowWidgetReceiver"
+            android:permission="android.permission.BIND_APPWIDGET"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -52,8 +55,50 @@
         </receiver>
 
         <receiver
+            android:name=".widget.DoFlowCalendarWidgetReceiver"
+            android:label="@string/android_calendar_widget_label"
+            android:permission="android.permission.BIND_APPWIDGET"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/doflow_calendar_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.DoFlowScheduleWidgetReceiver"
+            android:label="@string/android_schedule_widget_label"
+            android:permission="android.permission.BIND_APPWIDGET"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/doflow_schedule_widget_info" />
+        </receiver>
+
+        <receiver
             android:name=".notifications.ReminderActionReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".notifications.ReminderAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".notifications.ReminderBootReceiver"
+            android:permission="android.permission.RECEIVE_BOOT_COMPLETED"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".wear.PhoneWearListenerService"

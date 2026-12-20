@@ -63,6 +63,12 @@ class CalendarViewModel(
         }
     }
 
+    fun selectDateIso(dateIso: String): Boolean {
+        val parsed = DateHelpers.parseIsoDateOrNull(dateIso) ?: return false
+        selectDate(parsed)
+        return true
+    }
+
     fun stepMonth(delta: Int) {
         val (year, month) = _displayedYearMonth.value
         val zeroBased = year * 12 + (month - 1) + delta

@@ -253,6 +253,28 @@ class TaskRepository(
         }
     }
 
+    suspend fun getScheduledTasksSnapshot(): List<TaskItem> = withContext(Dispatchers.IO) {
+        val rows = taskQueries.selectAllActive().executeAsList()
+            .filter { !it.due_date.isNullOrBlank() || !it.start_date.isNullOrBlank() }
+        if (rows.isEmpty()) return@withContext emptyList()
+        val subtasks = subtaskQueries.selectAllActive().executeAsList().groupBy { it.task_id }
+        val links = labelQueries.selectAllTaskLabelLinks().executeAsList().groupBy { it.task_id }
+        val projects = projectQueries.selectAllActive().executeAsList().associateBy { it.id }
+        rows.map { row ->
+            val proj = row.project_id?.let { projects[it] }
+            row.toDomain(
+                subtasks = subtasks[row.id].orEmpty().map {
+                    SubtaskItem(it.id, it.task_id, it.title, it.is_completed, it.completed_at, it.position, it.created_at, it.updated_at, it.deleted_at)
+                },
+                labels = links[row.id].orEmpty().map {
+                    LabelItem(it.label_id, it.label_name, it.label_color)
+                },
+                projectName = proj?.name,
+                projectColorHex = proj?.color_hex
+            )
+        }
+    }
+
     suspend fun createTask(
         title: String,
         description: String = "",

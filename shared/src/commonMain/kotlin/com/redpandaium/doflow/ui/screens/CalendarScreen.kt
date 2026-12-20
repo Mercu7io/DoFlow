@@ -157,7 +157,6 @@ fun CalendarScreen(
     var isAgendaExpanded by remember { mutableStateOf(false) }
     var reloadNonce by remember { mutableStateOf(0) }
     var quickAddTitle by remember(selectedDate) { mutableStateOf("") }
-    var timelineAnchor by remember { mutableStateOf(selectedDate) }
     var pendingScrollToDate by remember { mutableStateOf<LocalDate?>(selectedDate) }
     var isProgrammaticScroll by remember { mutableStateOf(false) }
 
@@ -179,8 +178,8 @@ fun CalendarScreen(
         ) {
             val (y, m) = yearMonth
             val firstDay = LocalDate(y, m, 1)
-            val startMillis = DateHelpers.dayStartMillis(firstDay.plus(DatePeriod(days = -30)))
-            val endMillis = DateHelpers.dayStartMillis(firstDay.plus(DatePeriod(days = 65)))
+            val startMillis = DateHelpers.dayStartMillis(firstDay.plus(DatePeriod(days = -90)))
+            val endMillis = DateHelpers.dayStartMillis(firstDay.plus(DatePeriod(days = 365)))
             val cals = calendarActions.loadDeviceCalendars()
             val evs = calendarActions.loadDeviceEvents(
                 startMillis = startMillis,
@@ -211,36 +210,27 @@ fun CalendarScreen(
         out
     }
 
-    val dayAgendas = remember(visibleTasks, visibleEvents, timelineAnchor, today) {
+    val dayAgendas = remember(visibleTasks, visibleEvents) {
         CalendarAgendaBuilder.buildTimelineDays(
-            anchorDate = timelineAnchor,
-            today = today,
             tasks = visibleTasks,
             events = visibleEvents
         )
     }
 
-    LaunchedEffect(selectedDate, dayAgendas) {
-        if (dayAgendas.none { it.date == selectedDate }) {
-            timelineAnchor = selectedDate
-            pendingScrollToDate = selectedDate
-        }
+    val effectiveTimelineDate = remember(selectedDate, dayAgendas) {
+        CalendarAgendaBuilder.resolveTargetDayForSelection(selectedDate, dayAgendas)
     }
 
     val timelineRows = remember(dayAgendas) {
         buildList {
             dayAgendas.forEach { dayAgenda ->
                 add(AgendaTimelineRow.DayHeader(date = dayAgenda.date, count = dayAgenda.entries.size))
-                if (dayAgenda.entries.isEmpty()) {
-                    add(AgendaTimelineRow.EmptyDay(date = dayAgenda.date))
-                } else {
-                    dayAgenda.entries.forEachIndexed { idx, entry ->
-                        val suffix = when (entry) {
-                            is CalendarAgendaEntry.TaskEntry -> "t_${dayAgenda.date}_${entry.task.id}"
-                            is CalendarAgendaEntry.EventEntry -> "e_${dayAgenda.date}_${entry.event.id}_$idx"
-                        }
-                        add(AgendaTimelineRow.EntryItem(date = dayAgenda.date, entry = entry, rowKey = suffix))
+                dayAgenda.entries.forEachIndexed { idx, entry ->
+                    val suffix = when (entry) {
+                        is CalendarAgendaEntry.TaskEntry -> "t_${dayAgenda.date}_${entry.task.id}"
+                        is CalendarAgendaEntry.EventEntry -> "e_${dayAgenda.date}_${entry.event.id}_$idx"
                     }
+                    add(AgendaTimelineRow.EntryItem(date = dayAgenda.date, entry = entry, rowKey = suffix))
                 }
             }
         }
@@ -258,10 +248,15 @@ fun CalendarScreen(
 
     val agendaListState = rememberLazyListState()
 
-    // Scroll timeline cleanly when user picks a date on the Calendar grid or taps Today
-    LaunchedEffect(pendingScrollToDate, dayHeaderIndexMap) {
-        val target = pendingScrollToDate ?: return@LaunchedEffect
-        val idx = dayHeaderIndexMap[target] ?: return@LaunchedEffect
+    // Scroll timeline directly to the selected date (or next date with tasks if empty)
+    LaunchedEffect(pendingScrollToDate, dayHeaderIndexMap, dayAgendas) {
+        val requested = pendingScrollToDate ?: return@LaunchedEffect
+        val resolved = CalendarAgendaBuilder.resolveTargetDayForSelection(requested, dayAgendas)
+        val idx = resolved?.let { dayHeaderIndexMap[it] }
+        if (idx == null) {
+            pendingScrollToDate = null
+            return@LaunchedEffect
+        }
         isProgrammaticScroll = true
         try {
             agendaListState.animateScrollToItem(idx)
@@ -338,7 +333,6 @@ fun CalendarScreen(
                 )
                 IconButton(onClick = {
                     val todayDate = DateHelpers.today()
-                    timelineAnchor = todayDate
                     viewModel.jumpToToday()
                     pendingScrollToDate = todayDate
                 }) {
@@ -370,7 +364,6 @@ fun CalendarScreen(
                 onPrevMonth = { viewModel.stepMonth(-1) },
                 onNextMonth = { viewModel.stepMonth(1) },
                 onSelectDate = { tapped ->
-                    timelineAnchor = tapped
                     viewModel.selectDate(tapped)
                     pendingScrollToDate = tapped
                 },
@@ -481,39 +474,48 @@ fun CalendarScreen(
                     contentPadding = PaddingValues(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(timelineRows, key = { it.rowKey }) { row ->
-                        when (row) {
-                            is AgendaTimelineRow.DayHeader -> {
-                                val isCurrentSelected = row.date == selectedDate
-                                val isTodayHeader = row.date == today
-                                val label = buildString {
-                                    append(PlatformDateFormatter.formatShortDate(row.date))
-                                    if (isTodayHeader) append(" • ").append(stringResource(Res.string.cal_today_btn))
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            viewModel.selectDate(row.date)
-                                            pendingScrollToDate = row.date
-                                        }
-                                        .padding(top = 6.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (isCurrentSelected) FontWeight.Bold else FontWeight.SemiBold
-                                        ),
-                                        color = when {
-                                            isCurrentSelected && isDark -> Color(0xFF93C5FD)
-                                            isCurrentSelected -> MaterialTheme.colorScheme.primary
-                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-                                    )
-                                    if (row.count > 0) {
+                    if (timelineRows.isEmpty()) {
+                        item(key = "cal_all_empty") {
+                            Text(
+                                text = stringResource(Res.string.cal_empty_day),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    } else {
+                        items(timelineRows, key = { it.rowKey }) { row ->
+                            when (row) {
+                                is AgendaTimelineRow.DayHeader -> {
+                                    val isHighlighted = row.date == (effectiveTimelineDate ?: selectedDate)
+                                    val isTodayHeader = row.date == today
+                                    val label = buildString {
+                                        append(PlatformDateFormatter.formatShortDate(row.date))
+                                        if (isTodayHeader) append(" • ").append(stringResource(Res.string.cal_today_btn))
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                viewModel.selectDate(row.date)
+                                                pendingScrollToDate = row.date
+                                            }
+                                            .padding(top = 6.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.SemiBold
+                                            ),
+                                            color = when {
+                                                isHighlighted && isDark -> Color(0xFF93C5FD)
+                                                isHighlighted -> MaterialTheme.colorScheme.primary
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
                                         Text(
                                             text = "${row.count}",
                                             style = MaterialTheme.typography.labelSmall,
@@ -521,30 +523,23 @@ fun CalendarScreen(
                                         )
                                     }
                                 }
-                            }
-                            is AgendaTimelineRow.EmptyDay -> {
-                                Text(
-                                    text = stringResource(Res.string.cal_empty_day),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                                )
-                            }
-                            is AgendaTimelineRow.EntryItem -> {
-                                when (val entry = row.entry) {
-                                    is CalendarAgendaEntry.TaskEntry -> {
-                                        CalendarAgendaTaskRow(
-                                            task = entry.task,
-                                            isDark = isDark,
-                                            onToggleComplete = { onToggleTaskComplete(entry.task.id) },
-                                            onClick = { onSelectTask(entry.task.id) }
-                                        )
-                                    }
-                                    is CalendarAgendaEntry.EventEntry -> {
-                                        CalendarAgendaEventRow(
-                                            event = entry.event,
-                                            isDark = isDark
-                                        )
+                                is AgendaTimelineRow.EmptyDay -> Unit
+                                is AgendaTimelineRow.EntryItem -> {
+                                    when (val entry = row.entry) {
+                                        is CalendarAgendaEntry.TaskEntry -> {
+                                            CalendarAgendaTaskRow(
+                                                task = entry.task,
+                                                isDark = isDark,
+                                                onToggleComplete = { onToggleTaskComplete(entry.task.id) },
+                                                onClick = { onSelectTask(entry.task.id) }
+                                            )
+                                        }
+                                        is CalendarAgendaEntry.EventEntry -> {
+                                            CalendarAgendaEventRow(
+                                                event = entry.event,
+                                                isDark = isDark
+                                            )
+                                        }
                                     }
                                 }
                             }

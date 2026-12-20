@@ -81,21 +81,21 @@ fun main() {
             val notified = mutableMapOf<String, Long>()
             while (true) {
                 val now = currentEpochMillis()
-                notified.entries.removeAll { (_, seenAt) -> now - seenAt > 7_200_000L }
+                notified.entries.removeAll { (_, seenAt) -> now - seenAt > 25L * 3_600_000L }
                 val dueReminders = runCatching {
                     taskRepository.getTasksWithPendingReminders()
                 }.getOrDefault(emptyList())
                 for (task in dueReminders) {
                     val remAt = task.reminderAt ?: continue
                     val key = "${task.id}:$remAt"
-                    if (remAt <= now && remAt >= now - 3_600_000L && !notified.containsKey(key)) {
+                    if (remAt <= now && remAt >= now - 24L * 3_600_000L && !notified.containsKey(key)) {
                         notified[key] = now
                         val notifTitle = runCatching { getString(Res.string.notif_reminder_title) }
                             .getOrDefault("DoFlow Reminder")
                         trayState.sendNotification(Notification(notifTitle, task.title, Notification.Type.Info))
                     }
                 }
-                delay(30_000L)
+                delay(15_000L)
             }
         }
 

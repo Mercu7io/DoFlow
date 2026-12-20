@@ -72,6 +72,26 @@ class InputValidatorsTest {
         )
         assertEquals("https://todo.example.com", ok.value.serverUrl)
 
+        val autoHttps = assertIs<ValidationResult.Valid<ValidatedCredentialsAuth>>(
+            InputValidators.validateCredentialsAuth(
+                serverUrl = "  todo.redpandaium.com/api/v1/  ",
+                emailOrUsername = "ada@example.com",
+                password = "secret-password"
+            )
+        )
+        assertEquals("https://todo.redpandaium.com", autoHttps.value.serverUrl)
+
+        val explicitHttp = assertIs<ValidationResult.Valid<ValidatedPatAuth>>(
+            InputValidators.validatePatAuth(
+                serverUrl = "http://192.168.1.50:8080/",
+                token = "pat_123"
+            )
+        )
+        assertEquals("http://192.168.1.50:8080", explicitHttp.value.serverUrl)
+
+        assertEquals("", InputValidators.normalizeServerUrl("   "))
+        assertEquals("https://todo.example.com:8443", InputValidators.normalizeServerUrl("todo.example.com:8443/"))
+
         val oversizedPassword = "a".repeat(1025)
         val bad = assertIs<ValidationResult.Invalid>(
             InputValidators.validateCredentialsAuth("ftp://bad.url", "x", oversizedPassword)
@@ -80,6 +100,11 @@ class InputValidatorsTest {
         assertTrue(ValidationErrorCode.INVALID_SERVER_URL in codes)
         assertTrue(ValidationErrorCode.INVALID_EMAIL_OR_USERNAME in codes)
         assertTrue(ValidationErrorCode.PASSWORD_TOO_LONG in codes)
+
+        val blankUrl = assertIs<ValidationResult.Invalid>(
+            InputValidators.validatePatAuth("", "pat_123")
+        )
+        assertTrue(blankUrl.errors.any { it.code == ValidationErrorCode.INVALID_SERVER_URL })
     }
 
     @Test
