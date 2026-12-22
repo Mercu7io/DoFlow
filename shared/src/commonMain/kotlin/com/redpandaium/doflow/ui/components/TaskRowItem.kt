@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -46,14 +47,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.redpandaium.doflow.domain.model.TaskItem
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.due_today
 import com.redpandaium.doflow.resources.due_tomorrow
+import com.redpandaium.doflow.resources.pomodoro_minutes_short_fmt
 import com.redpandaium.doflow.resources.priority_high
 import com.redpandaium.doflow.resources.priority_medium
 import com.redpandaium.doflow.resources.priority_urgent
@@ -77,6 +84,9 @@ fun TaskRowItem(
     isMultiSelectMode: Boolean = false,
     isMultiSelected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
+    onSecondaryClick: (() -> Unit)? = null,
+    isDragging: Boolean = false,
+    dragOffsetY: Float = 0f,
     dragIndex: Int? = null,
     dragTotalCount: Int = 0,
     onDragMoveStep: ((Int) -> Unit)? = null,
@@ -84,28 +94,55 @@ fun TaskRowItem(
 ) {
     val isCompleted = task.isCompleted
     val isImportant = task.isImportant || task.priority <= 2
-    val borderStroke = if (isSelected || isMultiSelected) {
+    val borderStroke = if (isSelected || isMultiSelected || isDragging) {
         BorderStroke(1.5.dp, accentColor)
     } else {
         BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
     }
 
+    val rightClickModifier = if (onSecondaryClick != null) {
+        Modifier.pointerInput(task.id) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                        event.changes.forEach { it.consume() }
+                        onSecondaryClick()
+                    }
+                }
+            }
+        }
+    } else Modifier
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .zIndex(if (isDragging) 1f else 0f)
+            .graphicsLayer {
+                translationY = if (isDragging) dragOffsetY else 0f
+                val s = if (isDragging) 1.02f else 1f
+                scaleX = s
+                scaleY = s
+            }
+            .then(rightClickModifier)
             .clip(RoundedCornerShape(10.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
         shape = RoundedCornerShape(10.dp),
-        color = if (isSelected || isMultiSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+        color = if (isSelected || isMultiSelected || isDragging) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDragging) 0.42f else 0.25f)
         } else {
             MaterialTheme.colorScheme.surface
         },
         border = borderStroke,
-        tonalElevation = if (isCompleted) 0.dp else 1.dp
+        shadowElevation = if (isDragging) 8.dp else 0.dp,
+        tonalElevation = when {
+            isDragging -> 6.dp
+            isCompleted -> 0.dp
+            else -> 1.dp
+        }
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -185,6 +222,7 @@ fun TaskRowItem(
                 val hasMetadata = task.totalSteps > 0 ||
                     task.priority <= 3 ||
                     !task.dueDate.isNullOrBlank() ||
+                    task.estimateMinutes != null ||
                     !task.recurrence.isNullOrBlank() ||
                     task.hasNotes ||
                     task.reminderAt != null ||
@@ -236,6 +274,13 @@ fun TaskRowItem(
                                 icon = Icons.Rounded.Checklist,
                                 text = stringResource(Res.string.steps_progress_fmt, task.completedSteps, task.totalSteps),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (task.estimateMinutes != null && task.estimateMinutes > 0) {
+                            MetaChip(
+                                icon = Icons.Rounded.Timer,
+                                text = stringResource(Res.string.pomodoro_minutes_short_fmt, task.estimateMinutes),
+                                tint = accentColor
                             )
                         }
                         if (!task.dueDate.isNullOrBlank()) {

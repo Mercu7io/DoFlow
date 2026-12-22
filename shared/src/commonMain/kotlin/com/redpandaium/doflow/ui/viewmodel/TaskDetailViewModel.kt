@@ -160,6 +160,17 @@ class TaskDetailViewModel(
         }
     }
 
+    fun setTaskEstimateMinutes(taskId: String, estimateMinutes: Int?) {
+        scope.launch {
+            val res = taskRepository.updateTaskEstimateMinutes(taskId, estimateMinutes)
+            if (res is ValidationResult.Invalid) {
+                _detailError.value = res.errors.firstOrNull()
+            } else {
+                _detailError.value = null
+            }
+        }
+    }
+
     fun setRecurrence(rule: String?) {
         val taskId = currentTaskIdOrNull() ?: return
         scope.launch {

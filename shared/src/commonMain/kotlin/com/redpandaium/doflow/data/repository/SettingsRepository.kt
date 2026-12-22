@@ -51,6 +51,8 @@ class SettingsRepository(
 
     suspend fun updateCompletionSound(enabled: Boolean) = put(KEY_COMPLETION_SOUND, enabled.toString())
 
+    suspend fun updateHapticsEnabled(enabled: Boolean) = put(KEY_HAPTICS_ENABLED, enabled.toString())
+
     suspend fun updateShowCompleted(show: Boolean) = put(KEY_SHOW_COMPLETED, show.toString())
 
     suspend fun updateDefaultSortOption(sort: TaskSortOption) = put(KEY_SORT_OPTION, sort.name)
@@ -131,6 +133,7 @@ class SettingsRepository(
             queries.upsertSyncValue(KEY_MODULE_POMODORO, flags.pomodoroEnabled.toString(), now)
             queries.upsertSyncValue(KEY_MODULE_CALENDAR, flags.calendarLinkingEnabled.toString(), now)
             queries.upsertSyncValue(KEY_MODULE_RECURRENCE, flags.recurrenceEnabled.toString(), now)
+            queries.upsertSyncValue(KEY_MODULE_WHAT_NOW, flags.whatToDoNowEnabled.toString(), now)
         }
     }
 
@@ -234,6 +237,7 @@ class SettingsRepository(
                 showTasks = map[KEY_SHOW_TASKS]?.toBooleanStrictOrNull() ?: true
             ),
             completionSoundEnabled = map[KEY_COMPLETION_SOUND]?.toBooleanStrictOrNull() ?: true,
+            hapticsEnabled = map[KEY_HAPTICS_ENABLED]?.toBooleanStrictOrNull() ?: true,
             syncStrategy = enumOrDefault(map[KEY_SYNC_STRATEGY], SyncStrategy.REALTIME),
             periodicSyncIntervalMinutes = map[KEY_SYNC_INTERVAL_MIN]?.toIntOrNull()?.coerceIn(1, 1440) ?: 5,
             conflictPolicy = enumOrDefault(map[KEY_CONFLICT_POLICY], ConflictResolutionPolicy.LAST_WRITE_WINS),
@@ -248,7 +252,8 @@ class SettingsRepository(
             modules = ModuleFlags(
                 pomodoroEnabled = map[KEY_MODULE_POMODORO]?.toBooleanStrictOrNull() ?: true,
                 calendarLinkingEnabled = map[KEY_MODULE_CALENDAR]?.toBooleanStrictOrNull() ?: true,
-                recurrenceEnabled = map[KEY_MODULE_RECURRENCE]?.toBooleanStrictOrNull() ?: true
+                recurrenceEnabled = map[KEY_MODULE_RECURRENCE]?.toBooleanStrictOrNull() ?: true,
+                whatToDoNowEnabled = map[KEY_MODULE_WHAT_NOW]?.toBooleanStrictOrNull() ?: true
             ),
             showCompletedTasks = map[KEY_SHOW_COMPLETED]?.toBooleanStrictOrNull() ?: true,
             defaultSortOption = enumOrDefault(map[KEY_SORT_OPTION], TaskSortOption.MANUAL),
@@ -280,6 +285,7 @@ class SettingsRepository(
         private const val KEY_SHOW_ASSIGNED = "pref_show_assigned"
         private const val KEY_SHOW_TASKS = "pref_show_tasks"
         private const val KEY_COMPLETION_SOUND = "pref_completion_sound"
+        private const val KEY_HAPTICS_ENABLED = "pref_haptics_enabled"
         private const val KEY_SHOW_COMPLETED = "pref_show_completed"
         private const val KEY_SORT_OPTION = "pref_sort_option"
         private const val KEY_OVERLAY_LIST_ID = "pref_overlay_list_id"
@@ -301,6 +307,7 @@ class SettingsRepository(
         private const val KEY_MODULE_POMODORO = "pref_module_pomodoro"
         private const val KEY_MODULE_CALENDAR = "pref_module_calendar"
         private const val KEY_MODULE_RECURRENCE = "pref_module_recurrence"
+        private const val KEY_MODULE_WHAT_NOW = "pref_module_what_to_do_now"
         private const val KEY_DEVICE_ID = "sync_device_id"
         private const val KEY_SYNC_CURSOR = "sync_cursor"
         private const val KEY_SYNC_GENERATION = "sync_generation"

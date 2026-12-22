@@ -515,6 +515,25 @@ class TaskRepository(
             )
         }
 
+    suspend fun updateTaskEstimateMinutes(taskId: String, estimateMinutes: Int?): ValidationResult<TaskItem> =
+        mutateTaskAtomically(taskId) { cur ->
+            validateAndMerge(
+                cur = cur,
+                title = cur.title,
+                description = cur.description,
+                projectId = cur.projectId,
+                priority = cur.priority,
+                isImportant = cur.isImportant,
+                isMyDay = cur.isMyDay,
+                dueDate = cur.dueDate,
+                dueTime = cur.dueTime,
+                dueTz = cur.dueTz,
+                reminderAt = cur.reminderAt,
+                recurrence = cur.recurrence,
+                estimateMinutes = estimateMinutes
+            )
+        }
+
     suspend fun updateTaskRecurrence(taskId: String, recurrenceRule: String?): ValidationResult<TaskItem> =
         mutateTaskAtomically(taskId) { cur ->
             validateAndMerge(

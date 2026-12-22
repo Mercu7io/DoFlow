@@ -1,5 +1,6 @@
 package com.redpandaium.doflow.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -34,11 +36,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.redpandaium.doflow.domain.model.PomodoroMode
 import com.redpandaium.doflow.domain.model.PomodoroTimerState
 import com.redpandaium.doflow.resources.Res
+import com.redpandaium.doflow.resources.pomodoro_edit_duration
 import com.redpandaium.doflow.resources.pomodoro_finish
 import com.redpandaium.doflow.resources.pomodoro_focus_mode
 import com.redpandaium.doflow.resources.pomodoro_history
@@ -63,6 +67,7 @@ fun PomodoroTimerCard(
     onPause: () -> Unit,
     onReset: () -> Unit,
     onFinishAndLog: () -> Unit,
+    onEditDuration: (() -> Unit)? = null,
     onOpenHistory: (() -> Unit)? = null,
     onOpenFocus: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -153,11 +158,32 @@ fun PomodoroTimerCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Text(
-                text = formattedClock,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
-            )
+            val canEditDuration = onEditDuration != null && state.mode == PomodoroMode.FOCUS
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .let { mod -> if (canEditDuration) mod.clickable { onEditDuration() } else mod }
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = formattedClock,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (canEditDuration) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = stringResource(Res.string.pomodoro_edit_duration),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
 

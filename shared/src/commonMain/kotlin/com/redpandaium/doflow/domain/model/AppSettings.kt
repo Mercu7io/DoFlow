@@ -47,7 +47,8 @@ data class SmartListVisibility(
 data class ModuleFlags(
     val pomodoroEnabled: Boolean = true,
     val calendarLinkingEnabled: Boolean = true,
-    val recurrenceEnabled: Boolean = true
+    val recurrenceEnabled: Boolean = true,
+    val whatToDoNowEnabled: Boolean = true
 )
 
 data class AppSettings(
@@ -56,6 +57,7 @@ data class AppSettings(
     val language: AppLanguage = AppLanguage.ENGLISH,
     val smartListVisibility: SmartListVisibility = SmartListVisibility(),
     val completionSoundEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true,
     val syncStrategy: SyncStrategy = SyncStrategy.REALTIME,
     val periodicSyncIntervalMinutes: Int = 5,
     val conflictPolicy: ConflictResolutionPolicy = ConflictResolutionPolicy.LAST_WRITE_WINS,

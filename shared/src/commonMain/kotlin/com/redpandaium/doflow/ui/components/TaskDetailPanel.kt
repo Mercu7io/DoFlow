@@ -29,7 +29,9 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
@@ -57,10 +59,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -137,11 +141,14 @@ import com.redpandaium.doflow.resources.priority_medium
 import com.redpandaium.doflow.resources.priority_normal
 import com.redpandaium.doflow.resources.priority_urgent
 import com.redpandaium.doflow.resources.smart_tasks
+import com.redpandaium.doflow.resources.task_action_copy_title
+import com.redpandaium.doflow.resources.task_action_copy_with_steps
 import com.redpandaium.doflow.ui.i18n.toStringResource
 import com.redpandaium.doflow.ui.theme.DoFlowColors
 import com.redpandaium.doflow.ui.theme.priorityVisualFor
 import com.redpandaium.doflow.ui.theme.parseColorHex
 import com.redpandaium.doflow.util.DateHelpers
+import com.redpandaium.doflow.util.TaskClipboardFormatter
 import com.redpandaium.doflow.util.currentEpochMillis
 import com.redpandaium.doflow.util.formatLocalDateTimeShort
 import org.jetbrains.compose.resources.stringResource
@@ -198,8 +205,10 @@ fun TaskDetailPanel(
     onPomodoroPause: () -> Unit,
     onPomodoroReset: () -> Unit,
     onPomodoroFinish: () -> Unit,
+    onPomodoroEditDuration: (() -> Unit)? = null,
     onOpenPomodoroHistory: (() -> Unit)? = null,
     onOpenPomodoroFocus: (() -> Unit)? = null,
+    onCopyText: ((String) -> Unit)? = null,
     onDeleteTask: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -218,6 +227,23 @@ fun TaskDetailPanel(
     var showMoveMenu by remember { mutableStateOf(false) }
     var showLabelsEditor by remember { mutableStateOf(false) }
     var showCalendarEditor by remember { mutableStateOf(false) }
+    var showCopyMenu by remember { mutableStateOf(false) }
+
+    val latestTask by rememberUpdatedState(task)
+    val latestTitle by rememberUpdatedState(titleDraft)
+    val latestNotes by rememberUpdatedState(notesDraft)
+    val latestOnSave by rememberUpdatedState(onSaveTitleAndNotes)
+
+    // Flush unsaved edits when switching tasks rapidly (e.g. desktop 3-pane click) or closing via Back
+    DisposableEffect(task.id) {
+        onDispose {
+            if ((latestTitle != latestTask.title || latestNotes != latestTask.description) &&
+                latestTitle.isNotBlank()
+            ) {
+                latestOnSave(latestTitle, latestNotes)
+            }
+        }
+    }
 
     LaunchedEffect(showCalendarEditor) {
         if (showCalendarEditor) onLoadCalendarEvents()
@@ -255,9 +281,43 @@ fun TaskDetailPanel(
                     Text(stringResource(Res.string.detail_close))
                 }
 
-                if (titleDraft != task.title || notesDraft != task.description) {
-                    Button(onClick = { onSaveTitleAndNotes(titleDraft, notesDraft) }) {
-                        Text(stringResource(Res.string.dialog_save))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (titleDraft != task.title || notesDraft != task.description) {
+                        Button(onClick = { onSaveTitleAndNotes(titleDraft, notesDraft) }) {
+                            Text(stringResource(Res.string.dialog_save))
+                        }
+                    }
+                    if (onCopyText != null) {
+                        Box {
+                            IconButton(onClick = { showCopyMenu = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = stringResource(Res.string.task_action_copy_title),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showCopyMenu,
+                                onDismissRequest = { showCopyMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.task_action_copy_title)) },
+                                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                    onClick = {
+                                        onCopyText(TaskClipboardFormatter.format(task, includeSteps = false))
+                                        showCopyMenu = false
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.task_action_copy_with_steps)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Checklist, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                    onClick = {
+                                        onCopyText(TaskClipboardFormatter.format(task, includeSteps = true))
+                                        showCopyMenu = false
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -861,6 +921,7 @@ fun TaskDetailPanel(
                         onPause = onPomodoroPause,
                         onReset = onPomodoroReset,
                         onFinishAndLog = onPomodoroFinish,
+                        onEditDuration = onPomodoroEditDuration,
                         onOpenHistory = onOpenPomodoroHistory,
                         onOpenFocus = onOpenPomodoroFocus
                     )

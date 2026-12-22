@@ -72,8 +72,8 @@ class CalendarViewModel(
     fun stepMonth(delta: Int) {
         val (year, month) = _displayedYearMonth.value
         val zeroBased = year * 12 + (month - 1) + delta
-        val nextYear = zeroBased / 12
-        val nextMonth = (zeroBased % 12) + 1
+        val nextYear = zeroBased.floorDiv(12)
+        val nextMonth = zeroBased.mod(12) + 1
         _displayedYearMonth.value = nextYear to nextMonth
     }
 

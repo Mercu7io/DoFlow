@@ -51,17 +51,22 @@ import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.attachment_saved_msg
 import com.redpandaium.doflow.resources.attachment_upload_failed
 import com.redpandaium.doflow.resources.recurrence_next_scheduled_fmt
+import com.redpandaium.doflow.resources.reorder_manual_hint
+import com.redpandaium.doflow.resources.reorder_switch_manual
 import com.redpandaium.doflow.resources.task_copied_msg
 import com.redpandaium.doflow.resources.task_deleted_undo_fmt
 import com.redpandaium.doflow.resources.undo_action
 import com.redpandaium.doflow.ui.components.AttachmentPreviewDialog
 import com.redpandaium.doflow.ui.components.NavigationSidebar
 import com.redpandaium.doflow.ui.components.PomodoroFocusOverlay
+import com.redpandaium.doflow.ui.components.PomodoroDurationDialog
 import com.redpandaium.doflow.ui.components.PomodoroHistoryDialog
 import com.redpandaium.doflow.ui.components.ProjectEditorDialog
 import com.redpandaium.doflow.ui.components.SavedViewEditorDialog
 import com.redpandaium.doflow.ui.components.TaskCanvas
 import com.redpandaium.doflow.ui.components.TaskDetailPanel
+import com.redpandaium.doflow.ui.components.WhatToDoNowSheet
+import com.redpandaium.doflow.ui.haptics.LocalHapticsEnabled
 import com.redpandaium.doflow.ui.i18n.LocalAppLocale
 import com.redpandaium.doflow.ui.screens.AuthDialog
 import com.redpandaium.doflow.ui.screens.CalendarScreen
@@ -124,6 +129,9 @@ fun DoFlowApp(
     val detailError by detailVm.detailError.collectAsState()
     val pomodoroState by pomodoroVm.state.collectAsState()
     val recentPomodoroSessions by pomodoroVm.recentSessions.collectAsState()
+    val calendarScheduledTasks by calendarVm.scheduledTasks.collectAsState()
+    val calendarRemoteEvents by calendarVm.remoteEvents.collectAsState()
+    val calendarDeviceEvents by calendarVm.deviceEvents.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val outerScope = rememberCoroutineScope()
@@ -146,8 +154,13 @@ fun DoFlowApp(
         }
     }
 
-    LaunchedEffect(selectedTask?.id, selectedTask?.title) {
-        pomodoroVm.bindTask(selectedTask?.id, selectedTask?.title, selectedTask?.projectId)
+    LaunchedEffect(selectedTask?.id, selectedTask?.title, selectedTask?.estimateMinutes) {
+        pomodoroVm.bindTask(
+            taskId = selectedTask?.id,
+            taskTitle = selectedTask?.title,
+            projectId = selectedTask?.projectId,
+            estimateMinutes = selectedTask?.estimateMinutes
+        )
     }
 
     LaunchedEffect(listVm) {
@@ -185,18 +198,41 @@ fun DoFlowApp(
     var showNewViewDialog by remember { mutableStateOf(false) }
     var showPomodoroHistory by remember { mutableStateOf(false) }
     var showPomodoroFocusOverlay by remember { mutableStateOf(false) }
+    var showPomodoroDurationDialog by remember { mutableStateOf(false) }
+    var showWhatToDoNowSheet by remember { mutableStateOf(false) }
     var previewingAttachment by remember { mutableStateOf<Pair<TaskAttachmentItem, ByteArray>?>(null) }
     var editingProject by remember { mutableStateOf<ProjectItem?>(null) }
     var newSublistParentId by remember { mutableStateOf<String?>(null) }
     var focusSearchNonce by remember { mutableStateOf(0) }
     var multiSelectIds by remember(selection.selectionId) { mutableStateOf<Set<String>>(emptySet()) }
 
-    CompositionLocalProvider(*LocalAppLocale.provideValues(settings.language)) {
+    LaunchedEffect(canvasState.openTasks, canvasState.completedTasks) {
+        if (multiSelectIds.isNotEmpty()) {
+            val validIds = (canvasState.openTasks + canvasState.completedTasks).map { it.id }.toSet()
+            val pruned = multiSelectIds.intersect(validIds)
+            if (pruned.size != multiSelectIds.size) {
+                multiSelectIds = pruned
+            }
+        }
+    }
+
+    LaunchedEffect(showWhatToDoNowSheet) {
+        if (showWhatToDoNowSheet) {
+            calendarVm.refreshRemoteEvents()
+        }
+    }
+
+    CompositionLocalProvider(
+        *LocalAppLocale.provideValues(settings.language),
+        LocalHapticsEnabled provides settings.hapticsEnabled
+    ) {
         key(settings.language.tag) {
             DoFlowTheme(themeMode = settings.themeMode) {
                 val uploadFailedMsg = stringResource(Res.string.attachment_upload_failed)
                 val attachmentSavedMsg = stringResource(Res.string.attachment_saved_msg)
                 val taskCopiedMsg = stringResource(Res.string.task_copied_msg)
+                val reorderManualHintMsg = stringResource(Res.string.reorder_manual_hint)
+                val reorderSwitchLabel = stringResource(Res.string.reorder_switch_manual)
                 val copyToClipboard = rememberCopyToClipboard()
                 val attachmentFileActions = rememberAttachmentFileActions(
                     onFilePicked = { picked ->
@@ -237,6 +273,14 @@ fun DoFlowApp(
                                 }
                                 event.key == Key.Escape -> {
                                     when {
+                                        showPomodoroDurationDialog -> {
+                                            showPomodoroDurationDialog = false
+                                            true
+                                        }
+                                        showWhatToDoNowSheet -> {
+                                            showWhatToDoNowSheet = false
+                                            true
+                                        }
                                         multiSelectIds.isNotEmpty() -> {
                                             multiSelectIds = emptySet()
                                             true
@@ -275,6 +319,8 @@ fun DoFlowApp(
 
                     val canNavigateBack = (isCompact && drawerState.isOpen) ||
                         previewingAttachment != null ||
+                        showPomodoroDurationDialog ||
+                        showWhatToDoNowSheet ||
                         showPomodoroFocusOverlay ||
                         showPomodoroHistory ||
                         showNewListDialog ||
@@ -293,6 +339,8 @@ fun DoFlowApp(
                                 scope.launch { drawerState.close() }
                             }
                             previewingAttachment != null -> previewingAttachment = null
+                            showPomodoroDurationDialog -> showPomodoroDurationDialog = false
+                            showWhatToDoNowSheet -> showWhatToDoNowSheet = false
                             showPomodoroFocusOverlay -> showPomodoroFocusOverlay = false
                             showPomodoroHistory -> showPomodoroHistory = false
                             showNewListDialog -> showNewListDialog = false
@@ -438,8 +486,13 @@ fun DoFlowApp(
                                 onPomodoroPause = pomodoroVm::pause,
                                 onPomodoroReset = pomodoroVm::reset,
                                 onPomodoroFinish = pomodoroVm::finishAndLogCurrentSession,
+                                onPomodoroEditDuration = { showPomodoroDurationDialog = true },
                                 onOpenPomodoroHistory = { showPomodoroHistory = true },
                                 onOpenPomodoroFocus = { showPomodoroFocusOverlay = true },
+                                onCopyText = { text ->
+                                    copyToClipboard(text)
+                                    outerScope.launch { snackbarHostState.showSnackbar(taskCopiedMsg) }
+                                },
                                 onDeleteTask = {
                                     listVm.deleteTaskWithUndo(task.id)
                                     shellVm.selectTask(null)
@@ -532,6 +585,23 @@ fun DoFlowApp(
                                             outerScope.launch { snackbarHostState.showSnackbar(taskCopiedMsg) }
                                         },
                                         onMoveTask = listVm::moveTask,
+                                        onReorderTasks = listVm::reorderTasks,
+                                        onOpenWhatToDoNow = if (settings.modules.whatToDoNowEnabled) {
+                                            { showWhatToDoNowSheet = true }
+                                        } else null,
+                                        onNonManualReorderHint = {
+                                            outerScope.launch {
+                                                val res = snackbarHostState.showSnackbar(
+                                                    message = reorderManualHintMsg,
+                                                    actionLabel = reorderSwitchLabel,
+                                                    duration = SnackbarDuration.Short
+                                                )
+                                                if (res == SnackbarResult.ActionPerformed) {
+                                                    listVm.setSortOption(com.redpandaium.doflow.domain.model.TaskSortOption.MANUAL)
+                                                }
+                                            }
+                                        },
+                                        showDesktopDragHandle = false,
                                         onCreateSection = listVm::createSection,
                                         onDeleteSection = listVm::deleteSection,
                                         onMoveTaskToSection = listVm::moveTaskToSection,
@@ -640,6 +710,23 @@ fun DoFlowApp(
                                         outerScope.launch { snackbarHostState.showSnackbar(taskCopiedMsg) }
                                     },
                                     onMoveTask = listVm::moveTask,
+                                    onReorderTasks = listVm::reorderTasks,
+                                    onOpenWhatToDoNow = if (settings.modules.whatToDoNowEnabled) {
+                                        { showWhatToDoNowSheet = true }
+                                    } else null,
+                                    onNonManualReorderHint = {
+                                        outerScope.launch {
+                                            val res = snackbarHostState.showSnackbar(
+                                                message = reorderManualHintMsg,
+                                                actionLabel = reorderSwitchLabel,
+                                                duration = SnackbarDuration.Short
+                                            )
+                                            if (res == SnackbarResult.ActionPerformed) {
+                                                listVm.setSortOption(com.redpandaium.doflow.domain.model.TaskSortOption.MANUAL)
+                                            }
+                                        }
+                                    },
+                                    showDesktopDragHandle = true,
                                     onCreateSection = listVm::createSection,
                                     onDeleteSection = listVm::deleteSection,
                                     onMoveTaskToSection = listVm::moveTaskToSection,
@@ -779,8 +866,51 @@ fun DoFlowApp(
                             onPause = pomodoroVm::pause,
                             onReset = pomodoroVm::reset,
                             onFinishAndLog = pomodoroVm::finishAndLogCurrentSession,
+                            onEditDuration = { showPomodoroDurationDialog = true },
                             onToggleChime = pomodoroVm::toggleFinishChime,
                             onClose = { showPomodoroFocusOverlay = false }
+                        )
+                    }
+
+                    if (showPomodoroDurationDialog) {
+                        val currentMin = (pomodoroState.totalSeconds / 60).coerceIn(1, 180)
+                        PomodoroDurationDialog(
+                            currentMinutes = currentMin,
+                            hasTaskEstimate = pomodoroState.activeTaskEstimateMinutes != null,
+                            isTaskBound = pomodoroState.activeTaskId != null,
+                            onConfirmMinutes = { minutes ->
+                                pomodoroVm.setTaskFocusDurationMinutes(minutes) { tid, est ->
+                                    detailVm.setTaskEstimateMinutes(tid, est)
+                                }
+                            },
+                            onClearTaskEstimate = {
+                                pomodoroVm.setTaskFocusDurationMinutes(null) { tid, est ->
+                                    detailVm.setTaskEstimateMinutes(tid, est)
+                                }
+                            },
+                            onDismiss = { showPomodoroDurationDialog = false }
+                        )
+                    }
+
+                    if (showWhatToDoNowSheet) {
+                        val candidateTasks = remember(calendarScheduledTasks, canvasState.openTasks) {
+                            (calendarScheduledTasks.filter { !it.isCompleted } + canvasState.openTasks)
+                                .distinctBy { it.id }
+                        }
+                        val combinedEvents = remember(calendarRemoteEvents, calendarDeviceEvents) {
+                            (calendarRemoteEvents + calendarDeviceEvents).distinctBy { it.id }
+                        }
+                        WhatToDoNowSheet(
+                            allOpenTasks = candidateTasks,
+                            calendarEvents = combinedEvents,
+                            onStartFocus = { task, minutes ->
+                                shellVm.selectTask(task.id)
+                                pomodoroVm.bindTask(task.id, task.title, task.projectId, minutes.coerceIn(1, 180))
+                                pomodoroVm.startOrResume()
+                                showPomodoroFocusOverlay = true
+                            },
+                            onOpenTask = { task -> shellVm.selectTask(task.id) },
+                            onDismiss = { showWhatToDoNowSheet = false }
                         )
                     }
                     }

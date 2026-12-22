@@ -34,6 +34,23 @@
 
 **DoFlow** brings the clean, distraction-free experience of Microsoft To Do to the self-hosted **OpenTodo** ecosystem — keeping your lists, notes, calendars, and focus timers synchronized privately across your phone, watch, and PC, even when you are offline.
 
+## What's New
+
+- **Latest (`v1.0.8`+) — Pure Ribbon Icons, Smart Picker, Foldable Settings & Faster Reordering**
+  - **Refreshed Pure Ribbon app icons**: clean borderless icons across Android (with a proper monochrome themed icon!), Wear OS, Windows 11 taskbar/MSIX, and store listings.
+  - **Tap-to-edit Pomodoro timer**: tap the countdown clock in any task card or Focus Mode to customize that task's duration (`estimate_minutes`, synced to OpenTodo) with wall-clock accuracy.
+  - **Long-press-and-drag reordering**: smooth drag-and-drop with auto-scroll and haptics across flat lists and project sections, top-right **Copy** menu inside Task Detail, and Windows right-click menu.
+  - **Foldable, searchable Settings**: modern collapsible sections with live summary subtitles, overlay default list picker, and a **Vibrations & haptic feedback** toggle.
+  - **“What to Do Now” picker**: offline-first suggestions fitting up to 5 priority-ranked tasks into manual or agenda-detected free time (toggleable in Settings).
+- **Previous — Widgets, Unlimited Calendar & Reliable Reminders**
+  - Added **Calendar** and **Schedule** Android home screen widgets alongside faster List widget updates.
+  - Unlimited continuous scrolling in Calendar view (empty days skipped automatically).
+  - Doze-safe Android reminder notifications (`AlarmManager` + reboot recovery) with 15m/1h snooze and automatic `https://` prefixing for server URLs.
+- **Earlier — Wear OS Companion App**
+  - Native **Galaxy Watch / Wear OS** app with phone Data Layer sync, Focus Pomodoro timer, Tile, and Watch-Face Complication.
+
+---
+
 ## Screenshots
 
 ### 📱 Android — Clean Lists, Task Details & Pomodoro Focus
@@ -69,10 +86,10 @@
 - **Your Privacy First (E2EE)** — Supports OpenTodo's full **End-to-End Encryption** using your passphrase or recovery key. Credentials stay locked inside Android Keystore or Windows Credential Manager.
 - **Smart Views & Custom Lists** — Built-in *My Day*, *Important*, *Planned*, *Assigned to me*, and *Inbox*, alongside color-coded lists, nested sublists, collapsible Sections, **Board (Kanban)** view, and Saved Views.
 - **Effortless Task Entry** — Write naturally (*"Dentist tomorrow 14:30"* or `!urgent` `#health`) and DoFlow suggests setting the due date and time with one tap, alongside a visual color-coded priority selector and custom recurrence builder.
-- **Fast Mobile Gestures** — Swipe right to complete/reopen tasks, swipe left to delete with a **3-second Undo bar**, or long-press any task to copy just the task or the full checklist (`task + steps`) to your clipboard.
+- **Fast Gestures & Reordering** — Swipe right to complete/reopen tasks, swipe left to delete with a **3-second Undo bar**, **long-press and drag** anywhere to reorder tasks (including inside project sections), right-click on Windows, or use the top-right **Copy** icon inside Task Detail to copy a task or full checklist (`task + steps`).
 - **Unified Calendar** — View your scheduled tasks, OpenTodo server calendars, and natively synced **Google / Android phone calendars** in a clean monthly agenda with continuous scrolling across all future dates (empty days are skipped automatically).
 - **Reliable Reminders & Smart Sign-In** — Doze-safe Android reminder notifications (`AlarmManager` + reboot recovery) with 15m/1h snooze actions, faster Windows tray alerts, and automatic `https://` prefixing when entering your server address.
-- **Pomodoro Focus Mode** — Launch a full-screen Focus timer attached to any task (on phone, desktop, or Wear OS) with an animated progress ring, quick step checkoff, Focus/Break intervals, and an optional completion chime.
+- **Pomodoro Focus Mode & “What to Do Now”** — Tap any Pomodoro clock to set that task's `estimate_minutes`, launch full-screen Focus mode with wall-clock precision and optional chime, or open ✨ **What to Do Now** to pick up to 5 tasks that fit your free time.
 - **Attachments with Preview** — Attach links or upload files directly to tasks, preview images and text notes in-app, or save/open them with one tap.
 - **10 Languages & Dark Mode** — English, French, Spanish, German, Italian, Portuguese, Chinese Simplified, Japanese, Hindi, and Arabic (with full RTL support), plus adaptive Light/Dark themes.
 

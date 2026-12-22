@@ -1,5 +1,6 @@
 package com.redpandaium.doflow.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,16 +10,28 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -44,6 +57,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.redpandaium.doflow.domain.model.AppLanguage
 import com.redpandaium.doflow.domain.model.AppThemeMode
@@ -54,6 +70,7 @@ import com.redpandaium.doflow.domain.model.ProjectItem
 import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.SyncStatusState
 import com.redpandaium.doflow.domain.model.SyncStrategy
+import com.redpandaium.doflow.domain.model.TaskSortOption
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.auth_manage_account_btn
 import com.redpandaium.doflow.resources.auth_sign_in_btn
@@ -61,10 +78,9 @@ import com.redpandaium.doflow.resources.auth_sign_out_btn
 import com.redpandaium.doflow.resources.detail_close
 import com.redpandaium.doflow.resources.dialog_save
 import com.redpandaium.doflow.resources.last_synced_fmt
-import com.redpandaium.doflow.resources.settings_desktop_hotkey
-import com.redpandaium.doflow.ui.components.E2eeSettingsCard
 import com.redpandaium.doflow.resources.nav_account_connected
 import com.redpandaium.doflow.resources.never_synced
+import com.redpandaium.doflow.resources.pomodoro_chime_label
 import com.redpandaium.doflow.resources.settings_cache_cleared
 import com.redpandaium.doflow.resources.settings_clear_cache
 import com.redpandaium.doflow.resources.settings_completion_sound
@@ -72,34 +88,43 @@ import com.redpandaium.doflow.resources.settings_conflict_client
 import com.redpandaium.doflow.resources.settings_conflict_lww
 import com.redpandaium.doflow.resources.settings_conflict_policy
 import com.redpandaium.doflow.resources.settings_conflict_server
-import com.redpandaium.doflow.resources.settings_connection_section
 import com.redpandaium.doflow.resources.settings_db_section
 import com.redpandaium.doflow.resources.settings_default_list
+import com.redpandaium.doflow.resources.settings_default_sort
+import com.redpandaium.doflow.resources.settings_desktop_hotkey
 import com.redpandaium.doflow.resources.settings_donate_button
 import com.redpandaium.doflow.resources.settings_donate_desc
 import com.redpandaium.doflow.resources.settings_donate_title
 import com.redpandaium.doflow.resources.settings_export_logs
 import com.redpandaium.doflow.resources.settings_force_resync
+import com.redpandaium.doflow.resources.settings_haptics
 import com.redpandaium.doflow.resources.settings_language
 import com.redpandaium.doflow.resources.settings_logs_exported
 import com.redpandaium.doflow.resources.settings_module_calendar
 import com.redpandaium.doflow.resources.settings_module_pomodoro
 import com.redpandaium.doflow.resources.settings_module_recurrence
-import com.redpandaium.doflow.resources.settings_modules_section
+import com.redpandaium.doflow.resources.settings_module_what_now
+import com.redpandaium.doflow.resources.settings_overlay_default_list
 import com.redpandaium.doflow.resources.settings_pomo_default_fullscreen
 import com.redpandaium.doflow.resources.settings_pomo_interval
 import com.redpandaium.doflow.resources.settings_pomo_long
 import com.redpandaium.doflow.resources.settings_pomo_short
 import com.redpandaium.doflow.resources.settings_pomo_work
-import com.redpandaium.doflow.resources.settings_pomodoro_section
+import com.redpandaium.doflow.resources.settings_search_placeholder
+import com.redpandaium.doflow.resources.settings_sec_appearance
+import com.redpandaium.doflow.resources.settings_sec_desktop
+import com.redpandaium.doflow.resources.settings_sec_focus
+import com.redpandaium.doflow.resources.settings_sec_home
+import com.redpandaium.doflow.resources.settings_sec_interactions
+import com.redpandaium.doflow.resources.settings_sec_server
+import com.redpandaium.doflow.resources.settings_sec_smart
+import com.redpandaium.doflow.resources.settings_show_completed_default
 import com.redpandaium.doflow.resources.settings_smart_lists
 import com.redpandaium.doflow.resources.settings_sync_interval_fmt
 import com.redpandaium.doflow.resources.settings_sync_manual
 import com.redpandaium.doflow.resources.settings_sync_periodic
 import com.redpandaium.doflow.resources.settings_sync_realtime
 import com.redpandaium.doflow.resources.settings_sync_strategy
-import com.redpandaium.doflow.resources.settings_tab_advanced
-import com.redpandaium.doflow.resources.settings_tab_simple
 import com.redpandaium.doflow.resources.settings_theme
 import com.redpandaium.doflow.resources.settings_theme_dark
 import com.redpandaium.doflow.resources.settings_theme_light
@@ -110,12 +135,31 @@ import com.redpandaium.doflow.resources.smart_important
 import com.redpandaium.doflow.resources.smart_my_day
 import com.redpandaium.doflow.resources.smart_planned
 import com.redpandaium.doflow.resources.smart_tasks
+import com.redpandaium.doflow.resources.sort_alphabetical
+import com.redpandaium.doflow.resources.sort_created
+import com.redpandaium.doflow.resources.sort_due_date
+import com.redpandaium.doflow.resources.sort_manual
+import com.redpandaium.doflow.resources.sort_priority
 import com.redpandaium.doflow.resources.status_disconnected
+import com.redpandaium.doflow.resources.tray_sync_now
+import com.redpandaium.doflow.ui.components.E2eeSettingsCard
+import com.redpandaium.doflow.ui.components.SettingsAccordionSection
 import com.redpandaium.doflow.ui.i18n.toStringResource
 import com.redpandaium.doflow.ui.theme.DoFlowColors
 import com.redpandaium.doflow.ui.viewmodel.SettingsViewModel
 import com.redpandaium.doflow.util.formatLocalDateTimeShort
 import org.jetbrains.compose.resources.stringResource
+
+private enum class SettingsSectionId {
+    APPEARANCE,
+    HOME,
+    INTERACTIONS,
+    FOCUS,
+    SMART,
+    SERVER,
+    DESKTOP,
+    STORAGE
+}
 
 @Composable
 fun SettingsScreen(
@@ -137,41 +181,85 @@ fun SettingsScreen(
     val settingsError by viewModel.settingsError.collectAsState()
     val cacheCleared by viewModel.cacheClearedFlag.collectAsState()
 
-    var selectedTab by remember { mutableStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
+    var expandedSections by remember { mutableStateOf(setOf(SettingsSectionId.APPEARANCE)) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
 
+    val q = searchQuery.trim().lowercase()
+    fun matches(vararg keywords: String): Boolean =
+        q.isEmpty() || keywords.any { it.lowercase().contains(q) }
+
+    fun toggleSection(id: SettingsSectionId) {
+        expandedSections = if (id in expandedSections) expandedSections - id else expandedSections + id
+    }
+
+    fun isExpanded(id: SettingsSectionId): Boolean = q.isNotEmpty() || id in expandedSections
+
+    val themeSummary = when (settings.themeMode) {
+        AppThemeMode.SYSTEM -> stringResource(Res.string.settings_theme_system)
+        AppThemeMode.LIGHT -> stringResource(Res.string.settings_theme_light)
+        AppThemeMode.DARK -> stringResource(Res.string.settings_theme_dark)
+    }
+
+    val defaultListLabel = when (val smart = SmartListType.fromStableId(settings.defaultListId)) {
+        SmartListType.MY_DAY -> stringResource(Res.string.smart_my_day)
+        SmartListType.IMPORTANT -> stringResource(Res.string.smart_important)
+        SmartListType.PLANNED -> stringResource(Res.string.smart_planned)
+        SmartListType.ASSIGNED_TO_ME -> stringResource(Res.string.smart_assigned)
+        SmartListType.TASKS -> stringResource(Res.string.smart_tasks)
+        null -> projects.firstOrNull { it.id == settings.defaultListId }?.name
+            ?: stringResource(Res.string.smart_tasks)
+    }
+
+    val overlayListLabel = when (val smart = SmartListType.fromStableId(settings.overlayListId)) {
+        SmartListType.MY_DAY -> stringResource(Res.string.smart_my_day)
+        SmartListType.IMPORTANT -> stringResource(Res.string.smart_important)
+        SmartListType.PLANNED -> stringResource(Res.string.smart_planned)
+        SmartListType.ASSIGNED_TO_ME -> stringResource(Res.string.smart_assigned)
+        SmartListType.TASKS -> stringResource(Res.string.smart_tasks)
+        null -> projects.firstOrNull { it.id == settings.overlayListId }?.name
+            ?: stringResource(Res.string.smart_my_day)
+    }
+
+    val syncStrategyLabel = when (settings.syncStrategy) {
+        SyncStrategy.REALTIME -> stringResource(Res.string.settings_sync_realtime)
+        SyncStrategy.PERIODIC -> stringResource(Res.string.settings_sync_periodic)
+        SyncStrategy.MANUAL -> stringResource(Res.string.settings_sync_manual)
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
-        // Header
+        // Top Header
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onClose) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.detail_close))
             }
             Spacer(modifier = Modifier.width(6.dp))
-            Text(stringResource(Res.string.settings_title), style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = stringResource(Res.string.settings_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+            )
         }
 
-        // Segmented Tabs: Simple vs Advanced
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-        ) {
-            SegmentedButton(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                shape = SegmentedButtonDefaults.itemShape(0, 2)
-            ) {
-                Text(stringResource(Res.string.settings_tab_simple))
-            }
-            SegmentedButton(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                shape = SegmentedButtonDefaults.itemShape(1, 2)
-            ) {
-                Text(stringResource(Res.string.settings_tab_advanced))
-            }
-        }
+        // Instant Search Bar
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text(stringResource(Res.string.settings_search_placeholder)) },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.detail_close))
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+        )
 
         if (settingsError != null) {
             Text(
@@ -185,7 +273,7 @@ fun SettingsScreen(
         if (cacheCleared) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = DoFlowColors.Emerald.copy(alpha = 0.14f)
             ) {
                 Row(
@@ -205,28 +293,144 @@ fun SettingsScreen(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (selectedTab == 0) {
-                // === SIMPLE SETTINGS ===
-                // Default List
-                var defaultListMenu by remember { mutableStateOf(false) }
-                SettingsCard {
-                    Text(stringResource(Res.string.settings_default_list), style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val currentDefaultLabel = when (val smart = SmartListType.fromStableId(settings.defaultListId)) {
-                        SmartListType.MY_DAY -> stringResource(Res.string.smart_my_day)
-                        SmartListType.IMPORTANT -> stringResource(Res.string.smart_important)
-                        SmartListType.PLANNED -> stringResource(Res.string.smart_planned)
-                        SmartListType.ASSIGNED_TO_ME -> stringResource(Res.string.smart_assigned)
-                        SmartListType.TASKS -> stringResource(Res.string.smart_tasks)
-                        null -> projects.firstOrNull { it.id == settings.defaultListId }?.name
-                            ?: stringResource(Res.string.smart_tasks)
+            // Pinned Account & Sync Hero Card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = (authSession?.user?.name?.firstOrNull() ?: 'D').uppercase(),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = authSession?.user?.name ?: stringResource(Res.string.status_disconnected),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = authSession?.serverUrl
+                                    ?: (syncStatus.lastSyncedAt?.let {
+                                        stringResource(Res.string.last_synced_fmt, formatLocalDateTimeShort(it))
+                                    } ?: stringResource(Res.string.never_synced)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (authSession != null) {
+                            IconButton(onClick = viewModel::forceFullResync) {
+                                Icon(Icons.Rounded.Sync, contentDescription = stringResource(Res.string.tray_sync_now))
+                            }
+                        }
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = onOpenAuth) {
+                            Text(
+                                stringResource(
+                                    if (authSession != null) Res.string.auth_manage_account_btn else Res.string.auth_sign_in_btn
+                                )
+                            )
+                        }
+                        if (authSession != null) {
+                            TextButton(onClick = { showSignOutConfirm = true }) {
+                                Text(
+                                    stringResource(Res.string.auth_sign_out_btn),
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1. Appearance & Language
+            val secAppearanceTitle = stringResource(Res.string.settings_sec_appearance)
+            if (matches(secAppearanceTitle, "theme", "dark", "light", "language", "langue", "rtl", themeSummary, settings.language.nativeName)) {
+                SettingsAccordionSection(
+                    icon = Icons.Rounded.Palette,
+                    iconTint = DoFlowColors.Cobalt,
+                    title = secAppearanceTitle,
+                    summary = "$themeSummary • ${settings.language.nativeName}",
+                    expanded = isExpanded(SettingsSectionId.APPEARANCE),
+                    onToggleExpand = { toggleSection(SettingsSectionId.APPEARANCE) }
+                ) {
+                    Text(stringResource(Res.string.settings_theme), style = MaterialTheme.typography.labelLarge)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val modes = listOf(
+                            AppThemeMode.SYSTEM to stringResource(Res.string.settings_theme_system),
+                            AppThemeMode.LIGHT to stringResource(Res.string.settings_theme_light),
+                            AppThemeMode.DARK to stringResource(Res.string.settings_theme_dark)
+                        )
+                        modes.forEachIndexed { idx, (mode, label) ->
+                            SegmentedButton(
+                                selected = settings.themeMode == mode,
+                                onClick = { viewModel.setThemeMode(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, modes.size)
+                            ) {
+                                Text(label, maxLines = 1)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(stringResource(Res.string.settings_language), style = MaterialTheme.typography.labelLarge)
+                    var langMenuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(onClick = { langMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("${settings.language.nativeName} (${settings.language.tag})")
+                        }
+                        DropdownMenu(expanded = langMenuOpen, onDismissRequest = { langMenuOpen = false }) {
+                            AppLanguage.entries.forEach { lang ->
+                                DropdownMenuItem(
+                                    text = { Text("${lang.nativeName} (${lang.tag})") },
+                                    onClick = {
+                                        viewModel.setLanguage(lang)
+                                        langMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Lists & Home Screen
+            val secHomeTitle = stringResource(Res.string.settings_sec_home)
+            val vis = settings.smartListVisibility
+            val enabledSmartCount = listOf(vis.showMyDay, vis.showImportant, vis.showPlanned, vis.showAssignedToMe, vis.showTasks).count { it }
+            if (matches(secHomeTitle, "home", "list", "default", "smart", "inbox", "sort", "completed", defaultListLabel)) {
+                SettingsAccordionSection(
+                    icon = Icons.Rounded.Home,
+                    iconTint = DoFlowColors.Emerald,
+                    title = secHomeTitle,
+                    summary = "$defaultListLabel • $enabledSmartCount/5",
+                    expanded = isExpanded(SettingsSectionId.HOME),
+                    onToggleExpand = { toggleSection(SettingsSectionId.HOME) }
+                ) {
+                    var defaultListMenu by remember { mutableStateOf(false) }
+                    Text(stringResource(Res.string.settings_default_list), style = MaterialTheme.typography.labelLarge)
                     Box {
                         OutlinedButton(onClick = { defaultListMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text(currentDefaultLabel)
+                            Text(defaultListLabel)
                         }
                         DropdownMenu(expanded = defaultListMenu, onDismissRequest = { defaultListMenu = false }) {
                             listOf(
@@ -246,58 +450,44 @@ fun SettingsScreen(
                             }
                         }
                     }
-                }
 
-                // Theme Mode
-                SettingsCard {
-                    Text(stringResource(Res.string.settings_theme), style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val modes = listOf(
-                            AppThemeMode.SYSTEM to stringResource(Res.string.settings_theme_system),
-                            AppThemeMode.LIGHT to stringResource(Res.string.settings_theme_light),
-                            AppThemeMode.DARK to stringResource(Res.string.settings_theme_dark)
-                        )
-                        modes.forEachIndexed { idx, (mode, label) ->
-                            SegmentedButton(
-                                selected = settings.themeMode == mode,
-                                onClick = { viewModel.setThemeMode(mode) },
-                                shape = SegmentedButtonDefaults.itemShape(idx, modes.size)
-                            ) {
-                                Text(label, maxLines = 1)
-                            }
-                        }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Text(stringResource(Res.string.settings_default_sort), style = MaterialTheme.typography.labelLarge)
+                    var sortMenuOpen by remember { mutableStateOf(false) }
+                    val sortLabel = when (settings.defaultSortOption) {
+                        TaskSortOption.MANUAL -> stringResource(Res.string.sort_manual)
+                        TaskSortOption.DUE_DATE -> stringResource(Res.string.sort_due_date)
+                        TaskSortOption.PRIORITY -> stringResource(Res.string.sort_priority)
+                        TaskSortOption.ALPHABETICAL -> stringResource(Res.string.sort_alphabetical)
+                        TaskSortOption.CREATED_DATE -> stringResource(Res.string.sort_created)
                     }
-                }
-
-                // Language Selector (all 10 languages with immediate live switching + RTL)
-                SettingsCard {
-                    Text(stringResource(Res.string.settings_language), style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    var langMenuOpen by remember { mutableStateOf(false) }
                     Box {
-                        OutlinedButton(onClick = { langMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("${settings.language.nativeName} (${settings.language.tag})")
+                        OutlinedButton(onClick = { sortMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(sortLabel)
                         }
-                        DropdownMenu(expanded = langMenuOpen, onDismissRequest = { langMenuOpen = false }) {
-                            AppLanguage.entries.forEach { lang ->
+                        DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                            val opts = listOf(
+                                TaskSortOption.MANUAL to stringResource(Res.string.sort_manual),
+                                TaskSortOption.DUE_DATE to stringResource(Res.string.sort_due_date),
+                                TaskSortOption.PRIORITY to stringResource(Res.string.sort_priority),
+                                TaskSortOption.ALPHABETICAL to stringResource(Res.string.sort_alphabetical),
+                                TaskSortOption.CREATED_DATE to stringResource(Res.string.sort_created)
+                            )
+                            opts.forEach { (opt, lbl) ->
                                 DropdownMenuItem(
-                                    text = { Text("${lang.nativeName} (${lang.tag})") },
-                                    onClick = {
-                                        viewModel.setLanguage(lang)
-                                        langMenuOpen = false
-                                    }
+                                    text = { Text(lbl) },
+                                    onClick = { viewModel.setDefaultSortOption(opt); sortMenuOpen = false }
                                 )
                             }
                         }
                     }
-                }
 
-                // Smart Lists Visibility Toggles
-                SettingsCard {
-                    Text(stringResource(Res.string.settings_smart_lists), style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    val vis = settings.smartListVisibility
+                    ToggleRow(stringResource(Res.string.settings_show_completed_default), settings.showCompletedTasks) {
+                        viewModel.setShowCompletedTasks(it)
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Text(stringResource(Res.string.settings_smart_lists), style = MaterialTheme.typography.labelLarge)
                     ToggleRow(stringResource(Res.string.smart_my_day), vis.showMyDay) {
                         viewModel.setSmartListVisibility(vis.copy(showMyDay = it))
                     }
@@ -314,165 +504,57 @@ fun SettingsScreen(
                         viewModel.setSmartListVisibility(vis.copy(showTasks = it))
                     }
                 }
+            }
 
-                // Completion sound toggle
-                SettingsCard {
+            // 3. Interactions & Feedback
+            val secInteractionsTitle = stringResource(Res.string.settings_sec_interactions)
+            val feedbackSummary = buildList {
+                if (settings.completionSoundEnabled) add(stringResource(Res.string.settings_completion_sound))
+                if (settings.hapticsEnabled) add(stringResource(Res.string.settings_haptics))
+            }.joinToString(" • ")
+            if (matches(secInteractionsTitle, "sound", "chime", "haptic", "vibration", "feedback")) {
+                SettingsAccordionSection(
+                    icon = Icons.Rounded.Vibration,
+                    iconTint = DoFlowColors.Amber,
+                    title = secInteractionsTitle,
+                    summary = feedbackSummary.ifBlank { "Off" },
+                    expanded = isExpanded(SettingsSectionId.INTERACTIONS),
+                    onToggleExpand = { toggleSection(SettingsSectionId.INTERACTIONS) }
+                ) {
                     ToggleRow(
                         label = stringResource(Res.string.settings_completion_sound),
                         checked = settings.completionSoundEnabled,
                         onCheckedChange = viewModel::setCompletionSound
                     )
+                    ToggleRow(
+                        label = stringResource(Res.string.settings_haptics),
+                        checked = settings.hapticsEnabled,
+                        onCheckedChange = viewModel::setHapticsEnabled
+                    )
                 }
+            }
 
-                // Support / Donate card
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                    modifier = Modifier.fillMaxWidth()
+            // 4. Focus & Pomodoro
+            val secFocusTitle = stringResource(Res.string.settings_sec_focus)
+            val pomo = settings.pomodoroConfig
+            if (matches(secFocusTitle, "pomodoro", "focus", "timer", "break", "chime", "fullscreen")) {
+                SettingsAccordionSection(
+                    icon = Icons.Rounded.Timer,
+                    iconTint = DoFlowColors.Crimson,
+                    title = secFocusTitle,
+                    summary = "${pomo.workMinutes}m / ${pomo.shortBreakMinutes}m / ${pomo.longBreakMinutes}m",
+                    expanded = isExpanded(SettingsSectionId.FOCUS),
+                    onToggleExpand = { toggleSection(SettingsSectionId.FOCUS) }
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Favorite, contentDescription = null, tint = DoFlowColors.Crimson)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(Res.string.settings_donate_title), style = MaterialTheme.typography.titleMedium)
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(Res.string.settings_donate_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Button(onClick = viewModel::openDonateUrl) {
-                            Text(stringResource(Res.string.settings_donate_button))
-                        }
+                    val mods = settings.modules
+                    ToggleRow(stringResource(Res.string.settings_module_pomodoro), mods.pomodoroEnabled) {
+                        viewModel.setModuleFlags(mods.copy(pomodoroEnabled = it))
                     }
-                }
-            } else {
-                // === ADVANCED SETTINGS ===
-                // Server & Auth
-                SettingsCard {
-                    Text(stringResource(Res.string.settings_connection_section), style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = if (authSession != null) {
-                            stringResource(Res.string.nav_account_connected, "${authSession.serverUrl} (${authSession.authMode.name})")
-                        } else {
-                            stringResource(Res.string.status_disconnected)
-                        },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        text = syncStatus.lastSyncedAt?.let {
-                            stringResource(Res.string.last_synced_fmt, formatLocalDateTimeShort(it))
-                        } ?: stringResource(Res.string.never_synced),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Button(onClick = onOpenAuth) {
-                            Text(
-                                stringResource(
-                                    if (authSession != null) Res.string.auth_manage_account_btn else Res.string.auth_sign_in_btn
-                                )
-                            )
-                        }
-                        if (authSession != null) {
-                            TextButton(onClick = { showSignOutConfirm = true }) {
-                                Text(
-                                    stringResource(Res.string.auth_sign_out_btn),
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // OpenTodo End-to-End Encryption Card
-                E2eeSettingsCard(
-                    e2eeState = e2eeState,
-                    onUnlockPassphrase = onUnlockE2eePassphrase,
-                    onUnlockRecoveryKey = onUnlockE2eeRecoveryKey,
-                    onLock = onLockE2ee
-                )
-
-                Text(
-                    text = stringResource(Res.string.settings_desktop_hotkey),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-
-                // Sync Strategy & Conflict Policy
-                SettingsCard {
-                    Text(stringResource(Res.string.settings_sync_strategy), style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val strategies = listOf(
-                            SyncStrategy.REALTIME to stringResource(Res.string.settings_sync_realtime),
-                            SyncStrategy.PERIODIC to stringResource(Res.string.settings_sync_periodic),
-                            SyncStrategy.MANUAL to stringResource(Res.string.settings_sync_manual)
-                        )
-                        strategies.forEachIndexed { idx, (strat, label) ->
-                            SegmentedButton(
-                                selected = settings.syncStrategy == strat,
-                                onClick = { viewModel.setSyncStrategy(strat) },
-                                shape = SegmentedButtonDefaults.itemShape(idx, strategies.size)
-                            ) {
-                                Text(label, maxLines = 1)
-                            }
-                        }
-                    }
-                    if (settings.syncStrategy == SyncStrategy.PERIODIC) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                stringResource(Res.string.settings_sync_interval_fmt, settings.periodicSyncIntervalMinutes),
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedButton(onClick = { viewModel.setPeriodicIntervalMinutes((settings.periodicSyncIntervalMinutes - 1).coerceAtLeast(1)) }) {
-                                Text("-")
-                            }
-                            OutlinedButton(onClick = { viewModel.setPeriodicIntervalMinutes((settings.periodicSyncIntervalMinutes + 1).coerceAtMost(120)) }) {
-                                Text("+")
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-
-                    Text(stringResource(Res.string.settings_conflict_policy), style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val policies = listOf(
-                            ConflictResolutionPolicy.LAST_WRITE_WINS to stringResource(Res.string.settings_conflict_lww),
-                            ConflictResolutionPolicy.SERVER_WINS to stringResource(Res.string.settings_conflict_server),
-                            ConflictResolutionPolicy.CLIENT_WINS to stringResource(Res.string.settings_conflict_client)
-                        )
-                        policies.forEachIndexed { idx, (policy, label) ->
-                            SegmentedButton(
-                                selected = settings.conflictPolicy == policy,
-                                onClick = { viewModel.setConflictPolicy(policy) },
-                                shape = SegmentedButtonDefaults.itemShape(idx, policies.size)
-                            ) {
-                                Text(label, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-
-                // Pomodoro Configuration
-                SettingsCard {
-                    Text(stringResource(Res.string.settings_pomodoro_section), style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    var workText by remember(settings.pomodoroConfig.workMinutes) { mutableStateOf(settings.pomodoroConfig.workMinutes.toString()) }
-                    var shortText by remember(settings.pomodoroConfig.shortBreakMinutes) { mutableStateOf(settings.pomodoroConfig.shortBreakMinutes.toString()) }
-                    var longText by remember(settings.pomodoroConfig.longBreakMinutes) { mutableStateOf(settings.pomodoroConfig.longBreakMinutes.toString()) }
-                    var intervalText by remember(settings.pomodoroConfig.longBreakInterval) { mutableStateOf(settings.pomodoroConfig.longBreakInterval.toString()) }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    var workText by remember(pomo.workMinutes) { mutableStateOf(pomo.workMinutes.toString()) }
+                    var shortText by remember(pomo.shortBreakMinutes) { mutableStateOf(pomo.shortBreakMinutes.toString()) }
+                    var longText by remember(pomo.longBreakMinutes) { mutableStateOf(pomo.longBreakMinutes.toString()) }
+                    var intervalText by remember(pomo.longBreakInterval) { mutableStateOf(pomo.longBreakInterval.toString()) }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
@@ -490,7 +572,6 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = longText,
@@ -507,11 +588,10 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
                     Button(
                         onClick = {
                             viewModel.setPomodoroConfig(
-                                settings.pomodoroConfig.copy(
+                                pomo.copy(
                                     workMinutes = workText.toIntOrNull() ?: -1,
                                     shortBreakMinutes = shortText.toIntOrNull() ?: -1,
                                     longBreakMinutes = longText.toIntOrNull() ?: -1,
@@ -522,21 +602,38 @@ fun SettingsScreen(
                     ) {
                         Text(stringResource(Res.string.dialog_save))
                     }
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     ToggleRow(
                         label = stringResource(Res.string.settings_pomo_default_fullscreen),
-                        checked = settings.pomodoroConfig.defaultFullScreen,
+                        checked = pomo.defaultFullScreen,
                         onCheckedChange = viewModel::setPomodoroDefaultFullScreen
                     )
+                    ToggleRow(
+                        label = stringResource(Res.string.pomodoro_chime_label),
+                        checked = pomo.finishChimeEnabled,
+                        onCheckedChange = viewModel::setPomodoroChime
+                    )
                 }
+            }
 
-                // Optional Module Toggles
-                SettingsCard {
-                    Text(stringResource(Res.string.settings_modules_section), style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    val mods = settings.modules
-                    ToggleRow(stringResource(Res.string.settings_module_pomodoro), mods.pomodoroEnabled) {
-                        viewModel.setModuleFlags(mods.copy(pomodoroEnabled = it))
+            // 5. Smart Features & Modules
+            val secSmartTitle = stringResource(Res.string.settings_sec_smart)
+            val mods = settings.modules
+            val smartSummary = buildList {
+                if (mods.whatToDoNowEnabled) add(stringResource(Res.string.settings_module_what_now))
+                if (mods.calendarLinkingEnabled) add(stringResource(Res.string.settings_module_calendar))
+                if (mods.recurrenceEnabled) add(stringResource(Res.string.settings_module_recurrence))
+            }.joinToString(" • ")
+            if (matches(secSmartTitle, "smart", "what", "now", "recommend", "calendar", "recurrence", "repeat", "module")) {
+                SettingsAccordionSection(
+                    icon = Icons.Rounded.AutoAwesome,
+                    iconTint = DoFlowColors.Teal,
+                    title = secSmartTitle,
+                    summary = smartSummary.ifBlank { "Off" },
+                    expanded = isExpanded(SettingsSectionId.SMART),
+                    onToggleExpand = { toggleSection(SettingsSectionId.SMART) }
+                ) {
+                    ToggleRow(stringResource(Res.string.settings_module_what_now), mods.whatToDoNowEnabled) {
+                        viewModel.setModuleFlags(mods.copy(whatToDoNowEnabled = it))
                     }
                     ToggleRow(stringResource(Res.string.settings_module_calendar), mods.calendarLinkingEnabled) {
                         viewModel.setModuleFlags(mods.copy(calendarLinkingEnabled = it))
@@ -545,28 +642,195 @@ fun SettingsScreen(
                         viewModel.setModuleFlags(mods.copy(recurrenceEnabled = it))
                     }
                 }
+            }
 
-                // Database & Cache tools
-                SettingsCard {
-                    Text(stringResource(Res.string.settings_db_section), style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(8.dp))
+            // 6. OpenTodo Server & Sync
+            val secServerTitle = stringResource(Res.string.settings_sec_server)
+            if (matches(secServerTitle, "server", "opentodo", "sync", "conflict", "e2ee", "encryption", "auth")) {
+                SettingsAccordionSection(
+                    icon = Icons.Rounded.CloudSync,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                    title = secServerTitle,
+                    summary = if (authSession != null) {
+                        "${authSession.serverUrl} • $syncStrategyLabel"
+                    } else {
+                        stringResource(Res.string.status_disconnected)
+                    },
+                    expanded = isExpanded(SettingsSectionId.SERVER),
+                    onToggleExpand = { toggleSection(SettingsSectionId.SERVER) }
+                ) {
+                    Text(
+                        text = if (authSession != null) {
+                            stringResource(Res.string.nav_account_connected, "${authSession.serverUrl} (${authSession.authMode.name})")
+                        } else {
+                            stringResource(Res.string.status_disconnected)
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = syncStatus.lastSyncedAt?.let {
+                            stringResource(Res.string.last_synced_fmt, formatLocalDateTimeShort(it))
+                        } ?: stringResource(Res.string.never_synced),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    E2eeSettingsCard(
+                        e2eeState = e2eeState,
+                        onUnlockPassphrase = onUnlockE2eePassphrase,
+                        onUnlockRecoveryKey = onUnlockE2eeRecoveryKey,
+                        onLock = onLockE2ee
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Text(stringResource(Res.string.settings_sync_strategy), style = MaterialTheme.typography.labelLarge)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val strategies = listOf(
+                            SyncStrategy.REALTIME to stringResource(Res.string.settings_sync_realtime),
+                            SyncStrategy.PERIODIC to stringResource(Res.string.settings_sync_periodic),
+                            SyncStrategy.MANUAL to stringResource(Res.string.settings_sync_manual)
+                        )
+                        strategies.forEachIndexed { idx, (strat, label) ->
+                            SegmentedButton(
+                                selected = settings.syncStrategy == strat,
+                                onClick = { viewModel.setSyncStrategy(strat) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, strategies.size)
+                            ) {
+                                Text(label, maxLines = 1)
+                            }
+                        }
+                    }
+                    if (settings.syncStrategy == SyncStrategy.PERIODIC) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                stringResource(Res.string.settings_sync_interval_fmt, settings.periodicSyncIntervalMinutes),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(onClick = { viewModel.setPeriodicIntervalMinutes((settings.periodicSyncIntervalMinutes - 1).coerceAtLeast(1)) }) {
+                                Text("-")
+                            }
+                            OutlinedButton(onClick = { viewModel.setPeriodicIntervalMinutes((settings.periodicSyncIntervalMinutes + 1).coerceAtMost(120)) }) {
+                                Text("+")
+                            }
+                        }
+                    }
+
+                    Text(stringResource(Res.string.settings_conflict_policy), style = MaterialTheme.typography.labelLarge)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val policies = listOf(
+                            ConflictResolutionPolicy.LAST_WRITE_WINS to stringResource(Res.string.settings_conflict_lww),
+                            ConflictResolutionPolicy.SERVER_WINS to stringResource(Res.string.settings_conflict_server),
+                            ConflictResolutionPolicy.CLIENT_WINS to stringResource(Res.string.settings_conflict_client)
+                        )
+                        policies.forEachIndexed { idx, (policy, label) ->
+                            SegmentedButton(
+                                selected = settings.conflictPolicy == policy,
+                                onClick = { viewModel.setConflictPolicy(policy) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, policies.size)
+                            ) {
+                                Text(label, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 7. Desktop & Floating Overlay
+            val secDesktopTitle = stringResource(Res.string.settings_sec_desktop)
+            if (matches(secDesktopTitle, "desktop", "windows", "hotkey", "overlay", "mini", "widget")) {
+                SettingsAccordionSection(
+                    icon = Icons.Rounded.DesktopWindows,
+                    iconTint = DoFlowColors.Cobalt,
+                    title = secDesktopTitle,
+                    summary = "Ctrl+Shift+Space • $overlayListLabel",
+                    expanded = isExpanded(SettingsSectionId.DESKTOP),
+                    onToggleExpand = { toggleSection(SettingsSectionId.DESKTOP) }
+                ) {
+                    Text(
+                        text = stringResource(Res.string.settings_desktop_hotkey),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(stringResource(Res.string.settings_overlay_default_list), style = MaterialTheme.typography.labelLarge)
+                    var overlayMenuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(onClick = { overlayMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(overlayListLabel)
+                        }
+                        DropdownMenu(expanded = overlayMenuOpen, onDismissRequest = { overlayMenuOpen = false }) {
+                            listOf(
+                                SmartListType.MY_DAY to stringResource(Res.string.smart_my_day),
+                                SmartListType.IMPORTANT to stringResource(Res.string.smart_important),
+                                SmartListType.TASKS to stringResource(Res.string.smart_tasks)
+                            ).forEach { (smart, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    onClick = { viewModel.setOverlayListId(smart.stableId); overlayMenuOpen = false }
+                                )
+                            }
+                            projects.forEach { proj ->
+                                DropdownMenuItem(
+                                    text = { Text(proj.name) },
+                                    onClick = { viewModel.setOverlayListId(proj.id); overlayMenuOpen = false }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 8. Storage & Diagnostics
+            val secStorageTitle = stringResource(Res.string.settings_db_section)
+            if (matches(secStorageTitle, "storage", "cache", "resync", "logs", "debug", "database")) {
+                SettingsAccordionSection(
+                    icon = Icons.Rounded.Storage,
+                    iconTint = MaterialTheme.colorScheme.secondary,
+                    title = secStorageTitle,
+                    summary = "${stringResource(Res.string.settings_force_resync)} • ${stringResource(Res.string.settings_export_logs)}",
+                    expanded = isExpanded(SettingsSectionId.STORAGE),
+                    onToggleExpand = { toggleSection(SettingsSectionId.STORAGE) }
+                ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = viewModel::forceFullResync, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Rounded.Sync, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(Res.string.settings_force_resync))
+                            Text(stringResource(Res.string.settings_force_resync), maxLines = 1)
                         }
                         OutlinedButton(onClick = viewModel::exportDebugLogs, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Rounded.BugReport, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(Res.string.settings_export_logs))
+                            Text(stringResource(Res.string.settings_export_logs), maxLines = 1)
                         }
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(onClick = viewModel::clearLocalCache, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(Res.string.settings_clear_cache), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+
+            // Support / Donate footer card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = DoFlowColors.Crimson)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(Res.string.settings_donate_title), style = MaterialTheme.typography.titleMedium)
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(Res.string.settings_donate_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(onClick = viewModel::openDonateUrl) {
+                        Text(stringResource(Res.string.settings_donate_button))
                     }
                 }
             }
@@ -605,27 +869,13 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsCard(content: @Composable () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            content()
-        }
-    }
-}
-
-@Composable
 private fun ToggleRow(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

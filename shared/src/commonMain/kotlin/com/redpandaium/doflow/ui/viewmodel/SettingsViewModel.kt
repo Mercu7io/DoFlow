@@ -12,6 +12,7 @@ import com.redpandaium.doflow.domain.model.ModuleFlags
 import com.redpandaium.doflow.domain.model.PomodoroConfig
 import com.redpandaium.doflow.domain.model.SmartListVisibility
 import com.redpandaium.doflow.domain.model.SyncStrategy
+import com.redpandaium.doflow.domain.model.TaskSortOption
 import com.redpandaium.doflow.domain.validation.ValidationError
 import com.redpandaium.doflow.domain.validation.ValidationResult
 import com.redpandaium.doflow.platform.ExternalBrowserLauncher
@@ -65,6 +66,26 @@ class SettingsViewModel(
 
     fun setCompletionSound(enabled: Boolean) {
         scope.launch { settingsRepository.updateCompletionSound(enabled) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        scope.launch { settingsRepository.updateHapticsEnabled(enabled) }
+    }
+
+    fun setShowCompletedTasks(show: Boolean) {
+        scope.launch { settingsRepository.updateShowCompleted(show) }
+    }
+
+    fun setDefaultSortOption(sort: TaskSortOption) {
+        scope.launch { settingsRepository.updateDefaultSortOption(sort) }
+    }
+
+    fun setOverlayListId(listId: String) {
+        scope.launch { settingsRepository.updateOverlayListId(listId) }
+    }
+
+    fun setPomodoroChime(enabled: Boolean) {
+        scope.launch { settingsRepository.updatePomodoroChime(enabled) }
     }
 
     fun setSyncStrategy(strategy: SyncStrategy) {

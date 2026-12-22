@@ -33,6 +33,7 @@ data class PomodoroSessionItem(
 data class PomodoroTimerState(
     val activeTaskId: String? = null,
     val activeTaskTitle: String? = null,
+    val activeTaskEstimateMinutes: Int? = null,
     val mode: PomodoroMode = PomodoroMode.FOCUS,
     val isRunning: Boolean = false,
     val remainingSeconds: Int = 25 * 60,
