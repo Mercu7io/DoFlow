@@ -1,7 +1,9 @@
 package com.redpandaium.doflow.ui.components
 
+import androidx.compose.foundation.lazy.LazyListState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class TaskDragReorderStateTest {
 
@@ -23,5 +25,12 @@ class TaskDragReorderStateTest {
             reorderedSectionIds = listOf("u3", "u1", "u2")
         )
         assertEquals(listOf("b1", "u3", "b2", "u1", "u2"), merged)
+    }
+
+    @Test
+    fun finishDrag_returnsNullWhenOrderIsUnchanged() {
+        val state = TaskDragReorderState(LazyListState())
+        state.startDrag("main", "a", listOf("a", "b", "c"))
+        assertNull(state.finishDrag())
     }
 }

@@ -87,6 +87,8 @@ fun TaskRowItem(
     onSecondaryClick: (() -> Unit)? = null,
     isDragging: Boolean = false,
     dragOffsetY: Float = 0f,
+    rowDragModifier: Modifier = Modifier,
+    handleDragModifier: Modifier? = null,
     dragIndex: Int? = null,
     dragTotalCount: Int = 0,
     onDragMoveStep: ((Int) -> Unit)? = null,
@@ -125,6 +127,7 @@ fun TaskRowItem(
                 scaleY = s
             }
             .then(rightClickModifier)
+            .then(rowDragModifier)
             .clip(RoundedCornerShape(10.dp))
             .combinedClickable(
                 onClick = onClick,
@@ -155,13 +158,14 @@ fun TaskRowItem(
                     modifier = Modifier.size(24.dp)
                 )
             } else {
-                if (dragIndex != null && onDragMoveStep != null && dragTotalCount > 1) {
+                if (dragIndex != null && (onDragMoveStep != null || handleDragModifier != null) && dragTotalCount > 1) {
                     DragReorderHandle(
                         index = dragIndex,
                         itemCount = dragTotalCount,
-                        onMoveStep = onDragMoveStep
+                        onMoveStep = onDragMoveStep ?: {},
+                        customDragModifier = handleDragModifier
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                 }
                 // Circular MS To Do completion checkbox
                 val checkFill by animateColorAsState(

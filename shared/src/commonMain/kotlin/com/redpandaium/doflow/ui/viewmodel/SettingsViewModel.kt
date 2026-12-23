@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
@@ -35,6 +37,7 @@ class SettingsViewModel(
     private val browserLauncher: ExternalBrowserLauncher
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val pomodoroMutex = Mutex()
 
     val settings: StateFlow<AppSettings> = settingsRepository.observeSettings()
         .stateIn(scope, SharingStarted.Eagerly, AppSettings())
@@ -85,7 +88,11 @@ class SettingsViewModel(
     }
 
     fun setPomodoroChime(enabled: Boolean) {
-        scope.launch { settingsRepository.updatePomodoroChime(enabled) }
+        scope.launch {
+            pomodoroMutex.withLock {
+                settingsRepository.updatePomodoroChime(enabled)
+            }
+        }
     }
 
     fun setSyncStrategy(strategy: SyncStrategy) {
@@ -107,15 +114,26 @@ class SettingsViewModel(
 
     fun setPomodoroConfig(config: PomodoroConfig) {
         scope.launch {
-            when (val res = settingsRepository.updatePomodoroConfig(config)) {
-                is ValidationResult.Valid -> _settingsError.value = null
-                is ValidationResult.Invalid -> _settingsError.value = res.errors.firstOrNull()
+            pomodoroMutex.withLock {
+                val cur = settingsRepository.getSettings().pomodoroConfig
+                val merged = config.copy(
+                    finishChimeEnabled = cur.finishChimeEnabled,
+                    defaultFullScreen = cur.defaultFullScreen
+                )
+                when (val res = settingsRepository.updatePomodoroConfig(merged)) {
+                    is ValidationResult.Valid -> _settingsError.value = null
+                    is ValidationResult.Invalid -> _settingsError.value = res.errors.firstOrNull()
+                }
             }
         }
     }
 
     fun setPomodoroDefaultFullScreen(enabled: Boolean) {
-        scope.launch { settingsRepository.updatePomodoroDefaultFullScreen(enabled) }
+        scope.launch {
+            pomodoroMutex.withLock {
+                settingsRepository.updatePomodoroDefaultFullScreen(enabled)
+            }
+        }
     }
 
     fun setWearStartOnLists(startOnLists: Boolean) {

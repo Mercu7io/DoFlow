@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dock
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
@@ -483,6 +484,15 @@ fun CompactOverlayWindow(
                                                             maxLines = 1
                                                         )
                                                     }
+                                                }
+                                                if (task.reminderAt != null) {
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.NotificationsActive,
+                                                        contentDescription = null,
+                                                        tint = DoFlowColors.Cobalt,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
                                                 }
                                                 IconButton(
                                                     onClick = { scope.launch { taskRepository.toggleImportant(task.id) } },

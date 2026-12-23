@@ -632,9 +632,26 @@ fun TaskCanvas(
                                     val merged = TaskDragReorderState.mergeSectionOrder(canvasState.openTasks.map { it.id }, moved)
                                     onReorderTasks(merged)
                                 } else null,
-                                modifier = (if (isRowDragging) Modifier else Modifier.animateItem())
-                                    .longPressDragReorder(
-                                        enabled = enableSectionDrag && unsectioned.size > 1,
+                                rowDragModifier = Modifier.longPressDragReorder(
+                                    enabled = enableSectionDrag && unsectioned.size > 1,
+                                    dragState = dragState,
+                                    containerKey = "sec:none",
+                                    taskId = task.id,
+                                    currentIdsProvider = { unsectionedRaw.map { it.id } },
+                                    edgeZonePx = edgeZonePx,
+                                    onDragStartHaptic = haptics::longPress,
+                                    onSwapHaptic = haptics::stepSwap,
+                                    onDrop = { _, finalIds ->
+                                        val merged = TaskDragReorderState.mergeSectionOrder(
+                                            canvasState.openTasks.map { it.id },
+                                            finalIds
+                                        )
+                                        onReorderTasks(merged)
+                                    }
+                                ),
+                                handleDragModifier = if (showDesktopDragHandle && enableSectionDrag && unsectioned.size > 1) {
+                                    Modifier.immediateDragReorder(
+                                        enabled = true,
                                         dragState = dragState,
                                         containerKey = "sec:none",
                                         taskId = task.id,
@@ -650,6 +667,8 @@ fun TaskCanvas(
                                             onReorderTasks(merged)
                                         }
                                     )
+                                } else null,
+                                modifier = if (isRowDragging) Modifier else Modifier.animateItem()
                             )
                         }
                     }
@@ -733,9 +752,26 @@ fun TaskCanvas(
                                         val merged = TaskDragReorderState.mergeSectionOrder(canvasState.openTasks.map { it.id }, moved)
                                         onReorderTasks(merged)
                                     } else null,
-                                    modifier = (if (isRowDragging) Modifier else Modifier.animateItem())
-                                        .longPressDragReorder(
-                                            enabled = enableSectionDrag && secTasks.size > 1,
+                                    rowDragModifier = Modifier.longPressDragReorder(
+                                        enabled = enableSectionDrag && secTasks.size > 1,
+                                        dragState = dragState,
+                                        containerKey = secContainerKey,
+                                        taskId = task.id,
+                                        currentIdsProvider = { secTasksRaw.map { it.id } },
+                                        edgeZonePx = edgeZonePx,
+                                        onDragStartHaptic = haptics::longPress,
+                                        onSwapHaptic = haptics::stepSwap,
+                                        onDrop = { _, finalIds ->
+                                            val merged = TaskDragReorderState.mergeSectionOrder(
+                                                canvasState.openTasks.map { it.id },
+                                                finalIds
+                                            )
+                                            onReorderTasks(merged)
+                                        }
+                                    ),
+                                    handleDragModifier = if (showDesktopDragHandle && enableSectionDrag && secTasks.size > 1) {
+                                        Modifier.immediateDragReorder(
+                                            enabled = true,
                                             dragState = dragState,
                                             containerKey = secContainerKey,
                                             taskId = task.id,
@@ -751,6 +787,8 @@ fun TaskCanvas(
                                                 onReorderTasks(merged)
                                             }
                                         )
+                                    } else null,
+                                    modifier = if (isRowDragging) Modifier else Modifier.animateItem()
                                 )
                             }
                         }
@@ -786,9 +824,20 @@ fun TaskCanvas(
                             dragIndex = if (showDesktopDragHandle && enableDrag) idx else null,
                             dragTotalCount = orderedOpen.size,
                             onDragMoveStep = if (showDesktopDragHandle && enableDrag) { dir -> onMoveTask(task.id, dir) } else null,
-                            modifier = (if (isRowDragging) Modifier else Modifier.animateItem())
-                                .longPressDragReorder(
-                                    enabled = enableDrag && orderedOpen.size > 1,
+                            rowDragModifier = Modifier.longPressDragReorder(
+                                enabled = enableDrag && orderedOpen.size > 1,
+                                dragState = dragState,
+                                containerKey = "main",
+                                taskId = task.id,
+                                currentIdsProvider = { canvasState.openTasks.map { it.id } },
+                                edgeZonePx = edgeZonePx,
+                                onDragStartHaptic = haptics::longPress,
+                                onSwapHaptic = haptics::stepSwap,
+                                onDrop = { _, finalIds -> onReorderTasks(finalIds) }
+                            ),
+                            handleDragModifier = if (showDesktopDragHandle && enableDrag && orderedOpen.size > 1) {
+                                Modifier.immediateDragReorder(
+                                    enabled = true,
                                     dragState = dragState,
                                     containerKey = "main",
                                     taskId = task.id,
@@ -798,6 +847,8 @@ fun TaskCanvas(
                                     onSwapHaptic = haptics::stepSwap,
                                     onDrop = { _, finalIds -> onReorderTasks(finalIds) }
                                 )
+                            } else null,
+                            modifier = if (isRowDragging) Modifier else Modifier.animateItem()
                         )
                     }
                 }
@@ -1002,6 +1053,8 @@ private fun SwipeableTaskRow(
     isAnyDragging: Boolean = false,
     isDragging: Boolean = false,
     dragOffsetY: Float = 0f,
+    rowDragModifier: Modifier = Modifier,
+    handleDragModifier: Modifier? = null,
     dragIndex: Int? = null,
     dragTotalCount: Int = 0,
     onDragMoveStep: ((Int) -> Unit)? = null,
@@ -1076,6 +1129,8 @@ private fun SwipeableTaskRow(
             onSecondaryClick = onSecondaryClick,
             isDragging = isDragging,
             dragOffsetY = dragOffsetY,
+            rowDragModifier = rowDragModifier,
+            handleDragModifier = handleDragModifier,
             dragIndex = dragIndex,
             dragTotalCount = dragTotalCount,
             onDragMoveStep = onDragMoveStep

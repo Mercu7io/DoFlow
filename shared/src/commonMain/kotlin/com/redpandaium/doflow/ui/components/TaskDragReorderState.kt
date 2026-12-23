@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import com.redpandaium.doflow.domain.model.TaskItem
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.gestures.scrollBy
@@ -30,6 +31,8 @@ class TaskDragReorderState(
 
     var workingIds: List<String> by mutableStateOf(emptyList())
         private set
+
+    private var initialIdsSnapshot: List<String> = emptyList()
 
     var draggingOffsetY: Float by mutableFloatStateOf(0f)
         private set
@@ -53,6 +56,7 @@ class TaskDragReorderState(
         activeContainerKey = containerKey
         draggedTaskId = taskId
         workingIds = initialIds
+        initialIdsSnapshot = initialIds
         draggingOffsetY = 0f
         autoScrollSpeed = 0f
     }
@@ -112,8 +116,9 @@ class TaskDragReorderState(
     fun finishDrag(): Pair<String, List<String>>? {
         val key = activeContainerKey
         val ids = workingIds
+        val changed = ids != initialIdsSnapshot
         clear()
-        return if (key != null && ids.isNotEmpty()) key to ids else null
+        return if (key != null && ids.isNotEmpty() && changed) key to ids else null
     }
 
     fun cancelDrag() {
@@ -124,6 +129,7 @@ class TaskDragReorderState(
         activeContainerKey = null
         draggedTaskId = null
         workingIds = emptyList()
+        initialIdsSnapshot = emptyList()
         draggingOffsetY = 0f
         autoScrollSpeed = 0f
     }
@@ -198,6 +204,51 @@ fun Modifier.longPressDragReorder(
     if (!enabled) return this
     return this.pointerInput(dragState, containerKey, taskId) {
         detectDragGesturesAfterLongPress(
+            onDragStart = {
+                latestStartHaptic()
+                dragState.startDrag(containerKey, taskId, latestIds())
+            },
+            onDragCancel = {
+                dragState.cancelDrag()
+            },
+            onDragEnd = {
+                val result = dragState.finishDrag()
+                if (result != null) {
+                    latestDrop(result.first, result.second)
+                }
+            },
+            onDrag = { change, dragAmount ->
+                change.consume()
+                dragState.updateDragDelta(dragAmount.y, edgeZonePx, latestSwapHaptic)
+            }
+        )
+    }
+}
+
+/**
+ * Immediate 0ms vertical drag modifier for desktop mouse drag handles.
+ * Keyed stably on `(dragState, containerKey, taskId)` so reordering never cancels the drag.
+ */
+@Composable
+fun Modifier.immediateDragReorder(
+    enabled: Boolean,
+    dragState: TaskDragReorderState,
+    containerKey: String,
+    taskId: String,
+    currentIdsProvider: () -> List<String>,
+    edgeZonePx: Float,
+    onDragStartHaptic: () -> Unit,
+    onSwapHaptic: () -> Unit,
+    onDrop: (containerKey: String, finalIds: List<String>) -> Unit
+): Modifier {
+    val latestIds by rememberUpdatedState(currentIdsProvider)
+    val latestStartHaptic by rememberUpdatedState(onDragStartHaptic)
+    val latestSwapHaptic by rememberUpdatedState(onSwapHaptic)
+    val latestDrop by rememberUpdatedState(onDrop)
+
+    if (!enabled) return this
+    return this.pointerInput(dragState, containerKey, taskId) {
+        detectDragGestures(
             onDragStart = {
                 latestStartHaptic()
                 dragState.startDrag(containerKey, taskId, latestIds())
