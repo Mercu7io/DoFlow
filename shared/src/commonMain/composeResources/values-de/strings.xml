@@ -374,4 +374,33 @@
     <string name="what_now_reason_quick_win">Schneller Erfolg</string>
     <string name="what_now_reason_almost_done">Fast fertig</string>
     <string name="what_now_reason_long_term">Langfristiges Ziel</string>
+
+    <string name="action_edit">Bearbeiten</string>
+    <string name="action_delete">Löschen</string>
+    <string name="action_cancel">Abbrechen</string>
+    <string name="nav_expand_sublists">Unterlisten ausklappen</string>
+    <string name="nav_collapse_sublists">Unterlisten einklappen</string>
+    <string name="nav_move_up">Nach oben</string>
+    <string name="nav_move_down">Nach unten</string>
+    <string name="nav_delete_list_confirm_fmt">Liste „%1$s“ löschen?</string>
+    <string name="settings_bg_sync_level">Hintergrund-Sync &amp; Akku</string>
+    <string name="settings_bg_sync_off">Aus</string>
+    <string name="settings_bg_sync_battery_saver">Spar</string>
+    <string name="settings_bg_sync_balanced">Ausgewogen</string>
+    <string name="settings_bg_sync_responsive">Schnell</string>
+    <string name="settings_bg_sync_desc_off">Nur manuelle Synchronisierung. Kein Akkuverbrauch im Hintergrund.</string>
+    <string name="settings_bg_sync_desc_battery_saver">Geringer Verbrauch. Synchronisiert seltener bei gutem Akkustand.</string>
+    <string name="settings_bg_sync_desc_balanced">Empfohlen. Live-Updates im Vordergrund und akkuschonende Hintergrundprüfung.</string>
+    <string name="settings_bg_sync_desc_responsive">Schnellste Updates, auch minimiert im Infobereich. Höherer Verbrauch.</string>
+    <string name="settings_sync_wifi_only">Hintergrund-Sync nur über WLAN</string>
+    <string name="settings_sync_android_min_note">Android begrenzt periodische Hintergrund-Syncs zum Akkuschutz auf mindestens 15 Minuten.</string>
+    <string name="settings_desktop_close_behavior">Beim Schließen des Hauptfensters</string>
+    <string name="settings_desktop_close_ask">Fragen</string>
+    <string name="settings_desktop_close_tray">Tray</string>
+    <string name="settings_desktop_close_exit">Beenden</string>
+    <string name="desktop_close_title">DoFlow schließen?</string>
+    <string name="desktop_close_body">In den Infobereich minimieren, um Aufgaben und Erinnerungen weiter zu synchronisieren, oder komplett beenden?</string>
+    <string name="desktop_close_minimize">In Infobereich minimieren</string>
+    <string name="desktop_close_exit">Beenden</string>
+    <string name="desktop_close_remember">Auswahl merken</string>
 </resources>

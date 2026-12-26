@@ -374,4 +374,33 @@
     <string name="what_now_reason_quick_win">Rápida</string>
     <string name="what_now_reason_almost_done">Casi lista</string>
     <string name="what_now_reason_long_term">Meta a largo plazo</string>
+
+    <string name="action_edit">Editar</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="nav_expand_sublists">Expandir sublistas</string>
+    <string name="nav_collapse_sublists">Contraer sublistas</string>
+    <string name="nav_move_up">Subir</string>
+    <string name="nav_move_down">Bajar</string>
+    <string name="nav_delete_list_confirm_fmt">¿Eliminar la lista \"%1$s\"?</string>
+    <string name="settings_bg_sync_level">Sincronización en segundo plano y batería</string>
+    <string name="settings_bg_sync_off">No</string>
+    <string name="settings_bg_sync_battery_saver">Ahorro</string>
+    <string name="settings_bg_sync_balanced">Equilibrado</string>
+    <string name="settings_bg_sync_responsive">Rápido</string>
+    <string name="settings_bg_sync_desc_off">Solo sincronización manual. Sin gasto de batería ni datos.</string>
+    <string name="settings_bg_sync_desc_battery_saver">Bajo consumo. Sincroniza periódicamente con buena batería y al abrir DoFlow.</string>
+    <string name="settings_bg_sync_desc_balanced">Recomendado. Cambios en vivo al usar la app y comprobaciones eficientes en segundo plano.</string>
+    <string name="settings_bg_sync_desc_responsive">Actualizaciones más rápidas, incluso minimizado en la bandeja. Usa más batería.</string>
+    <string name="settings_sync_wifi_only">Solo Wi-Fi en segundo plano</string>
+    <string name="settings_sync_android_min_note">Android limita la sincronización periódica en segundo plano a 15 minutos como mínimo.</string>
+    <string name="settings_desktop_close_behavior">Al cerrar la ventana principal</string>
+    <string name="settings_desktop_close_ask">Preguntar</string>
+    <string name="settings_desktop_close_tray">Bandeja</string>
+    <string name="settings_desktop_close_exit">Salir</string>
+    <string name="desktop_close_title">¿Cerrar DoFlow?</string>
+    <string name="desktop_close_body">¿Minimizar a la bandeja del sistema para seguir sincronizando tareas y recordatorios, o salir por completo?</string>
+    <string name="desktop_close_minimize">Minimizar a la bandeja</string>
+    <string name="desktop_close_exit">Salir</string>
+    <string name="desktop_close_remember">Recordar mi elección</string>
 </resources>

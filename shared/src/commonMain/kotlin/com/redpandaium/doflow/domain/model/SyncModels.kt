@@ -6,6 +6,33 @@ enum class SyncStrategy {
     MANUAL
 }
 
+enum class BackgroundSyncLevel {
+    OFF,
+    BATTERY_SAVER,
+    BALANCED,
+    RESPONSIVE;
+
+    fun toLegacySyncStrategy(): SyncStrategy = when (this) {
+        OFF -> SyncStrategy.MANUAL
+        BATTERY_SAVER -> SyncStrategy.PERIODIC
+        BALANCED, RESPONSIVE -> SyncStrategy.REALTIME
+    }
+
+    companion object {
+        fun fromLegacy(strategy: SyncStrategy): BackgroundSyncLevel = when (strategy) {
+            SyncStrategy.MANUAL -> OFF
+            SyncStrategy.PERIODIC -> BATTERY_SAVER
+            SyncStrategy.REALTIME -> BALANCED
+        }
+    }
+}
+
+enum class DesktopCloseBehavior {
+    ASK,
+    MINIMIZE_TO_TRAY,
+    EXIT
+}
+
 enum class ConflictResolutionPolicy {
     LAST_WRITE_WINS,
     SERVER_WINS,

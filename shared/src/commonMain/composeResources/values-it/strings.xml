@@ -374,4 +374,33 @@
     <string name="what_now_reason_quick_win">Rapida</string>
     <string name="what_now_reason_almost_done">Quasi finita</string>
     <string name="what_now_reason_long_term">Lungo termine</string>
+
+    <string name="action_edit">Modifica</string>
+    <string name="action_delete">Elimina</string>
+    <string name="action_cancel">Annulla</string>
+    <string name="nav_expand_sublists">Espandi sottoliste</string>
+    <string name="nav_collapse_sublists">Comprimi sottoliste</string>
+    <string name="nav_move_up">Sposta su</string>
+    <string name="nav_move_down">Sposta giù</string>
+    <string name="nav_delete_list_confirm_fmt">Eliminare la lista \"%1$s\"?</string>
+    <string name="settings_bg_sync_level">Sincronizzazione in background e batteria</string>
+    <string name="settings_bg_sync_off">Off</string>
+    <string name="settings_bg_sync_battery_saver">Risparmio</string>
+    <string name="settings_bg_sync_balanced">Bilanciato</string>
+    <string name="settings_bg_sync_responsive">Rapido</string>
+    <string name="settings_bg_sync_desc_off">Solo sincronizzazione manuale. Nessun consumo in background.</string>
+    <string name="settings_bg_sync_desc_battery_saver">Basso consumo. Sincronizza periodicamente con batteria sufficiente.</string>
+    <string name="settings_bg_sync_desc_balanced">Consigliato. Tempo reale ad app aperta e controlli efficienti in background.</string>
+    <string name="settings_bg_sync_desc_responsive">Aggiornamenti più rapidi, anche minimizzato nella barra. Più consumo.</string>
+    <string name="settings_sync_wifi_only">Solo Wi-Fi in background</string>
+    <string name="settings_sync_android_min_note">Android limita la sincronizzazione periodica in background a minimo 15 minuti.</string>
+    <string name="settings_desktop_close_behavior">Alla chiusura della finestra principale</string>
+    <string name="settings_desktop_close_ask">Chiedi</string>
+    <string name="settings_desktop_close_tray">Barra</string>
+    <string name="settings_desktop_close_exit">Esci</string>
+    <string name="desktop_close_title">Chiudere DoFlow?</string>
+    <string name="desktop_close_body">Ridurre nell\'area di notifica per continuare a sincronizzare attività e promemoria, o uscire completamente?</string>
+    <string name="desktop_close_minimize">Riduci nella barra</string>
+    <string name="desktop_close_exit">Esci</string>
+    <string name="desktop_close_remember">Ricorda la scelta</string>
 </resources>

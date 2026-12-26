@@ -9,11 +9,16 @@ import androidx.glance.appwidget.updateAll
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.redpandaium.doflow.data.repository.SettingsRepository
+import com.redpandaium.doflow.data.repository.SyncQueueRepository
 import com.redpandaium.doflow.data.sync.DeltaSyncEngine
+import com.redpandaium.doflow.domain.model.BackgroundSyncLevel
 import com.redpandaium.doflow.di.initDoFlowKoin
 import com.redpandaium.doflow.notifications.TaskReminderWorker
 import com.redpandaium.doflow.util.currentEpochMillis
@@ -25,6 +30,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.GlobalContext
@@ -36,7 +43,7 @@ class DoFlowApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         ensureKoinStarted(this)
-        scheduleBackgroundSync()
+        observeBackgroundSyncSettings()
         TaskReminderWorker.schedulePeriodicCheck(this)
         appScope.launch {
             runCatching { TaskReminderWorker.ensureChannel(this@DoFlowApplication) }
@@ -45,6 +52,19 @@ class DoFlowApplication : Application() {
         observeTasksForWidgetRefresh()
         observeNetworkConnectivity()
         observeCompanionSyncToWatch()
+    }
+
+    private fun observeBackgroundSyncSettings() {
+        val koin = GlobalContext.getOrNull() ?: return
+        val settingsRepo = koin.get<SettingsRepository>()
+        appScope.launch {
+            settingsRepo.observeSettings()
+                .map { Triple(it.backgroundSyncLevel, it.periodicSyncIntervalMinutes, it.syncWifiOnly) }
+                .distinctUntilChanged()
+                .collect { (level, intervalMin, wifiOnly) ->
+                    rescheduleBackgroundSync(this@DoFlowApplication, level, intervalMin, wifiOnly)
+                }
+        }
     }
 
     private fun observeCompanionSyncToWatch() {
@@ -78,9 +98,13 @@ class DoFlowApplication : Application() {
                     appScope.launch {
                         val koin = GlobalContext.getOrNull() ?: return@launch
                         val auth = koin.get<com.redpandaium.doflow.data.repository.AuthRepository>()
+                        val settingsRepo = koin.get<SettingsRepository>()
                         val sync = koin.get<DeltaSyncEngine>()
+                        val settings = settingsRepo.getSettings()
+                        if (settings.backgroundSyncLevel == BackgroundSyncLevel.OFF) return@launch
+                        if (settings.syncWifiOnly && cm.isActiveNetworkMetered) return@launch
                         if (auth.session.value != null) {
-                            runCatching { sync.syncNow(forceFullResync = false, reconcileSnapshot = true) }
+                            runCatching { sync.syncNow(forceFullResync = false, reconcileSnapshot = false) }
                         }
                     }
                 }
@@ -106,22 +130,63 @@ class DoFlowApplication : Application() {
         }
     }
 
-    private fun scheduleBackgroundSync() {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-        val request = PeriodicWorkRequestBuilder<DeltaSyncWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(constraints)
-            .build()
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            SYNC_WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            request
-        )
-    }
-
     companion object {
         private const val SYNC_WORK_NAME = "doflow_periodic_delta_sync"
+        private const val FLUSH_WORK_NAME = "doflow_pending_sync_flush"
+
+        fun rescheduleBackgroundSync(
+            context: Context,
+            level: BackgroundSyncLevel,
+            periodicIntervalMinutes: Int,
+            wifiOnly: Boolean
+        ) {
+            val wm = WorkManager.getInstance(context.applicationContext)
+            if (level == BackgroundSyncLevel.OFF) {
+                wm.cancelUniqueWork(SYNC_WORK_NAME)
+                return
+            }
+            val intervalMinutes = when (level) {
+                BackgroundSyncLevel.OFF -> return
+                BackgroundSyncLevel.BATTERY_SAVER -> periodicIntervalMinutes.coerceAtLeast(15).toLong()
+                BackgroundSyncLevel.BALANCED, BackgroundSyncLevel.RESPONSIVE -> 15L
+            }
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(level != BackgroundSyncLevel.RESPONSIVE)
+                .build()
+            val request = PeriodicWorkRequestBuilder<DeltaSyncWorker>(intervalMinutes, TimeUnit.MINUTES)
+                .setConstraints(constraints)
+                .build()
+            wm.enqueueUniquePeriodicWork(
+                SYNC_WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                request
+            )
+        }
+
+        fun enqueuePendingFlushIfNeeded(context: Context) {
+            val appCtx = context.applicationContext
+            (appCtx as? DoFlowApplication)?.appScope?.launch {
+                val koin = GlobalContext.getOrNull() ?: return@launch
+                val settings = koin.get<SettingsRepository>().getSettings()
+                if (settings.backgroundSyncLevel == BackgroundSyncLevel.OFF) return@launch
+                val auth = koin.get<com.redpandaium.doflow.data.repository.AuthRepository>()
+                if (auth.session.value == null) return@launch
+                val pending = koin.get<SyncQueueRepository>().getPendingMutations()
+                if (pending.isEmpty()) return@launch
+                val constraints = Constraints.Builder()
+                    .setRequiredNetworkType(if (settings.syncWifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                    .build()
+                val req = OneTimeWorkRequestBuilder<DeltaSyncWorker>()
+                    .setConstraints(constraints)
+                    .build()
+                WorkManager.getInstance(appCtx).enqueueUniqueWork(
+                    FLUSH_WORK_NAME,
+                    ExistingWorkPolicy.REPLACE,
+                    req
+                )
+            }
+        }
 
         fun ensureKoinStarted(context: Context) {
             if (GlobalContext.getOrNull() == null) {
@@ -213,11 +278,16 @@ class DeltaSyncWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         DoFlowApplication.ensureKoinStarted(applicationContext)
+        val settingsRepo = GlobalContext.get().get<SettingsRepository>()
+        if (settingsRepo.getSettings().backgroundSyncLevel == BackgroundSyncLevel.OFF) {
+            return Result.success()
+        }
         val syncEngine = GlobalContext.get().get<DeltaSyncEngine>()
         val ok = syncEngine.syncNow(forceFullResync = false)
         WidgetConfigStore.notifyChanged()
         runCatching { DoFlowGlanceWidget().updateAll(applicationContext) }
         DoFlowApplication.refreshCalendarAndScheduleWidgetsSuspend(applicationContext)
+        runCatching { TaskReminderWorker.deliverDueRemindersAndReschedule(applicationContext) }
         return if (ok) Result.success() else Result.retry()
     }
 }

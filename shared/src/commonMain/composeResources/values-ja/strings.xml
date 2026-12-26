@@ -374,4 +374,33 @@
     <string name="what_now_reason_quick_win">すぐ完了</string>
     <string name="what_now_reason_almost_done">あと少し</string>
     <string name="what_now_reason_long_term">長期目標</string>
+
+    <string name="action_edit">編集</string>
+    <string name="action_delete">削除</string>
+    <string name="action_cancel">キャンセル</string>
+    <string name="nav_expand_sublists">サブリストを展開</string>
+    <string name="nav_collapse_sublists">サブリストを折りたたむ</string>
+    <string name="nav_move_up">上へ移動</string>
+    <string name="nav_move_down">下へ移動</string>
+    <string name="nav_delete_list_confirm_fmt">リスト「%1$s」を削除しますか？</string>
+    <string name="settings_bg_sync_level">バックグラウンド同期とバッテリー</string>
+    <string name="settings_bg_sync_off">オフ</string>
+    <string name="settings_bg_sync_battery_saver">省電力</string>
+    <string name="settings_bg_sync_balanced">バランス</string>
+    <string name="settings_bg_sync_responsive">高速</string>
+    <string name="settings_bg_sync_desc_off">手動同期のみ。バックグラウンドで電力を消費しません。</string>
+    <string name="settings_bg_sync_desc_battery_saver">低消費電力。バッテリー残量に余裕がある時だけ定期同期します。</string>
+    <string name="settings_bg_sync_desc_balanced">推奨。表示中はリアルタイム同期、バックグラウンドは省電力で確認。</string>
+    <string name="settings_bg_sync_desc_responsive">最速更新（デスクトップのトレイ最小化中も継続）。消費電力増。</string>
+    <string name="settings_sync_wifi_only">バックグラウンド同期は Wi-Fi のみ</string>
+    <string name="settings_sync_android_min_note">Android では省電力のため定期バックグラウンド同期は最短 15 分に制限されます。</string>
+    <string name="settings_desktop_close_behavior">メインウィンドウを閉じる時</string>
+    <string name="settings_desktop_close_ask">確認</string>
+    <string name="settings_desktop_close_tray">トレイ</string>
+    <string name="settings_desktop_close_exit">終了</string>
+    <string name="desktop_close_title">DoFlow を閉じますか？</string>
+    <string name="desktop_close_body">システムトレイに最小化して同期とリマインダーを続けますか？それとも完全に終了しますか？</string>
+    <string name="desktop_close_minimize">トレイに最小化</string>
+    <string name="desktop_close_exit">終了</string>
+    <string name="desktop_close_remember">この選択を記憶する</string>
 </resources>

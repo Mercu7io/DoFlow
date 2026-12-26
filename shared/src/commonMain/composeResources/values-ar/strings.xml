@@ -374,4 +374,33 @@
     <string name="what_now_reason_quick_win">إنجاز سريع</string>
     <string name="what_now_reason_almost_done">على وشك الانتهاء</string>
     <string name="what_now_reason_long_term">هدف طويل المدى</string>
+
+    <string name="action_edit">تعديل</string>
+    <string name="action_delete">حذف</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="nav_expand_sublists">توسيع القوائم الفرعية</string>
+    <string name="nav_collapse_sublists">طي القوائم الفرعية</string>
+    <string name="nav_move_up">تحريك لأعلى</string>
+    <string name="nav_move_down">تحريك لأسفل</string>
+    <string name="nav_delete_list_confirm_fmt">هل تريد حذف القائمة \"%1$s\"؟</string>
+    <string name="settings_bg_sync_level">المزامنة في الخلفية والبطارية</string>
+    <string name="settings_bg_sync_off">إيقاف</string>
+    <string name="settings_bg_sync_battery_saver">توفير</string>
+    <string name="settings_bg_sync_balanced">متوازن</string>
+    <string name="settings_bg_sync_responsive">سريع</string>
+    <string name="settings_bg_sync_desc_off">مزامنة يدوية فقط. بدون استهلاك للبطارية في الخلفية.</string>
+    <string name="settings_bg_sync_desc_battery_saver">استهلاك منخفض. مزامنة متباعدة عند توفر بطارية كافية.</string>
+    <string name="settings_bg_sync_desc_balanced">موصى به. تحديث فوري أثناء فتح التطبيق وفحص موفّر في الخلفية.</string>
+    <string name="settings_bg_sync_desc_responsive">أسرع تحديث، بما في ذلك عند التصغير إلى شريط النظام. يستهلك بطارية أكثر.</string>
+    <string name="settings_sync_wifi_only">Wi-Fi فقط للمزامنة في الخلفية</string>
+    <string name="settings_sync_android_min_note">يحدد Android المزامنة الدورية في الخلفية بـ 15 دقيقة على الأقل للحفاظ على البطارية.</string>
+    <string name="settings_desktop_close_behavior">عند إغلاق النافذة الرئيسية</string>
+    <string name="settings_desktop_close_ask">اسأل</string>
+    <string name="settings_desktop_close_tray">تصغير</string>
+    <string name="settings_desktop_close_exit">خروج</string>
+    <string name="desktop_close_title">هل تريد إغلاق DoFlow؟</string>
+    <string name="desktop_close_body">هل تريد التصغير إلى شريط النظام لمواصلة مزامنة المهام والتذكيرات، أم الخروج تمامًا؟</string>
+    <string name="desktop_close_minimize">تصغير إلى الشريط</string>
+    <string name="desktop_close_exit">خروج</string>
+    <string name="desktop_close_remember">تذكّر اختياري</string>
 </resources>

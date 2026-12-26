@@ -48,8 +48,11 @@ import com.redpandaium.doflow.platform.PlatformBackHandler
 import com.redpandaium.doflow.platform.rememberAttachmentFileActions
 import com.redpandaium.doflow.platform.rememberCopyToClipboard
 import com.redpandaium.doflow.resources.Res
+import com.redpandaium.doflow.resources.action_cancel
+import com.redpandaium.doflow.resources.action_delete
 import com.redpandaium.doflow.resources.attachment_saved_msg
 import com.redpandaium.doflow.resources.attachment_upload_failed
+import com.redpandaium.doflow.resources.nav_delete_list_confirm_fmt
 import com.redpandaium.doflow.resources.recurrence_next_scheduled_fmt
 import com.redpandaium.doflow.resources.reorder_manual_hint
 import com.redpandaium.doflow.resources.reorder_switch_manual
@@ -198,6 +201,8 @@ fun DoFlowApp(
     var showNewViewDialog by remember { mutableStateOf(false) }
     var showPomodoroHistory by remember { mutableStateOf(false) }
     var showPomodoroFocusOverlay by remember { mutableStateOf(false) }
+    var isSidebarDragging by remember { mutableStateOf(false) }
+    var projectPendingDelete by remember { mutableStateOf<com.redpandaium.doflow.domain.model.ProjectItem?>(null) }
     var showPomodoroDurationDialog by remember { mutableStateOf(false) }
     var showWhatToDoNowSheet by remember { mutableStateOf(false) }
     var previewingAttachment by remember { mutableStateOf<Pair<TaskAttachmentItem, ByteArray>?>(null) }
@@ -363,6 +368,7 @@ fun DoFlowApp(
                             smartListCounts = smartListCounts,
                             smartListVisibility = settings.smartListVisibility,
                             projects = projects,
+                            collapsedProjectIds = settings.collapsedProjectIds,
                             savedViews = savedViews,
                             authSession = authSession,
                             syncStatus = syncStatus,
@@ -371,6 +377,7 @@ fun DoFlowApp(
                                 shellVm.selectList(sel)
                                 if (isCompact) scope.launch { drawerState.close() }
                             },
+                            onToggleProjectCollapsed = shellVm::toggleProjectCollapsed,
                             onOpenNewList = {
                                 shellVm.clearProjectDialogError()
                                 editingProject = null
@@ -385,6 +392,9 @@ fun DoFlowApp(
                                 newSublistParentId = proj.parentId
                                 showNewListDialog = true
                             },
+                            onDeleteProject = { proj ->
+                                projectPendingDelete = proj
+                            },
                             onAddSublist = { parent ->
                                 shellVm.clearProjectDialogError()
                                 editingProject = null
@@ -392,6 +402,8 @@ fun DoFlowApp(
                                 showNewListDialog = true
                             },
                             onMoveProject = shellVm::moveProject,
+                            onReorderProjects = shellVm::reorderProjects,
+                            onDraggingChange = { isSidebarDragging = it },
                             focusSearchNonce = focusSearchNonce,
                             isCalendarSelected = showCalendar,
                             onOpenCalendar = {
@@ -505,6 +517,7 @@ fun DoFlowApp(
                     if (isCompact) {
                         ModalNavigationDrawer(
                             drawerState = drawerState,
+                            gesturesEnabled = !isSidebarDragging,
                             drawerContent = {
                                 ModalDrawerSheet(modifier = Modifier.width(280.dp)) {
                                     sidebarContent(Modifier.fillMaxSize())
@@ -795,6 +808,36 @@ fun DoFlowApp(
                                 {
                                     shellVm.deleteProject(editing.id)
                                     showNewListDialog = false
+                                }
+                            }
+                        )
+                    }
+
+                    projectPendingDelete?.let { proj ->
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { projectPendingDelete = null },
+                            title = { androidx.compose.material3.Text(stringResource(Res.string.action_delete)) },
+                            text = {
+                                androidx.compose.material3.Text(
+                                    stringResource(Res.string.nav_delete_list_confirm_fmt, proj.name)
+                                )
+                            },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(
+                                    onClick = {
+                                        shellVm.deleteProject(proj.id)
+                                        projectPendingDelete = null
+                                    }
+                                ) {
+                                    androidx.compose.material3.Text(
+                                        stringResource(Res.string.action_delete),
+                                        color = androidx.compose.material3.MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = { projectPendingDelete = null }) {
+                                    androidx.compose.material3.Text(stringResource(Res.string.action_cancel))
                                 }
                             }
                         )

@@ -389,4 +389,33 @@
     <string name="what_now_reason_quick_win">Quick win</string>
     <string name="what_now_reason_almost_done">Almost done</string>
     <string name="what_now_reason_long_term">Long-term nudge</string>
+
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="nav_expand_sublists">Expand sublists</string>
+    <string name="nav_collapse_sublists">Collapse sublists</string>
+    <string name="nav_move_up">Move up</string>
+    <string name="nav_move_down">Move down</string>
+    <string name="nav_delete_list_confirm_fmt">Delete list \"%1$s\" and hide its tasks?</string>
+    <string name="settings_bg_sync_level">Background sync &amp; battery</string>
+    <string name="settings_bg_sync_off">Off</string>
+    <string name="settings_bg_sync_battery_saver">Saver</string>
+    <string name="settings_bg_sync_balanced">Balanced</string>
+    <string name="settings_bg_sync_responsive">Fast</string>
+    <string name="settings_bg_sync_desc_off">Manual sync only. Zero background battery or data usage.</string>
+    <string name="settings_bg_sync_desc_battery_saver">Low battery impact. Syncs periodically on good battery and when you open DoFlow.</string>
+    <string name="settings_bg_sync_desc_balanced">Recommended. Live updates while open, plus battery-aware background checks.</string>
+    <string name="settings_bg_sync_desc_responsive">Fastest updates, including when minimized to tray on desktop. Uses more battery.</string>
+    <string name="settings_sync_wifi_only">Wi-Fi only for background sync</string>
+    <string name="settings_sync_android_min_note">Android limits periodic background sync to 15 minutes or longer to preserve battery.</string>
+    <string name="settings_desktop_close_behavior">When closing the main window</string>
+    <string name="settings_desktop_close_ask">Ask</string>
+    <string name="settings_desktop_close_tray">Tray</string>
+    <string name="settings_desktop_close_exit">Exit</string>
+    <string name="desktop_close_title">Close DoFlow?</string>
+    <string name="desktop_close_body">Minimize to the system tray to keep syncing tasks and reminders in the background, or exit completely?</string>
+    <string name="desktop_close_minimize">Minimize to tray</string>
+    <string name="desktop_close_exit">Exit</string>
+    <string name="desktop_close_remember">Remember my choice</string>
 </resources>

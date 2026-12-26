@@ -2,9 +2,11 @@ package com.redpandaium.doflow.desktop
 
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Notification
@@ -13,9 +15,12 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
+import com.redpandaium.doflow.data.repository.SettingsRepository
 import com.redpandaium.doflow.data.repository.TaskRepository
+import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.di.initDoFlowKoin
 import com.redpandaium.doflow.di.shutdownDoFlowKoin
+import com.redpandaium.doflow.domain.model.DesktopCloseBehavior
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.app_name
 import com.redpandaium.doflow.resources.doflow_logo
@@ -25,9 +30,13 @@ import com.redpandaium.doflow.resources.tray_show_main
 import com.redpandaium.doflow.resources.tray_sync_now
 import com.redpandaium.doflow.resources.tray_toggle_overlay
 import com.redpandaium.doflow.ui.DoFlowApp
+import com.redpandaium.doflow.ui.theme.DoFlowTheme
 import com.redpandaium.doflow.ui.viewmodel.MainShellViewModel
 import com.redpandaium.doflow.util.currentEpochMillis
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -51,9 +60,14 @@ fun main() {
         val koin = remember { GlobalContext.get() }
         val shellViewModel = remember { koin.get<MainShellViewModel>() }
         val taskRepository = remember { koin.get<TaskRepository>() }
+        val settingsRepository = remember { koin.get<SettingsRepository>() }
+        val syncEngine = remember { koin.get<DeltaSyncEngine>() }
+        val appScope = rememberCoroutineScope()
+        val settings by shellViewModel.settings.collectAsState()
 
         var isMainWindowVisible by remember { mutableStateOf(true) }
         var isOverlayVisible by remember { mutableStateOf(false) }
+        var showCloseConfirmDialog by remember { mutableStateOf(false) }
 
         val trayState = rememberTrayState()
         val trayIcon = painterResource(Res.drawable.doflow_logo)
@@ -64,9 +78,15 @@ fun main() {
             exitApplication()
         }
 
+        val showMainAndResume = {
+            isMainWindowVisible = true
+            syncEngine.setForegroundState(true)
+            syncEngine.requestForegroundResumeSync(minIntervalMs = 15_000L)
+        }
+
         DisposableEffect(singleInstance) {
             singleInstance.setOnFocusRequested {
-                SwingUtilities.invokeLater { isMainWindowVisible = true }
+                SwingUtilities.invokeLater { showMainAndResume() }
             }
             val hotkey = WindowsGlobalHotkey {
                 SwingUtilities.invokeLater { isOverlayVisible = !isOverlayVisible }
@@ -76,7 +96,7 @@ fun main() {
             }
         }
 
-        // Windows Tray Reminder Notification Monitor (bounded deduplication map to avoid unbounded growth)
+        // Windows Tray Reminder Notification Monitor (wakes immediately after sync completes, idle 30s)
         LaunchedEffect(Unit) {
             val notified = mutableMapOf<String, Long>()
             while (true) {
@@ -95,7 +115,9 @@ fun main() {
                         trayState.sendNotification(Notification(notifTitle, task.title, Notification.Type.Info))
                     }
                 }
-                delay(15_000L)
+                withTimeoutOrNull(30_000L) {
+                    syncEngine.syncCompletedSignal.drop(1).first()
+                }
             }
         }
 
@@ -103,11 +125,11 @@ fun main() {
             state = trayState,
             icon = trayIcon,
             tooltip = stringResource(Res.string.app_name),
-            onAction = { isMainWindowVisible = true },
+            onAction = { showMainAndResume() },
             menu = {
                 Item(
                     text = stringResource(Res.string.tray_show_main),
-                    onClick = { isMainWindowVisible = true }
+                    onClick = { showMainAndResume() }
                 )
                 Item(
                     text = stringResource(Res.string.tray_toggle_overlay),
@@ -128,10 +150,13 @@ fun main() {
         Window(
             visible = isMainWindowVisible,
             onCloseRequest = {
-                if (isOverlayVisible) {
-                    isMainWindowVisible = false
-                } else {
-                    shutdownAndExit()
+                when (resolveDesktopCloseAction(settings.desktopCloseBehavior, isOverlayVisible)) {
+                    DesktopCloseAction.PROMPT_USER -> showCloseConfirmDialog = true
+                    DesktopCloseAction.MINIMIZE_TO_TRAY -> {
+                        isMainWindowVisible = false
+                        syncEngine.setForegroundState(false)
+                    }
+                    DesktopCloseAction.EXIT_APP -> shutdownAndExit()
                 }
             },
             state = mainWindowState,
@@ -142,15 +167,37 @@ fun main() {
                 showPinMiniWidgetButton = true,
                 onPinMiniWidget = { isOverlayVisible = true }
             )
+            if (showCloseConfirmDialog) {
+                DoFlowTheme(themeMode = settings.themeMode) {
+                    DesktopCloseConfirmDialog(
+                        onChoose = { targetBehavior, rememberChoice ->
+                            showCloseConfirmDialog = false
+                            if (rememberChoice) {
+                                appScope.launch { settingsRepository.updateDesktopCloseBehavior(targetBehavior) }
+                            }
+                            if (targetBehavior == DesktopCloseBehavior.MINIMIZE_TO_TRAY) {
+                                isMainWindowVisible = false
+                                syncEngine.setForegroundState(false)
+                            } else if (isOverlayVisible) {
+                                isMainWindowVisible = false
+                                syncEngine.setForegroundState(false)
+                            } else {
+                                shutdownAndExit()
+                            }
+                        },
+                        onDismiss = { showCloseConfirmDialog = false }
+                    )
+                }
+            }
         }
 
         if (isOverlayVisible) {
             CompactOverlayWindow(
                 onCloseOverlay = { isOverlayVisible = false },
-                onShowMainWindow = { isMainWindowVisible = true },
+                onShowMainWindow = { showMainAndResume() },
                 onOpenTaskInMain = { listId, taskId ->
                     shellViewModel.openTaskFromWidget(listId, taskId)
-                    isMainWindowVisible = true
+                    showMainAndResume()
                 }
             )
         }

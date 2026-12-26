@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -27,16 +29,20 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,17 +54,29 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.redpandaium.doflow.data.repository.SmartListCounts
 import com.redpandaium.doflow.domain.model.AuthSession
 import com.redpandaium.doflow.domain.model.ConnectionStatus
@@ -69,11 +87,17 @@ import com.redpandaium.doflow.domain.model.SmartListVisibility
 import com.redpandaium.doflow.domain.model.SyncStatusState
 import com.redpandaium.doflow.domain.model.TaskListSelection
 import com.redpandaium.doflow.resources.Res
+import com.redpandaium.doflow.resources.action_delete
+import com.redpandaium.doflow.resources.action_edit
 import com.redpandaium.doflow.resources.app_name
 import com.redpandaium.doflow.resources.doflow_logo
 import com.redpandaium.doflow.resources.nav_account_connected
 import com.redpandaium.doflow.resources.nav_add_sublist
+import com.redpandaium.doflow.resources.nav_collapse_sublists
 import com.redpandaium.doflow.resources.nav_custom_lists
+import com.redpandaium.doflow.resources.nav_expand_sublists
+import com.redpandaium.doflow.resources.nav_move_down
+import com.redpandaium.doflow.resources.nav_move_up
 import com.redpandaium.doflow.resources.nav_new_list
 import com.redpandaium.doflow.resources.nav_new_view
 import com.redpandaium.doflow.resources.nav_saved_views
@@ -91,6 +115,7 @@ import com.redpandaium.doflow.resources.status_disconnected
 import com.redpandaium.doflow.resources.status_error
 import com.redpandaium.doflow.resources.status_offline
 import com.redpandaium.doflow.resources.status_syncing
+import com.redpandaium.doflow.ui.haptics.LocalHapticsEnabled
 import com.redpandaium.doflow.ui.theme.DoFlowColors
 import com.redpandaium.doflow.ui.theme.parseColorHex
 import com.redpandaium.doflow.ui.theme.resolveListIconOrNull
@@ -104,17 +129,22 @@ fun NavigationSidebar(
     smartListCounts: SmartListCounts,
     smartListVisibility: SmartListVisibility,
     projects: List<ProjectItem>,
+    collapsedProjectIds: Set<String> = emptySet(),
     savedViews: List<SavedViewItem> = emptyList(),
     authSession: AuthSession?,
     syncStatus: SyncStatusState,
     onSearchChange: (String) -> Unit,
     onSelectList: (TaskListSelection) -> Unit,
+    onToggleProjectCollapsed: (String) -> Unit = {},
     onOpenNewList: () -> Unit,
     onOpenNewView: () -> Unit = {},
     onDeleteSavedView: (String) -> Unit = {},
     onEditProject: (ProjectItem) -> Unit,
+    onDeleteProject: (ProjectItem) -> Unit = {},
     onAddSublist: (ProjectItem) -> Unit = {},
     onMoveProject: (String, Int) -> Unit,
+    onReorderProjects: (List<String>) -> Unit = {},
+    onDraggingChange: (Boolean) -> Unit = {},
     focusSearchNonce: Int = 0,
     isCalendarSelected: Boolean = false,
     onOpenCalendar: () -> Unit = {},
@@ -124,6 +154,12 @@ fun NavigationSidebar(
     modifier: Modifier = Modifier
 ) {
     val searchFocusRequester = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    val dragState = rememberProjectDragReorderState(listState)
+    val density = LocalDensity.current
+    val edgeZonePx = with(density) { 48.dp.toPx() }
+    val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     LaunchedEffect(focusSearchNonce) {
         if (focusSearchNonce > 0) {
             runCatching { searchFocusRequester.requestFocus() }
@@ -246,8 +282,27 @@ fun NavigationSidebar(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            val displayedProjects = dragState.projectsForDisplay(projects)
+            val selectedProjectId = (selection as? TaskListSelection.CustomProject)?.projectId
+            val autoExpandedIds = remember(projects, selectedProjectId) {
+                ProjectTreeBuilder.ancestorIdsOf(projects, selectedProjectId)
+            }
+            val effectiveCollapsedIds = remember(collapsedProjectIds, dragState.draggedProjectId) {
+                val draggedId = dragState.draggedProjectId
+                if (draggedId != null) collapsedProjectIds + draggedId else collapsedProjectIds
+            }
+            val orderedRows = remember(displayedProjects, effectiveCollapsedIds, autoExpandedIds) {
+                ProjectTreeBuilder.buildVisibleRows(
+                    projects = displayedProjects,
+                    collapsedIds = effectiveCollapsedIds,
+                    forceExpandedIds = autoExpandedIds
+                )
+            }
+            val reserveChevronGutter = remember(orderedRows) { orderedRows.any { it.hasChildren } }
+
             // Smart Lists & Custom Lists
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -325,29 +380,57 @@ fun NavigationSidebar(
                     )
                 }
 
-                val projectIds = projects.map { it.id }.toSet()
-                val topLevelProjects = projects.filter { it.parentId == null || it.parentId !in projectIds }
-                val childrenByParent = projects.filter { it.parentId != null && it.parentId in projectIds }.groupBy { it.parentId }
-                val orderedTree = buildList {
-                    for (parent in topLevelProjects) {
-                        add(parent to false)
-                        childrenByParent[parent.id].orEmpty().forEach { child ->
-                            add(child to true)
-                        }
-                    }
-                }
-
-                items(orderedTree.size, key = { idx -> orderedTree[idx].first.id }) { idx ->
-                    val (project, isSubProject) = orderedTree[idx]
+                items(orderedRows, key = { it.project.id }) { row ->
+                    val project = row.project
                     val isSelected = selection == TaskListSelection.CustomProject(project.id)
-                    CustomListRow(
+                    val isDraggingThis = dragState.draggedProjectId == project.id
+                    val sibIdx = row.siblingIds.indexOf(project.id)
+                    val touchDragModifier = projectDragModifier(
+                        state = dragState,
                         project = project,
-                        isSubProject = isSubProject,
+                        allProjects = projects,
+                        siblingIds = row.siblingIds,
+                        edgeZonePx = edgeZonePx,
+                        immediate = false,
+                        onStartHaptic = {
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        onSwapHaptic = {
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                        onDraggingChange = onDraggingChange,
+                        onCommit = onReorderProjects
+                    )
+                    val handleDragModifier = projectDragModifier(
+                        state = dragState,
+                        project = project,
+                        allProjects = projects,
+                        siblingIds = row.siblingIds,
+                        edgeZonePx = edgeZonePx,
+                        immediate = true,
+                        onStartHaptic = {
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        onSwapHaptic = {
+                            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                        onDraggingChange = onDraggingChange,
+                        onCommit = onReorderProjects
+                    )
+                    CustomListRow(
+                        row = row,
+                        reserveChevronGutter = reserveChevronGutter,
                         selected = isSelected,
-                        index = idx,
-                        totalCount = orderedTree.size,
+                        canMoveUp = sibIdx > 0,
+                        canMoveDown = sibIdx in 0 until row.siblingIds.lastIndex,
+                        isDragging = isDraggingThis,
+                        dragOffsetY = if (isDraggingThis) dragState.draggingOffsetY else 0f,
+                        rowDragModifier = touchDragModifier,
+                        handleDragModifier = handleDragModifier,
                         onClick = { onSelectList(TaskListSelection.CustomProject(project.id)) },
+                        onToggleCollapse = { onToggleProjectCollapsed(project.id) },
                         onEdit = { onEditProject(project) },
+                        onDelete = { onDeleteProject(project) },
                         onAddSublist = { onAddSublist(project) },
                         onMoveUp = { onMoveProject(project.id, -1) },
                         onMoveDown = { onMoveProject(project.id, +1) }
@@ -521,94 +604,248 @@ private fun SidebarRow(
 
 @Composable
 private fun CustomListRow(
-    project: ProjectItem,
-    isSubProject: Boolean = false,
+    row: FlattenedProjectRow,
+    reserveChevronGutter: Boolean,
     selected: Boolean,
-    index: Int,
-    totalCount: Int,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    isDragging: Boolean,
+    dragOffsetY: Float,
+    rowDragModifier: Modifier,
+    handleDragModifier: Modifier,
     onClick: () -> Unit,
+    onToggleCollapse: () -> Unit,
     onEdit: () -> Unit,
+    onDelete: () -> Unit,
     onAddSublist: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit
 ) {
+    val project = row.project
     val accent = parseColorHex(project.colorHex)
-    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else Color.Transparent
+    val bg = when {
+        isDragging -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+        selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        else -> Color.Transparent
+    }
     val iconVector = resolveListIconOrNull(project.iconName)
-    Row(
+    var menuExpanded by remember { mutableStateOf(false) }
+    var isHovered by remember { mutableStateOf(false) }
+    val showActions = selected || isHovered || menuExpanded
+    val indentDp = ProjectTreeBuilder.visualIndentDp(row.depth).dp
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = if (isSubProject) 14.dp else 0.dp)
+            .zIndex(if (isDragging) 1f else 0f)
+            .graphicsLayer { translationY = dragOffsetY }
+            .padding(start = indentDp)
+            .let { mod -> if (isDragging) mod.shadow(6.dp, RoundedCornerShape(10.dp)) else mod }
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
+            .pointerInput(project.id) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        when (event.type) {
+                            PointerEventType.Enter -> isHovered = true
+                            PointerEventType.Exit -> isHovered = false
+                            PointerEventType.Press -> if (event.buttons.isSecondaryPressed) {
+                                event.changes.forEach { it.consume() }
+                                menuExpanded = true
+                            }
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+            .then(rowDragModifier)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        if (selected) {
-            DragReorderHandle(
-                index = index,
-                itemCount = totalCount,
-                onMoveStep = { dir -> if (dir < 0) onMoveUp() else onMoveDown() }
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-        }
-        if (iconVector != null) {
-            Icon(
-                imageVector = iconVector,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(19.dp)
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(19.dp),
-                contentAlignment = Alignment.Center
-            ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (row.hasChildren) {
                 Box(
                     modifier = Modifier
-                        .size(10.dp)
+                        .size(22.dp)
                         .clip(CircleShape)
-                        .background(accent)
-                )
+                        .clickable(onClick = onToggleCollapse),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (row.isCollapsed) {
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                        } else {
+                            Icons.Rounded.KeyboardArrowDown
+                        },
+                        contentDescription = stringResource(
+                            if (row.isCollapsed) Res.string.nav_expand_sublists else Res.string.nav_collapse_sublists
+                        ),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            } else if (reserveChevronGutter) {
+                Spacer(modifier = Modifier.width(22.dp))
             }
-        }
-        Spacer(modifier = Modifier.width(11.dp))
-        Text(
-            text = project.name,
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-            ),
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (selected) {
-            IconButton(onClick = onMoveUp, modifier = Modifier.size(22.dp)) {
-                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(16.dp))
-            }
-            IconButton(onClick = onMoveDown, modifier = Modifier.size(22.dp)) {
-                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
-            }
-            IconButton(onClick = onAddSublist, modifier = Modifier.size(22.dp)) {
+
+            if (iconVector != null) {
                 Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(Res.string.nav_add_sublist),
-                    modifier = Modifier.size(14.dp)
+                    imageVector = iconVector,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(19.dp)
+                )
+            } else {
+                Box(modifier = Modifier.size(19.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(accent)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Text(
+                text = project.name,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                ),
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (isHovered && (canMoveUp || canMoveDown)) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .then(handleDragModifier),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DragIndicator,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+
+            if (showActions) {
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(22.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(Res.string.action_edit),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false }
+                    ) {
+                        if (row.hasChildren) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (row.isCollapsed) Res.string.nav_expand_sublists else Res.string.nav_collapse_sublists
+                                        )
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (row.isCollapsed) {
+                                            Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                                        } else {
+                                            Icons.Rounded.KeyboardArrowDown
+                                        },
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onToggleCollapse()
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(Res.string.nav_add_sublist)) },
+                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            onClick = {
+                                menuExpanded = false
+                                onAddSublist()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(Res.string.action_edit)) },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            onClick = {
+                                menuExpanded = false
+                                onEdit()
+                            }
+                        )
+                        if (canMoveUp) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.nav_move_up)) },
+                                leadingIcon = { Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onMoveUp()
+                                }
+                            )
+                        }
+                        if (canMoveDown) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.nav_move_down)) },
+                                leadingIcon = { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onMoveDown()
+                                }
+                            )
+                        }
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (row.displayCount > 0) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = row.displayCount.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = onEdit, modifier = Modifier.size(22.dp)) {
-                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-            }
-        }
-        if (project.activeTaskCount > 0) {
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = project.activeTaskCount.toString(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }

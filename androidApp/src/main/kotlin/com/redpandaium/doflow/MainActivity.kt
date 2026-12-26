@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
+import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.domain.model.AppThemeMode
 import com.redpandaium.doflow.ui.DoFlowApp
 import com.redpandaium.doflow.ui.viewmodel.MainShellViewModel
@@ -30,6 +31,7 @@ import org.koin.android.ext.android.inject
 class MainActivity : ComponentActivity() {
     private val shellViewModel: MainShellViewModel by inject()
     private val calendarViewModel: com.redpandaium.doflow.ui.viewmodel.CalendarViewModel by inject()
+    private val syncEngine: DeltaSyncEngine by inject()
 
     private val requestNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
@@ -77,6 +79,18 @@ class MainActivity : ComponentActivity() {
                 DoFlowApp(showPinMiniWidgetButton = false)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        syncEngine.setForegroundState(true)
+        syncEngine.requestForegroundResumeSync(minIntervalMs = 15_000L)
+    }
+
+    override fun onStop() {
+        syncEngine.setForegroundState(false)
+        DoFlowApplication.enqueuePendingFlushIfNeeded(this)
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

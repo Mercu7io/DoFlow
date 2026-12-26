@@ -7,7 +7,9 @@ import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.domain.model.AppLanguage
 import com.redpandaium.doflow.domain.model.AppSettings
 import com.redpandaium.doflow.domain.model.AppThemeMode
+import com.redpandaium.doflow.domain.model.BackgroundSyncLevel
 import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
+import com.redpandaium.doflow.domain.model.DesktopCloseBehavior
 import com.redpandaium.doflow.domain.model.ModuleFlags
 import com.redpandaium.doflow.domain.model.PomodoroConfig
 import com.redpandaium.doflow.domain.model.SmartListVisibility
@@ -97,6 +99,18 @@ class SettingsViewModel(
 
     fun setSyncStrategy(strategy: SyncStrategy) {
         scope.launch { settingsRepository.updateSyncStrategy(strategy) }
+    }
+
+    fun setBackgroundSyncLevel(level: BackgroundSyncLevel) {
+        scope.launch { settingsRepository.updateBackgroundSyncLevel(level) }
+    }
+
+    fun setSyncWifiOnly(wifiOnly: Boolean) {
+        scope.launch { settingsRepository.updateSyncWifiOnly(wifiOnly) }
+    }
+
+    fun setDesktopCloseBehavior(behavior: DesktopCloseBehavior) {
+        scope.launch { settingsRepository.updateDesktopCloseBehavior(behavior) }
     }
 
     fun setPeriodicIntervalMinutes(minutes: Int) {

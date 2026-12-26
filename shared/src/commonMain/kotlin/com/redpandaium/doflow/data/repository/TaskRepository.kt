@@ -6,6 +6,8 @@ import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.redpandaium.doflow.db.DoFlowDatabase
 import com.redpandaium.doflow.db.SavedViews
 import com.redpandaium.doflow.db.Tasks
+import com.redpandaium.doflow.data.remote.dto.ReminderDto
+import com.redpandaium.doflow.data.sync.ReminderTimeResolver
 import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
 import com.redpandaium.doflow.domain.model.LabelItem
 import com.redpandaium.doflow.domain.model.SavedViewItem
@@ -741,8 +743,21 @@ class TaskRepository(
             val estJson = updated.estimateMinutes?.let { JsonPrimitive(it) } ?: JsonNull
             syncQueueRepository.enqueueInTransaction("task", updated.id, "estimate_minutes", estJson.toString(), "CRDT_OP", now)
         }
-        if (existing.reminderAt != updated.reminderAt && updated.reminderAt != null && updated.reminderId != null) {
-            enqueueReminderOps(updated.reminderId, updated.id, updated.reminderAt, now)
+        if (existing.reminderAt != updated.reminderAt || existing.reminderId != updated.reminderId) {
+            val oldReminderId = existing.reminderId
+            if (oldReminderId != null && oldReminderId != updated.reminderId) {
+                syncQueueRepository.enqueueInTransaction(
+                    "reminder",
+                    oldReminderId,
+                    "deleted_at",
+                    JsonPrimitive(now).toString(),
+                    "CRDT_OP",
+                    now
+                )
+            }
+            if (updated.reminderAt != null && updated.reminderId != null) {
+                enqueueReminderOps(updated.reminderId, updated.id, updated.reminderAt, now)
+            }
         }
     }
 
@@ -972,6 +987,101 @@ class TaskRepository(
             }
         }
     }
+
+    internal fun applyRemoteRemindersInTx(remoteReminders: List<ReminderDto>) {
+        val now = currentEpochMillis()
+        val tasksById = taskQueries.selectAllActive().executeAsList().associateBy { it.id }
+
+        val activeByTask = mutableMapOf<String, Pair<String, Long>>()
+        for (dto in remoteReminders) {
+            if (ReminderTimeResolver.isLocationKind(dto.kind)) continue
+            val task = tasksById[dto.taskId] ?: continue
+            val fireAt = ReminderTimeResolver.resolveFireAtMillis(
+                dto = dto,
+                dueDate = task.due_date,
+                dueTime = task.due_time,
+                deadline = task.deadline
+            ) ?: continue
+            val currentBest = activeByTask[dto.taskId]
+            if (currentBest == null || fireAt < currentBest.second) {
+                activeByTask[dto.taskId] = dto.id to fireAt
+            }
+        }
+
+        // Apply earliest active time reminder per task (skipping tasks with pending local reminder edits)
+        for ((taskId, pair) in activeByTask) {
+            val (remId, fireAt) = pair
+            val existing = tasksById[taskId] ?: continue
+            val localRemId = existing.reminder_id
+            val hasPendingLocal = (localRemId != null && syncQueueRepository.hasQueuedForEntityInTx("reminder", localRemId)) ||
+                syncQueueRepository.hasQueuedForEntityInTx("reminder", remId)
+            if (!hasPendingLocal && (existing.reminder_id != remId || existing.reminder_at != fireAt)) {
+                taskQueries.updateTaskReminderFromRemote(fireAt, remId, maxOf(existing.updated_at, now), taskId)
+            }
+        }
+
+        // Clear local reminders whose remote counterparts are gone/deleted/dismissed and have no pending op
+        taskQueries.selectTasksWithAnyReminder().executeAsList().forEach { localTask ->
+            if (localTask.id in activeByTask) return@forEach
+            val localRemId = localTask.reminder_id
+            val hasPendingLocal = localRemId != null && syncQueueRepository.hasQueuedForEntityInTx("reminder", localRemId)
+            if (!hasPendingLocal) {
+                taskQueries.updateTaskReminderFromRemote(null, null, maxOf(localTask.updated_at, now), localTask.id)
+            }
+        }
+    }
+
+    internal fun applyRemoteReminderOpInTx(
+        reminderId: String,
+        taskId: String?,
+        kind: String,
+        fireAt: Long?,
+        offsetMinutes: Int?,
+        dismissedAt: Long?,
+        deletedAt: Long?,
+        ts: Long
+    ) {
+        if (ReminderTimeResolver.isLocationKind(kind)) return
+        if (syncQueueRepository.hasQueuedForEntityInTx("reminder", reminderId)) return
+
+        val existingByRemId = taskQueries.selectByReminderId(reminderId).executeAsOneOrNull()
+        if (deletedAt != null || dismissedAt != null) {
+            if (existingByRemId != null) {
+                taskQueries.updateTaskReminderFromRemote(null, null, maxOf(existingByRemId.updated_at, ts), existingByRemId.id)
+            }
+            return
+        }
+
+        val resolvedTask = (taskId?.let { taskQueries.selectByIdIncludeDeleted(it).executeAsOneOrNull() })
+            ?: existingByRemId
+            ?: return
+        val localRemId = resolvedTask.reminder_id
+        if (localRemId != null && localRemId != reminderId && syncQueueRepository.hasQueuedForEntityInTx("reminder", localRemId)) {
+            return
+        }
+        val resolvedFireAt = ReminderTimeResolver.resolveFireAtMillis(
+            kind = kind,
+            fireAt = fireAt,
+            offsetMinutes = offsetMinutes,
+            dueDate = resolvedTask.due_date,
+            dueTime = resolvedTask.due_time,
+            deadline = resolvedTask.deadline,
+            dismissedAt = dismissedAt,
+            deletedAt = deletedAt
+        ) ?: return
+        taskQueries.updateTaskReminderFromRemote(resolvedFireAt, reminderId, maxOf(resolvedTask.updated_at, ts), resolvedTask.id)
+    }
+
+    internal fun purgeReminderInTx(reminderId: String) {
+        val existing = taskQueries.selectByReminderId(reminderId).executeAsOneOrNull()
+        if (existing != null && !syncQueueRepository.hasQueuedForEntityInTx("reminder", reminderId)) {
+            taskQueries.updateTaskReminderFromRemote(null, null, currentEpochMillis(), existing.id)
+        }
+        syncQueueRepository.deleteQueuedForEntityInTx("reminder", reminderId)
+    }
+
+    internal fun getTaskByReminderIdInTx(reminderId: String) =
+        taskQueries.selectByReminderId(reminderId).executeAsOneOrNull()
 
     internal fun purgeTaskInTx(taskId: String) {
         subtaskQueries.deleteSubtasksByTaskId(taskId)

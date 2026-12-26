@@ -64,12 +64,13 @@ import androidx.compose.ui.unit.dp
 import com.redpandaium.doflow.domain.model.AppLanguage
 import com.redpandaium.doflow.domain.model.AppThemeMode
 import com.redpandaium.doflow.domain.model.AuthSession
+import com.redpandaium.doflow.domain.model.BackgroundSyncLevel
 import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
+import com.redpandaium.doflow.domain.model.DesktopCloseBehavior
 import com.redpandaium.doflow.domain.model.E2eeState
 import com.redpandaium.doflow.domain.model.ProjectItem
 import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.SyncStatusState
-import com.redpandaium.doflow.domain.model.SyncStrategy
 import com.redpandaium.doflow.domain.model.TaskSortOption
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.auth_manage_account_btn
@@ -81,6 +82,15 @@ import com.redpandaium.doflow.resources.last_synced_fmt
 import com.redpandaium.doflow.resources.nav_account_connected
 import com.redpandaium.doflow.resources.never_synced
 import com.redpandaium.doflow.resources.pomodoro_chime_label
+import com.redpandaium.doflow.resources.settings_bg_sync_balanced
+import com.redpandaium.doflow.resources.settings_bg_sync_battery_saver
+import com.redpandaium.doflow.resources.settings_bg_sync_desc_balanced
+import com.redpandaium.doflow.resources.settings_bg_sync_desc_battery_saver
+import com.redpandaium.doflow.resources.settings_bg_sync_desc_off
+import com.redpandaium.doflow.resources.settings_bg_sync_desc_responsive
+import com.redpandaium.doflow.resources.settings_bg_sync_level
+import com.redpandaium.doflow.resources.settings_bg_sync_off
+import com.redpandaium.doflow.resources.settings_bg_sync_responsive
 import com.redpandaium.doflow.resources.settings_cache_cleared
 import com.redpandaium.doflow.resources.settings_clear_cache
 import com.redpandaium.doflow.resources.settings_completion_sound
@@ -91,6 +101,10 @@ import com.redpandaium.doflow.resources.settings_conflict_server
 import com.redpandaium.doflow.resources.settings_db_section
 import com.redpandaium.doflow.resources.settings_default_list
 import com.redpandaium.doflow.resources.settings_default_sort
+import com.redpandaium.doflow.resources.settings_desktop_close_ask
+import com.redpandaium.doflow.resources.settings_desktop_close_behavior
+import com.redpandaium.doflow.resources.settings_desktop_close_exit
+import com.redpandaium.doflow.resources.settings_desktop_close_tray
 import com.redpandaium.doflow.resources.settings_desktop_hotkey
 import com.redpandaium.doflow.resources.settings_donate_button
 import com.redpandaium.doflow.resources.settings_donate_desc
@@ -120,11 +134,9 @@ import com.redpandaium.doflow.resources.settings_sec_server
 import com.redpandaium.doflow.resources.settings_sec_smart
 import com.redpandaium.doflow.resources.settings_show_completed_default
 import com.redpandaium.doflow.resources.settings_smart_lists
+import com.redpandaium.doflow.resources.settings_sync_android_min_note
 import com.redpandaium.doflow.resources.settings_sync_interval_fmt
-import com.redpandaium.doflow.resources.settings_sync_manual
-import com.redpandaium.doflow.resources.settings_sync_periodic
-import com.redpandaium.doflow.resources.settings_sync_realtime
-import com.redpandaium.doflow.resources.settings_sync_strategy
+import com.redpandaium.doflow.resources.settings_sync_wifi_only
 import com.redpandaium.doflow.resources.settings_theme
 import com.redpandaium.doflow.resources.settings_theme_dark
 import com.redpandaium.doflow.resources.settings_theme_light
@@ -221,10 +233,11 @@ fun SettingsScreen(
             ?: stringResource(Res.string.smart_my_day)
     }
 
-    val syncStrategyLabel = when (settings.syncStrategy) {
-        SyncStrategy.REALTIME -> stringResource(Res.string.settings_sync_realtime)
-        SyncStrategy.PERIODIC -> stringResource(Res.string.settings_sync_periodic)
-        SyncStrategy.MANUAL -> stringResource(Res.string.settings_sync_manual)
+    val syncStrategyLabel = when (settings.backgroundSyncLevel) {
+        BackgroundSyncLevel.OFF -> stringResource(Res.string.settings_bg_sync_off)
+        BackgroundSyncLevel.BATTERY_SAVER -> stringResource(Res.string.settings_bg_sync_battery_saver)
+        BackgroundSyncLevel.BALANCED -> stringResource(Res.string.settings_bg_sync_balanced)
+        BackgroundSyncLevel.RESPONSIVE -> stringResource(Res.string.settings_bg_sync_responsive)
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -683,36 +696,72 @@ fun SettingsScreen(
                     )
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Text(stringResource(Res.string.settings_sync_strategy), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(Res.string.settings_bg_sync_level), style = MaterialTheme.typography.labelLarge)
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val strategies = listOf(
-                            SyncStrategy.REALTIME to stringResource(Res.string.settings_sync_realtime),
-                            SyncStrategy.PERIODIC to stringResource(Res.string.settings_sync_periodic),
-                            SyncStrategy.MANUAL to stringResource(Res.string.settings_sync_manual)
+                        val levels = listOf(
+                            BackgroundSyncLevel.OFF to stringResource(Res.string.settings_bg_sync_off),
+                            BackgroundSyncLevel.BATTERY_SAVER to stringResource(Res.string.settings_bg_sync_battery_saver),
+                            BackgroundSyncLevel.BALANCED to stringResource(Res.string.settings_bg_sync_balanced),
+                            BackgroundSyncLevel.RESPONSIVE to stringResource(Res.string.settings_bg_sync_responsive)
                         )
-                        strategies.forEachIndexed { idx, (strat, label) ->
+                        levels.forEachIndexed { idx, (lvl, label) ->
                             SegmentedButton(
-                                selected = settings.syncStrategy == strat,
-                                onClick = { viewModel.setSyncStrategy(strat) },
-                                shape = SegmentedButtonDefaults.itemShape(idx, strategies.size)
+                                selected = settings.backgroundSyncLevel == lvl,
+                                onClick = { viewModel.setBackgroundSyncLevel(lvl) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, levels.size)
                             ) {
-                                Text(label, maxLines = 1)
+                                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
-                    if (settings.syncStrategy == SyncStrategy.PERIODIC) {
+                    val bgSyncDesc = when (settings.backgroundSyncLevel) {
+                        BackgroundSyncLevel.OFF -> stringResource(Res.string.settings_bg_sync_desc_off)
+                        BackgroundSyncLevel.BATTERY_SAVER -> stringResource(Res.string.settings_bg_sync_desc_battery_saver)
+                        BackgroundSyncLevel.BALANCED -> stringResource(Res.string.settings_bg_sync_desc_balanced)
+                        BackgroundSyncLevel.RESPONSIVE -> stringResource(Res.string.settings_bg_sync_desc_responsive)
+                    }
+                    Text(
+                        text = bgSyncDesc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (settings.backgroundSyncLevel == BackgroundSyncLevel.BATTERY_SAVER) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                stringResource(Res.string.settings_sync_interval_fmt, settings.periodicSyncIntervalMinutes),
-                                modifier = Modifier.weight(1f)
+                                stringResource(Res.string.settings_sync_interval_fmt, settings.periodicSyncIntervalMinutes.coerceAtLeast(15)),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall
                             )
-                            OutlinedButton(onClick = { viewModel.setPeriodicIntervalMinutes((settings.periodicSyncIntervalMinutes - 1).coerceAtLeast(1)) }) {
-                                Text("-")
-                            }
-                            OutlinedButton(onClick = { viewModel.setPeriodicIntervalMinutes((settings.periodicSyncIntervalMinutes + 1).coerceAtMost(120)) }) {
-                                Text("+")
+                            listOf(30, 60, 120, 240).forEach { preset ->
+                                OutlinedButton(
+                                    onClick = { viewModel.setPeriodicIntervalMinutes(preset) },
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Text("${preset}m", style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
+                    }
+                    if (settings.backgroundSyncLevel != BackgroundSyncLevel.OFF) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                stringResource(Res.string.settings_sync_wifi_only),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Switch(
+                                checked = settings.syncWifiOnly,
+                                onCheckedChange = { viewModel.setSyncWifiOnly(it) }
+                            )
+                        }
+                        Text(
+                            text = stringResource(Res.string.settings_sync_android_min_note),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
                     Text(stringResource(Res.string.settings_conflict_policy), style = MaterialTheme.typography.labelLarge)
@@ -751,6 +800,23 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Text(stringResource(Res.string.settings_desktop_close_behavior), style = MaterialTheme.typography.labelLarge)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val behaviors = listOf(
+                            DesktopCloseBehavior.ASK to stringResource(Res.string.settings_desktop_close_ask),
+                            DesktopCloseBehavior.MINIMIZE_TO_TRAY to stringResource(Res.string.settings_desktop_close_tray),
+                            DesktopCloseBehavior.EXIT to stringResource(Res.string.settings_desktop_close_exit)
+                        )
+                        behaviors.forEachIndexed { idx, (beh, label) ->
+                            SegmentedButton(
+                                selected = settings.desktopCloseBehavior == beh,
+                                onClick = { viewModel.setDesktopCloseBehavior(beh) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, behaviors.size)
+                            ) {
+                                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
                     Text(stringResource(Res.string.settings_overlay_default_list), style = MaterialTheme.typography.labelLarge)
                     var overlayMenuOpen by remember { mutableStateOf(false) }
                     Box {
