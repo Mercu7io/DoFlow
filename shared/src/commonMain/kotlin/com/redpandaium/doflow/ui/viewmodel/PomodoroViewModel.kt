@@ -33,7 +33,9 @@ class PomodoroViewModel(
 
     private var config = PomodoroConfig()
     private var tickJob: Job? = null
+    private var targetEndEpochMs: Long? = null
     private var activeProjectId: String? = null
+    private var activeTaskEstimateMinutes: Int? = null
     private var pendingChimeWrites = 0
     private val chimeWriteMutex = Mutex()
 
@@ -52,7 +54,10 @@ class PomodoroViewModel(
                     settings.pomodoroConfig.finishChimeEnabled
                 }
                 config = settings.pomodoroConfig.copy(finishChimeEnabled = effectiveChime)
-                if (!_state.value.isRunning && _state.value.sessionStartedAt == null) {
+                val shouldUpdateClockFromSettings = !_state.value.isRunning &&
+                    _state.value.sessionStartedAt == null &&
+                    (_state.value.mode != PomodoroMode.FOCUS || activeTaskEstimateMinutes == null)
+                if (shouldUpdateClockFromSettings) {
                     val sec = durationSecondsFor(_state.value.mode)
                     _state.value = _state.value.copy(
                         remainingSeconds = sec,
@@ -71,16 +76,74 @@ class PomodoroViewModel(
         }
     }
 
-    fun bindTask(taskId: String?, taskTitle: String?, projectId: String?) {
+    fun bindTask(
+        taskId: String?,
+        taskTitle: String?,
+        projectId: String?,
+        estimateMinutes: Int? = null
+    ) {
+        val sanitizedEstimate = estimateMinutes?.takeIf { it in 1..180 }
+        val taskChanged = _state.value.activeTaskId != taskId
+        val estimateChanged = activeTaskEstimateMinutes != sanitizedEstimate
         activeProjectId = projectId
-        _state.value = _state.value.copy(
-            activeTaskId = taskId,
-            activeTaskTitle = taskTitle
+        activeTaskEstimateMinutes = sanitizedEstimate
+
+        val cur = _state.value
+        val shouldRefreshFocusClock = !cur.isRunning &&
+            cur.sessionStartedAt == null &&
+            cur.mode == PomodoroMode.FOCUS &&
+            (taskChanged || estimateChanged)
+
+        if (shouldRefreshFocusClock) {
+            val sec = durationSecondsFor(PomodoroMode.FOCUS)
+            _state.value = cur.copy(
+                activeTaskId = taskId,
+                activeTaskTitle = taskTitle,
+                activeTaskEstimateMinutes = sanitizedEstimate,
+                remainingSeconds = sec,
+                totalSeconds = sec
+            )
+        } else {
+            _state.value = cur.copy(
+                activeTaskId = taskId,
+                activeTaskTitle = taskTitle,
+                activeTaskEstimateMinutes = sanitizedEstimate
+            )
+        }
+    }
+
+    /**
+     * Updates the active task's focus timer duration only (synced to OpenTodo estimate_minutes).
+     * Global defaults remain controlled exclusively from Settings.
+     */
+    fun setTaskFocusDurationMinutes(
+        minutes: Int?,
+        onPersistEstimate: ((taskId: String, estimateMinutes: Int?) -> Unit)? = null
+    ): Boolean {
+        if (minutes != null && minutes !in 1..180) return false
+        tickJob?.cancel()
+        targetEndEpochMs = null
+        activeTaskEstimateMinutes = minutes
+        val sec = durationSecondsFor(PomodoroMode.FOCUS)
+        val cur = _state.value
+        _state.value = cur.copy(
+            mode = PomodoroMode.FOCUS,
+            isRunning = false,
+            remainingSeconds = sec,
+            totalSeconds = sec,
+            activeTaskEstimateMinutes = minutes,
+            sessionStartedAt = null
         )
+        val tid = cur.activeTaskId
+        if (tid != null) {
+            onPersistEstimate?.invoke(tid, minutes)
+        }
+        return true
     }
 
     fun switchMode(mode: PomodoroMode) {
         tickJob?.cancel()
+        targetEndEpochMs = null
         val sec = durationSecondsFor(mode)
         _state.value = _state.value.copy(
             mode = mode,
@@ -95,17 +158,26 @@ class PomodoroViewModel(
         val current = _state.value
         if (current.isRunning) return
         val startedAt = current.sessionStartedAt ?: currentEpochMillis()
+        targetEndEpochMs = currentEpochMillis() + current.remainingSeconds * 1000L
         _state.value = current.copy(isRunning = true, sessionStartedAt = startedAt)
         startTicker()
     }
 
     fun pause() {
         tickJob?.cancel()
-        _state.value = _state.value.copy(isRunning = false)
+        val endMs = targetEndEpochMs
+        targetEndEpochMs = null
+        val remaining = if (endMs != null) {
+            computeRemainingSeconds(endMs, currentEpochMillis())
+        } else {
+            _state.value.remainingSeconds
+        }
+        _state.value = _state.value.copy(isRunning = false, remainingSeconds = remaining)
     }
 
     fun reset() {
         tickJob?.cancel()
+        targetEndEpochMs = null
         val sec = durationSecondsFor(_state.value.mode)
         _state.value = _state.value.copy(
             isRunning = false,
@@ -136,6 +208,7 @@ class PomodoroViewModel(
         val elapsed = (current.totalSeconds - current.remainingSeconds).coerceAtLeast(0)
         val startedAt = current.sessionStartedAt ?: currentEpochMillis()
         tickJob?.cancel()
+        targetEndEpochMs = null
         scope.launch {
             pomodoroRepository.recordSession(
                 taskId = current.activeTaskId,
@@ -153,14 +226,20 @@ class PomodoroViewModel(
 
     private fun startTicker() {
         tickJob?.cancel()
+        val endMs = targetEndEpochMs ?: (currentEpochMillis() + _state.value.remainingSeconds * 1000L).also {
+            targetEndEpochMs = it
+        }
         tickJob = scope.launch {
-            while (_state.value.isRunning && _state.value.remainingSeconds > 0) {
-                delay(1000L)
+            while (_state.value.isRunning) {
+                delay(250L)
                 val current = _state.value
                 if (!current.isRunning) break
-                val next = (current.remainingSeconds - 1).coerceAtLeast(0)
-                _state.value = current.copy(remainingSeconds = next)
+                val next = computeRemainingSeconds(endMs, currentEpochMillis())
+                if (next != current.remainingSeconds) {
+                    _state.value = current.copy(remainingSeconds = next)
+                }
                 if (next == 0) {
+                    targetEndEpochMs = null
                     onTimerFinished()
                     break
                 }
@@ -216,9 +295,16 @@ class PomodoroViewModel(
     }
 
     private fun durationSecondsFor(mode: PomodoroMode): Int = when (mode) {
-        PomodoroMode.FOCUS -> config.workMinutes * 60
+        PomodoroMode.FOCUS -> (activeTaskEstimateMinutes ?: config.workMinutes).coerceIn(1, 180) * 60
         PomodoroMode.SHORT_BREAK -> config.shortBreakMinutes * 60
         PomodoroMode.LONG_BREAK -> config.longBreakMinutes * 60
+    }
+
+    internal companion object {
+        fun computeRemainingSeconds(targetEndEpochMs: Long, nowEpochMs: Long): Int {
+            val remainingMs = (targetEndEpochMs - nowEpochMs).coerceAtLeast(0L)
+            return ((remainingMs + 999L) / 1000L).toInt()
+        }
     }
 
     fun clear() {

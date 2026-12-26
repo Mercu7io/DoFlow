@@ -6,7 +6,9 @@ import com.redpandaium.doflow.db.DoFlowDatabase
 import com.redpandaium.doflow.domain.model.AppLanguage
 import com.redpandaium.doflow.domain.model.AppSettings
 import com.redpandaium.doflow.domain.model.AppThemeMode
+import com.redpandaium.doflow.domain.model.BackgroundSyncLevel
 import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
+import com.redpandaium.doflow.domain.model.DesktopCloseBehavior
 import com.redpandaium.doflow.domain.model.ModuleFlags
 import com.redpandaium.doflow.domain.model.PomodoroConfig
 import com.redpandaium.doflow.domain.model.SmartListType
@@ -51,6 +53,8 @@ class SettingsRepository(
 
     suspend fun updateCompletionSound(enabled: Boolean) = put(KEY_COMPLETION_SOUND, enabled.toString())
 
+    suspend fun updateHapticsEnabled(enabled: Boolean) = put(KEY_HAPTICS_ENABLED, enabled.toString())
+
     suspend fun updateShowCompleted(show: Boolean) = put(KEY_SHOW_COMPLETED, show.toString())
 
     suspend fun updateDefaultSortOption(sort: TaskSortOption) = put(KEY_SORT_OPTION, sort.name)
@@ -68,7 +72,46 @@ class SettingsRepository(
         }
     }
 
-    suspend fun updateSyncStrategy(strategy: SyncStrategy) = put(KEY_SYNC_STRATEGY, strategy.name)
+    suspend fun updateSyncStrategy(strategy: SyncStrategy) = withContext(Dispatchers.IO) {
+        val now = currentEpochMillis()
+        database.transaction {
+            queries.upsertSyncValue(KEY_SYNC_STRATEGY, strategy.name, now)
+            queries.upsertSyncValue(KEY_BG_SYNC_LEVEL, BackgroundSyncLevel.fromLegacy(strategy).name, now)
+        }
+    }
+
+    suspend fun updateBackgroundSyncLevel(level: BackgroundSyncLevel) = withContext(Dispatchers.IO) {
+        val now = currentEpochMillis()
+        database.transaction {
+            queries.upsertSyncValue(KEY_BG_SYNC_LEVEL, level.name, now)
+            queries.upsertSyncValue(KEY_SYNC_STRATEGY, level.toLegacySyncStrategy().name, now)
+        }
+    }
+
+    suspend fun updateSyncWifiOnly(wifiOnly: Boolean) = put(KEY_SYNC_WIFI_ONLY, wifiOnly.toString())
+
+    suspend fun updateDesktopCloseBehavior(behavior: DesktopCloseBehavior) =
+        put(KEY_DESKTOP_CLOSE_BEHAVIOR, behavior.name)
+
+    suspend fun updateCollapsedProjectIds(ids: Set<String>) = withContext(Dispatchers.IO) {
+        val cleaned = ids.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val encoded = if (cleaned.isEmpty()) EMPTY_SET_SENTINEL else cleaned.sorted().joinToString(",")
+        queries.upsertSyncValue(KEY_COLLAPSED_PROJECT_IDS, encoded, currentEpochMillis())
+    }
+
+    suspend fun toggleProjectCollapsed(projectId: String) = withContext(Dispatchers.IO) {
+        val id = projectId.trim()
+        if (id.isEmpty()) return@withContext
+        database.transaction {
+            val raw = queries.selectSyncValue(KEY_COLLAPSED_PROJECT_IDS).executeAsOneOrNull()
+            val current = decodeIdSet(raw).toMutableSet()
+            if (!current.add(id)) {
+                current.remove(id)
+            }
+            val encoded = if (current.isEmpty()) EMPTY_SET_SENTINEL else current.sorted().joinToString(",")
+            queries.upsertSyncValue(KEY_COLLAPSED_PROJECT_IDS, encoded, currentEpochMillis())
+        }
+    }
 
     suspend fun updatePeriodicIntervalMinutes(minutes: Int): ValidationResult<Int> {
         val result = InputValidators.validateSyncIntervalMinutes(minutes)
@@ -131,6 +174,7 @@ class SettingsRepository(
             queries.upsertSyncValue(KEY_MODULE_POMODORO, flags.pomodoroEnabled.toString(), now)
             queries.upsertSyncValue(KEY_MODULE_CALENDAR, flags.calendarLinkingEnabled.toString(), now)
             queries.upsertSyncValue(KEY_MODULE_RECURRENCE, flags.recurrenceEnabled.toString(), now)
+            queries.upsertSyncValue(KEY_MODULE_WHAT_NOW, flags.whatToDoNowEnabled.toString(), now)
         }
     }
 
@@ -222,6 +266,9 @@ class SettingsRepository(
     }
 
     private fun mapToSettings(map: Map<String, String>): AppSettings {
+        val legacyStrategy = enumOrDefault(map[KEY_SYNC_STRATEGY], SyncStrategy.REALTIME)
+        val bgLevel = map[KEY_BG_SYNC_LEVEL]?.let { enumOrDefault(it, BackgroundSyncLevel.BALANCED) }
+            ?: BackgroundSyncLevel.fromLegacy(legacyStrategy)
         return AppSettings(
             defaultListId = map[KEY_DEFAULT_LIST_ID] ?: SmartListType.TASKS.stableId,
             themeMode = enumOrDefault(map[KEY_THEME_MODE], AppThemeMode.SYSTEM),
@@ -234,8 +281,11 @@ class SettingsRepository(
                 showTasks = map[KEY_SHOW_TASKS]?.toBooleanStrictOrNull() ?: true
             ),
             completionSoundEnabled = map[KEY_COMPLETION_SOUND]?.toBooleanStrictOrNull() ?: true,
-            syncStrategy = enumOrDefault(map[KEY_SYNC_STRATEGY], SyncStrategy.REALTIME),
-            periodicSyncIntervalMinutes = map[KEY_SYNC_INTERVAL_MIN]?.toIntOrNull()?.coerceIn(1, 1440) ?: 5,
+            hapticsEnabled = map[KEY_HAPTICS_ENABLED]?.toBooleanStrictOrNull() ?: true,
+            syncStrategy = bgLevel.toLegacySyncStrategy(),
+            backgroundSyncLevel = bgLevel,
+            syncWifiOnly = map[KEY_SYNC_WIFI_ONLY]?.toBooleanStrictOrNull() ?: false,
+            periodicSyncIntervalMinutes = map[KEY_SYNC_INTERVAL_MIN]?.toIntOrNull()?.coerceIn(1, 1440) ?: 60,
             conflictPolicy = enumOrDefault(map[KEY_CONFLICT_POLICY], ConflictResolutionPolicy.LAST_WRITE_WINS),
             pomodoroConfig = PomodoroConfig(
                 workMinutes = map[KEY_POMODORO_WORK]?.toIntOrNull()?.coerceIn(1, 180) ?: 25,
@@ -248,7 +298,8 @@ class SettingsRepository(
             modules = ModuleFlags(
                 pomodoroEnabled = map[KEY_MODULE_POMODORO]?.toBooleanStrictOrNull() ?: true,
                 calendarLinkingEnabled = map[KEY_MODULE_CALENDAR]?.toBooleanStrictOrNull() ?: true,
-                recurrenceEnabled = map[KEY_MODULE_RECURRENCE]?.toBooleanStrictOrNull() ?: true
+                recurrenceEnabled = map[KEY_MODULE_RECURRENCE]?.toBooleanStrictOrNull() ?: true,
+                whatToDoNowEnabled = map[KEY_MODULE_WHAT_NOW]?.toBooleanStrictOrNull() ?: true
             ),
             showCompletedTasks = map[KEY_SHOW_COMPLETED]?.toBooleanStrictOrNull() ?: true,
             defaultSortOption = enumOrDefault(map[KEY_SORT_OPTION], TaskSortOption.MANUAL),
@@ -256,14 +307,16 @@ class SettingsRepository(
             showCalendarTasks = map[KEY_CAL_SHOW_TASKS]?.toBooleanStrictOrNull() ?: true,
             showDeviceCalendars = map[KEY_CAL_SHOW_DEVICE]?.toBooleanStrictOrNull() ?: true,
             showOpenTodoCalendars = map[KEY_CAL_SHOW_REMOTE]?.toBooleanStrictOrNull() ?: true,
-            enabledDeviceCalendarIds = map[KEY_CAL_ENABLED_IDS]?.let { raw ->
-                when (raw) {
-                    EMPTY_SET_SENTINEL, "" -> emptySet()
-                    else -> raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-                }
-            },
-            wearStartOnLists = map[KEY_WEAR_START_ON_LISTS]?.toBooleanStrictOrNull() ?: false
+            enabledDeviceCalendarIds = map[KEY_CAL_ENABLED_IDS]?.let(::decodeIdSet),
+            wearStartOnLists = map[KEY_WEAR_START_ON_LISTS]?.toBooleanStrictOrNull() ?: false,
+            collapsedProjectIds = decodeIdSet(map[KEY_COLLAPSED_PROJECT_IDS]),
+            desktopCloseBehavior = enumOrDefault(map[KEY_DESKTOP_CLOSE_BEHAVIOR], DesktopCloseBehavior.ASK)
         )
+    }
+
+    private fun decodeIdSet(raw: String?): Set<String> {
+        if (raw.isNullOrBlank() || raw == EMPTY_SET_SENTINEL) return emptySet()
+        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     }
 
     private inline fun <reified E : Enum<E>> enumOrDefault(raw: String?, default: E): E {
@@ -280,11 +333,16 @@ class SettingsRepository(
         private const val KEY_SHOW_ASSIGNED = "pref_show_assigned"
         private const val KEY_SHOW_TASKS = "pref_show_tasks"
         private const val KEY_COMPLETION_SOUND = "pref_completion_sound"
+        private const val KEY_HAPTICS_ENABLED = "pref_haptics_enabled"
         private const val KEY_SHOW_COMPLETED = "pref_show_completed"
         private const val KEY_SORT_OPTION = "pref_sort_option"
         private const val KEY_OVERLAY_LIST_ID = "pref_overlay_list_id"
         private const val KEY_SYNC_STRATEGY = "pref_sync_strategy"
+        private const val KEY_BG_SYNC_LEVEL = "pref_bg_sync_level"
+        private const val KEY_SYNC_WIFI_ONLY = "pref_sync_wifi_only"
         private const val KEY_SYNC_INTERVAL_MIN = "pref_sync_interval_min"
+        private const val KEY_DESKTOP_CLOSE_BEHAVIOR = "pref_desktop_close_behavior"
+        private const val KEY_COLLAPSED_PROJECT_IDS = "pref_collapsed_project_ids"
         private const val KEY_CONFLICT_POLICY = "pref_conflict_policy"
         private const val KEY_POMODORO_WORK = "pref_pomodoro_work"
         private const val KEY_POMODORO_SHORT = "pref_pomodoro_short"
@@ -301,6 +359,7 @@ class SettingsRepository(
         private const val KEY_MODULE_POMODORO = "pref_module_pomodoro"
         private const val KEY_MODULE_CALENDAR = "pref_module_calendar"
         private const val KEY_MODULE_RECURRENCE = "pref_module_recurrence"
+        private const val KEY_MODULE_WHAT_NOW = "pref_module_what_to_do_now"
         private const val KEY_DEVICE_ID = "sync_device_id"
         private const val KEY_SYNC_CURSOR = "sync_cursor"
         private const val KEY_SYNC_GENERATION = "sync_generation"

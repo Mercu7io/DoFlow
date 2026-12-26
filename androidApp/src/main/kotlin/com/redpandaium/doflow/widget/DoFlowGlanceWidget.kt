@@ -491,6 +491,16 @@ private fun WidgetBody(
 
                             Spacer(modifier = GlanceModifier.width(4.dp))
 
+                            if (task.reminderAt != null) {
+                                Image(
+                                    provider = ImageProvider(R.drawable.ic_stat_reminder),
+                                    contentDescription = null,
+                                    colorFilter = ColorFilter.tint(ColorProvider(palette.accentColor)),
+                                    modifier = GlanceModifier.size(13.dp)
+                                )
+                                Spacer(modifier = GlanceModifier.width(3.dp))
+                            }
+
                             Box(
                                 modifier = GlanceModifier
                                     .size(28.dp)

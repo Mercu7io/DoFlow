@@ -6,8 +6,10 @@ import kotlinx.datetime.plus
 
 expect fun currentEpochMillis(): Long
 expect fun currentTimeZoneId(): String
+expect fun currentTimeZoneOffsetMinutes(): Int
 expect fun epochMillisToLocalDate(millis: Long): LocalDate
 expect fun localDateToEpochMillisStartOfDay(date: LocalDate): Long
+expect fun localDateTimeToEpochMillis(date: LocalDate, hour: Int, minute: Int): Long
 expect fun formatLocalDateTimeShort(millis: Long): String
 expect fun formatTimeHHmm(millis: Long): String
 

@@ -47,7 +47,8 @@ data class SmartListVisibility(
 data class ModuleFlags(
     val pomodoroEnabled: Boolean = true,
     val calendarLinkingEnabled: Boolean = true,
-    val recurrenceEnabled: Boolean = true
+    val recurrenceEnabled: Boolean = true,
+    val whatToDoNowEnabled: Boolean = true
 )
 
 data class AppSettings(
@@ -56,8 +57,11 @@ data class AppSettings(
     val language: AppLanguage = AppLanguage.ENGLISH,
     val smartListVisibility: SmartListVisibility = SmartListVisibility(),
     val completionSoundEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true,
     val syncStrategy: SyncStrategy = SyncStrategy.REALTIME,
-    val periodicSyncIntervalMinutes: Int = 5,
+    val backgroundSyncLevel: BackgroundSyncLevel = BackgroundSyncLevel.BALANCED,
+    val syncWifiOnly: Boolean = false,
+    val periodicSyncIntervalMinutes: Int = 60,
     val conflictPolicy: ConflictResolutionPolicy = ConflictResolutionPolicy.LAST_WRITE_WINS,
     val pomodoroConfig: PomodoroConfig = PomodoroConfig(),
     val modules: ModuleFlags = ModuleFlags(),
@@ -68,7 +72,9 @@ data class AppSettings(
     val showDeviceCalendars: Boolean = true,
     val showOpenTodoCalendars: Boolean = true,
     val enabledDeviceCalendarIds: Set<String>? = null,
-    val wearStartOnLists: Boolean = false
+    val wearStartOnLists: Boolean = false,
+    val collapsedProjectIds: Set<String> = emptySet(),
+    val desktopCloseBehavior: DesktopCloseBehavior = DesktopCloseBehavior.ASK
 )
 
 data class WorkspaceInfo(

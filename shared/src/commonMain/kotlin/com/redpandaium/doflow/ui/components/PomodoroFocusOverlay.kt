@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Pause
@@ -43,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +58,7 @@ import com.redpandaium.doflow.domain.model.SubtaskItem
 import com.redpandaium.doflow.platform.PlatformKeepScreenOn
 import com.redpandaium.doflow.resources.Res
 import com.redpandaium.doflow.resources.pomodoro_chime_label
+import com.redpandaium.doflow.resources.pomodoro_edit_duration
 import com.redpandaium.doflow.resources.pomodoro_finish
 import com.redpandaium.doflow.resources.pomodoro_focus_free
 import com.redpandaium.doflow.resources.pomodoro_focus_mode
@@ -82,6 +85,7 @@ fun PomodoroFocusOverlay(
     onPause: () -> Unit,
     onReset: () -> Unit,
     onFinishAndLog: () -> Unit,
+    onEditDuration: (() -> Unit)? = null,
     onToggleChime: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -191,17 +195,40 @@ fun PomodoroFocusOverlay(
                         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                     )
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val canEditClock = onEditDuration != null && state.mode == PomodoroMode.FOCUS
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .let { mod -> if (canEditClock) mod.clickable { onEditDuration() } else mod }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
                     Text(
                         text = formattedClock,
-                        style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
                         color = ringColor
                     )
-                    Text(
-                        text = stringResource(Res.string.pomodoro_today_fmt, state.todayFocusMinutes),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.pomodoro_today_fmt, state.todayFocusMinutes),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (canEditClock) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = stringResource(Res.string.pomodoro_edit_duration),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
                 }
             }
 

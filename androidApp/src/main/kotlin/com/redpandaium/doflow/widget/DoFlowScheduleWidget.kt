@@ -537,6 +537,17 @@ private fun ScheduleWidgetBody(
                                     }
                                 }
 
+                                if (task.reminderAt != null) {
+                                    Spacer(modifier = GlanceModifier.width(3.dp))
+                                    Image(
+                                        provider = ImageProvider(R.drawable.ic_stat_reminder),
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(ColorProvider(palette.accentColor)),
+                                        modifier = GlanceModifier.size(12.dp)
+                                    )
+                                    Spacer(modifier = GlanceModifier.width(2.dp))
+                                }
+
                                 Box(
                                     modifier = GlanceModifier
                                         .size(26.dp)

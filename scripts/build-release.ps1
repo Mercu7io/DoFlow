@@ -18,18 +18,136 @@ if (-not $env:JAVA_HOME) {
 }
 
 $versionPropsPath = Join-Path $RepoRoot "version.properties"
-if ([string]::IsNullOrWhiteSpace($Version) -and (Test-Path $versionPropsPath)) {
-    $line = Get-Content $versionPropsPath | Where-Object { $_ -match '^versionName=' } | Select-Object -First 1
-    if ($line) { $Version = ($line -split '=', 2)[1].Trim() }
+$versionCode = 1
+if (Test-Path $versionPropsPath) {
+    $codeLine = Get-Content $versionPropsPath | Where-Object { $_ -match '^versionCode=' } | Select-Object -First 1
+    if ($codeLine) {
+        $parsedCode = 0
+        if ([int]::TryParse(($codeLine -split '=', 2)[1].Trim(), [ref]$parsedCode)) {
+            $versionCode = $parsedCode
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($Version)) {
+        $nameLine = Get-Content $versionPropsPath | Where-Object { $_ -match '^versionName=' } | Select-Object -First 1
+        if ($nameLine) { $Version = ($nameLine -split '=', 2)[1].Trim() }
+    }
 }
 if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "1.0.0" }
 
+function Get-VersionUsageReasons {
+    param([string]$Ver)
+    $reasons = @()
+
+    $msixPath = Join-Path $RepoRoot "desktopApp\packaging\msix\out\DoFlow-$Ver-x64.msix"
+    if (Test-Path $msixPath) {
+        $reasons += "MSIX local existant ($msixPath)"
+    }
+
+    $msiMatch = Get-ChildItem (Join-Path $RepoRoot "desktopApp\build\compose\binaries\main\msi") -Filter "*$Ver*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($msiMatch) {
+        $reasons += "MSI local existant ($($msiMatch.Name))"
+    }
+
+    $exeMatch = Get-ChildItem (Join-Path $RepoRoot "desktopApp\build\compose\binaries\main\exe") -Filter "*$Ver*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($exeMatch) {
+        $reasons += "EXE local existant ($($exeMatch.Name))"
+    }
+
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        Push-Location $RepoRoot
+        try {
+            $localTag = & git tag --list "v$Ver" 2>$null
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($localTag)) {
+                $reasons += "Tag Git local v$Ver"
+            }
+            $remoteTag = & git ls-remote --tags origin "refs/tags/v$Ver" 2>$null
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($remoteTag)) {
+                $reasons += "Tag Git distant v$Ver (origin)"
+            }
+        } catch {
+            # Ignore offline/git lookup issues
+        } finally {
+            Pop-Location
+        }
+    }
+
+    return $reasons
+}
+
+function Step-PatchVersion {
+    param([string]$Ver)
+    if ($Ver -match '^(\d+)\.(\d+)\.(\d+)(.*)$') {
+        $major = [int]$Matches[1]
+        $minor = [int]$Matches[2]
+        $patch = [int]$Matches[3] + 1
+        $suffix = $Matches[4]
+        return "$major.$minor.$patch$suffix"
+    }
+    if ($Ver -match '^(\d+)\.(\d+)$') {
+        return "$($Matches[1]).$($Matches[2]).1"
+    }
+    return "$Ver.1"
+}
+
+function Save-VersionProperties {
+    param(
+        [string]$Path,
+        [int]$Code,
+        [string]$Name
+    )
+    $timestamp = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    $content = @(
+        "#Updated by scripts/build-release.ps1 ($timestamp)"
+        "versionCode=$Code"
+        "versionName=$Name"
+    )
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllLines($Path, $content, $utf8NoBom)
+}
+
+$effectiveSkipVersionBump = [bool]$SkipVersionBump
+$usageReasons = @(Get-VersionUsageReasons -Ver $Version)
+if ($usageReasons.Count -gt 0) {
+    Write-Host ""
+    Write-Host "ATTENTION: La version '$Version' semble deja utilisee :" -ForegroundColor Yellow
+    foreach ($r in $usageReasons) {
+        Write-Host "  - $r" -ForegroundColor Yellow
+    }
+    Write-Host ""
+    Write-Host "Que voulez-vous faire ?"
+    Write-Host "  1 - Incrementer la version automatiquement"
+    Write-Host "  2 - Forcer la compilation avec la meme version ($Version)"
+
+    $choice = ""
+    while ($choice -ne "1" -and $choice -ne "2") {
+        $choice = (Read-Host "Votre choix (1 ou 2)").Trim()
+    }
+
+    if ($choice -eq "1") {
+        $nextVersion = Step-PatchVersion -Ver $Version
+        while ((@(Get-VersionUsageReasons -Ver $nextVersion)).Count -gt 0) {
+            $nextVersion = Step-PatchVersion -Ver $nextVersion
+        }
+        $versionCode += 1
+        $Version = $nextVersion
+        Save-VersionProperties -Path $versionPropsPath -Code $versionCode -Name $Version
+        $effectiveSkipVersionBump = $true
+        Write-Host "Version incrementee -> versionName=$Version, versionCode=$versionCode (version.properties mis a jour)." -ForegroundColor Green
+    } else {
+        $effectiveSkipVersionBump = $true
+        Write-Host "Compilation forcee avec la version $Version (versionCode=$versionCode inchange)." -ForegroundColor Cyan
+    }
+}
+
+$env:DOFLOW_VERSION_NAME = $Version
+$env:DOFLOW_VERSION_CODE = "$versionCode"
+
 $gradleArgs = @(":androidApp:assembleRelease", ":androidApp:bundleRelease", ":wearApp:assembleRelease", ":wearApp:bundleRelease", ":desktopApp:packageExe", ":desktopApp:packageMsi", "--no-daemon")
-if ($SkipVersionBump) { $gradleArgs += "-PskipVersionBump" }
+if ($effectiveSkipVersionBump) { $gradleArgs += "-PskipVersionBump" }
 
 Push-Location $RepoRoot
 try {
-    Write-Host "1. Building Android APK/AAB and Windows EXE/MSI..."
+    Write-Host "1. Building Android APK/AAB and Windows EXE/MSI (version $Version, code $versionCode)..."
     & "$RepoRoot\gradlew.bat" @gradleArgs
     if ($LASTEXITCODE -ne 0) { throw "Gradle release build failed" }
 

@@ -19,6 +19,7 @@ import com.redpandaium.doflow.domain.model.SyncStatusState
 import com.redpandaium.doflow.domain.model.TaskListSelection
 import com.redpandaium.doflow.domain.validation.ValidationError
 import com.redpandaium.doflow.domain.validation.ValidationResult
+import com.redpandaium.doflow.ui.components.ProjectTreeBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -215,11 +216,32 @@ class MainShellViewModel(
             when (val res = projectRepository.createProject(name, colorHex, iconName, parentId)) {
                 is ValidationResult.Valid -> {
                     _projectDialogError.value = null
+                    expandProjectAncestors(res.value.id)
                     selectList(TaskListSelection.CustomProject(res.value.id))
                     onSuccess(res.value)
                 }
                 is ValidationResult.Invalid -> {
                     _projectDialogError.value = res.errors.firstOrNull()
+                }
+            }
+        }
+    }
+
+    fun toggleProjectCollapsed(projectId: String) {
+        scope.launch {
+            settingsRepository.toggleProjectCollapsed(projectId)
+        }
+    }
+
+    fun expandProjectAncestors(projectId: String) {
+        scope.launch {
+            val all = projectRepository.getActiveProjectsSnapshot()
+            val ancestors = ProjectTreeBuilder.ancestorIdsOf(all, projectId)
+            if (ancestors.isNotEmpty()) {
+                val cur = settingsRepository.getSettings().collapsedProjectIds
+                val updated = cur - ancestors
+                if (updated != cur) {
+                    settingsRepository.updateCollapsedProjectIds(updated)
                 }
             }
         }
@@ -257,27 +279,8 @@ class MainShellViewModel(
     }
 
     fun moveProject(projectId: String, direction: Int) {
-        val current = projects.value
-        val targetItem = current.firstOrNull { it.id == projectId } ?: return
-        val activeIds = current.map { it.id }.toSet()
-        val isTopLevel = targetItem.parentId == null || targetItem.parentId !in activeIds
-        val siblings = if (isTopLevel) {
-            current.filter { it.parentId == null || it.parentId !in activeIds }
-        } else {
-            current.filter { it.parentId == targetItem.parentId }
-        }
-        val sibIdx = siblings.indexOfFirst { it.id == projectId }
-        val swapIdx = sibIdx + direction
-        if (sibIdx < 0 || swapIdx !in siblings.indices) return
-
-        val neighborId = siblings[swapIdx].id
-        val ids = current.map { it.id }.toMutableList()
-        val posA = ids.indexOf(projectId)
-        val posB = ids.indexOf(neighborId)
-        if (posA < 0 || posB < 0) return
-        ids[posA] = neighborId
-        ids[posB] = projectId
-        reorderProjects(ids)
+        val reordered = ProjectTreeBuilder.moveSibling(projects.value, projectId, direction) ?: return
+        reorderProjects(reordered)
     }
 
     fun reorderProjects(orderedProjectIds: List<String>) {

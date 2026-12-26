@@ -175,6 +175,22 @@ UPDATE Tasks
 SET reminder_at = ?, reminder_id = ?, updated_at = ?, sync_dirty = 1
 WHERE id = ?;
 
+updateTaskReminderFromRemote:
+UPDATE Tasks
+SET reminder_at = ?, reminder_id = ?, updated_at = ?
+WHERE id = ?;
+
+selectTasksWithAnyReminder:
+SELECT *
+FROM Tasks
+WHERE deleted_at IS NULL AND (reminder_at IS NOT NULL OR reminder_id IS NOT NULL);
+
+selectByReminderId:
+SELECT *
+FROM Tasks
+WHERE reminder_id = ?
+LIMIT 1;
+
 selectTasksWithDueReminders:
 SELECT *
 FROM Tasks

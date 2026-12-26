@@ -154,6 +154,10 @@ data class ReminderDto(
     val kind: String = "absolute",
     @SerialName("fire_at") val fireAt: Long? = null,
     @SerialName("offset_minutes") val offsetMinutes: Int? = null,
+    @SerialName("radius_m") val radiusM: Int? = null,
+    @SerialName("repeat_minutes") val repeatMinutes: Int? = null,
+    @SerialName("delivered_at") val deliveredAt: Long? = null,
+    @SerialName("dismissed_at") val dismissedAt: Long? = null,
     @SerialName("created_at") val createdAt: Long = 0L,
     @SerialName("deleted_at") val deletedAt: Long? = null
 )
@@ -181,7 +185,8 @@ data class SyncRequestDto(
     val device: String,
     val ops: List<SyncOpDto> = emptyList(),
     val features: List<String> = DEFAULT_FEATURES,
-    val backfillAck: Long? = null
+    val backfillAck: Long? = null,
+    val tzOffset: Int? = null
 ) {
     companion object {
         val DEFAULT_FEATURES = listOf("clock_skew", "backfill_ack", "latest_docs", "invalid_ops")

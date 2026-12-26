@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -74,6 +75,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,6 +135,9 @@ import com.redpandaium.doflow.resources.sort_priority
 import com.redpandaium.doflow.resources.task_action_copy_title
 import com.redpandaium.doflow.resources.task_action_copy_with_steps
 import com.redpandaium.doflow.resources.task_action_select_multiple
+import com.redpandaium.doflow.resources.what_now_btn
+import com.redpandaium.doflow.ui.haptics.rememberDoFlowHaptics
+import com.redpandaium.doflow.util.TaskClipboardFormatter
 import com.redpandaium.doflow.resources.detail_reminder_clear
 import com.redpandaium.doflow.resources.detail_reminder_in_1h
 import com.redpandaium.doflow.resources.detail_reminder_pick
@@ -182,6 +187,10 @@ fun TaskCanvas(
     onDeleteTask: (String) -> Unit = {},
     onCopyText: (String) -> Unit = {},
     onMoveTask: (String, Int) -> Unit = { _, _ -> },
+    onReorderTasks: (List<String>) -> Unit = {},
+    onOpenWhatToDoNow: (() -> Unit)? = null,
+    onNonManualReorderHint: () -> Unit = {},
+    showDesktopDragHandle: Boolean = false,
     onCreateSection: (String, String) -> Unit = { _, _ -> },
     onDeleteSection: (String) -> Unit = {},
     onMoveTaskToSection: (String, String?) -> Unit = { _, _ -> },
@@ -236,6 +245,20 @@ fun TaskCanvas(
     var showAddSectionDialog by remember { mutableStateOf(false) }
     var collapsedSections by remember(selection.selectionId) { mutableStateOf(setOf<String>()) }
     var contextMenuTask by remember { mutableStateOf<TaskItem?>(null) }
+    var selectModeActive by remember(selection.selectionId) { mutableStateOf(false) }
+
+    val haptics = rememberDoFlowHaptics()
+    val dragState = rememberTaskDragReorderState()
+    val edgeZonePx = with(LocalDensity.current) { 56.dp.toPx() }
+
+    LaunchedEffect(selection.selectionId) {
+        dragState.cancelDrag()
+    }
+    LaunchedEffect(multiSelectIds.isEmpty()) {
+        if (multiSelectIds.isEmpty() && selectModeActive) {
+            // Keep selectModeActive only when explicitly activated before checking the first item
+        }
+    }
 
     Column(
         modifier = modifier
@@ -300,6 +323,16 @@ fun TaskCanvas(
                             text = stringResource(Res.string.nav_pin_mini_widget),
                             color = headerForeground,
                             style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+
+                if (onOpenWhatToDoNow != null && selection !is TaskListSelection.Search) {
+                    IconButton(onClick = onOpenWhatToDoNow) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = stringResource(Res.string.what_now_btn),
+                            tint = headerForeground
                         )
                     }
                 }
@@ -393,6 +426,22 @@ fun TaskCanvas(
                                 sortMenuOpen = false
                             }
                         )
+                        if (canvasState.openTasks.isNotEmpty() || canvasState.completedTasks.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.task_action_select_multiple)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    selectModeActive = !selectModeActive
+                                    if (!selectModeActive) onClearMultiSelect()
+                                    sortMenuOpen = false
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -405,20 +454,35 @@ fun TaskCanvas(
             onUnlockRecoveryKey = onUnlockE2eeRecoveryKey
         )
 
+        val isMultiMode = selectModeActive || multiSelectIds.isNotEmpty()
         AnimatedVisibility(visible = multiSelectIds.isNotEmpty()) {
             BulkActionToolbar(
                 selectedCount = multiSelectIds.size,
                 projects = projects,
-                onComplete = onBulkComplete,
-                onSetPriority = onBulkSetPriority,
-                onMoveToProject = onBulkMoveToProject,
-                onDelete = onBulkDelete,
-                onClear = onClearMultiSelect
+                onComplete = {
+                    selectModeActive = false
+                    onBulkComplete()
+                },
+                onSetPriority = {
+                    selectModeActive = false
+                    onBulkSetPriority(it)
+                },
+                onMoveToProject = {
+                    selectModeActive = false
+                    onBulkMoveToProject(it)
+                },
+                onDelete = {
+                    selectModeActive = false
+                    onBulkDelete()
+                },
+                onClear = {
+                    selectModeActive = false
+                    onClearMultiSelect()
+                }
             )
         }
 
         // Task List Content
-        val isMultiMode = multiSelectIds.isNotEmpty()
         val rowClickFor: (String) -> Unit = { id ->
             if (isMultiMode) onToggleMultiSelectTask(id) else onSelectTask(id)
         }
@@ -477,6 +541,7 @@ fun TaskCanvas(
             }
         } else {
             LazyColumn(
+                state = dragState.lazyListState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -521,9 +586,11 @@ fun TaskCanvas(
                         }
                     }
                 } else if (selection is TaskListSelection.CustomProject && canvasState.sections.isNotEmpty()) {
-                    val unsectioned = canvasState.openTasks.filter { t ->
+                    val enableSectionDrag = canvasState.sortOption == TaskSortOption.MANUAL && !isMultiMode
+                    val unsectionedRaw = canvasState.openTasks.filter { t ->
                         t.sectionId == null || canvasState.sections.none { it.id == t.sectionId }
                     }
+                    val unsectioned = dragState.orderedTasksFor("sec:none", unsectionedRaw)
                     if (unsectioned.isNotEmpty()) {
                         item(key = "sec_header_none") {
                             Text(
@@ -535,6 +602,7 @@ fun TaskCanvas(
                         }
                         items(unsectioned.size, key = { idx -> unsectioned[idx].id }) { idx ->
                             val task = unsectioned[idx]
+                            val isRowDragging = dragState.draggedTaskId == task.id
                             SwipeableTaskRow(
                                 task = task,
                                 accentColor = accentColor,
@@ -542,19 +610,73 @@ fun TaskCanvas(
                                 showListBadge = false,
                                 isMultiMode = isMultiMode,
                                 isMultiSelected = task.id in multiSelectIds,
-                                onToggleComplete = { onToggleTaskComplete(task.id) },
-                                onToggleImportant = { onToggleTaskImportant(task.id) },
+                                isAnyDragging = dragState.isDragging,
+                                isDragging = isRowDragging,
+                                dragOffsetY = if (isRowDragging) dragState.draggingOffsetY else 0f,
+                                onToggleComplete = {
+                                    haptics.confirm()
+                                    onToggleTaskComplete(task.id)
+                                },
+                                onToggleImportant = {
+                                    haptics.confirm()
+                                    onToggleTaskImportant(task.id)
+                                },
                                 onDelete = { onDeleteTask(task.id) },
                                 onClick = { rowClickFor(task.id) },
-                                onLongClick = {
-                                    if (isMultiMode) onToggleMultiSelectTask(task.id) else contextMenuTask = task
-                                }
+                                onLongClick = if (enableSectionDrag || isMultiMode) null else onNonManualReorderHint,
+                                onSecondaryClick = { contextMenuTask = task },
+                                dragIndex = if (showDesktopDragHandle && enableSectionDrag) idx else null,
+                                dragTotalCount = unsectioned.size,
+                                onDragMoveStep = if (showDesktopDragHandle && enableSectionDrag) { dir ->
+                                    val moved = TaskDragReorderState.moveItem(unsectioned.map { it.id }, idx, idx + dir)
+                                    val merged = TaskDragReorderState.mergeSectionOrder(canvasState.openTasks.map { it.id }, moved)
+                                    onReorderTasks(merged)
+                                } else null,
+                                rowDragModifier = Modifier.longPressDragReorder(
+                                    enabled = enableSectionDrag && unsectioned.size > 1,
+                                    dragState = dragState,
+                                    containerKey = "sec:none",
+                                    taskId = task.id,
+                                    currentIdsProvider = { unsectionedRaw.map { it.id } },
+                                    edgeZonePx = edgeZonePx,
+                                    onDragStartHaptic = haptics::longPress,
+                                    onSwapHaptic = haptics::stepSwap,
+                                    onDrop = { _, finalIds ->
+                                        val merged = TaskDragReorderState.mergeSectionOrder(
+                                            canvasState.openTasks.map { it.id },
+                                            finalIds
+                                        )
+                                        onReorderTasks(merged)
+                                    }
+                                ),
+                                handleDragModifier = if (showDesktopDragHandle && enableSectionDrag && unsectioned.size > 1) {
+                                    Modifier.immediateDragReorder(
+                                        enabled = true,
+                                        dragState = dragState,
+                                        containerKey = "sec:none",
+                                        taskId = task.id,
+                                        currentIdsProvider = { unsectionedRaw.map { it.id } },
+                                        edgeZonePx = edgeZonePx,
+                                        onDragStartHaptic = haptics::longPress,
+                                        onSwapHaptic = haptics::stepSwap,
+                                        onDrop = { _, finalIds ->
+                                            val merged = TaskDragReorderState.mergeSectionOrder(
+                                                canvasState.openTasks.map { it.id },
+                                                finalIds
+                                            )
+                                            onReorderTasks(merged)
+                                        }
+                                    )
+                                } else null,
+                                modifier = if (isRowDragging) Modifier else Modifier.animateItem()
                             )
                         }
                     }
 
                     canvasState.sections.forEach { section ->
-                        val secTasks = canvasState.openTasks.filter { it.sectionId == section.id }
+                        val secContainerKey = "sec:${section.id}"
+                        val secTasksRaw = canvasState.openTasks.filter { it.sectionId == section.id }
+                        val secTasks = dragState.orderedTasksFor(secContainerKey, secTasksRaw)
                         val isCollapsed = section.id in collapsedSections
                         item(key = "sec_header_${section.id}") {
                             Row(
@@ -600,6 +722,7 @@ fun TaskCanvas(
                         if (!isCollapsed) {
                             items(secTasks.size, key = { idx -> secTasks[idx].id }) { idx ->
                                 val task = secTasks[idx]
+                                val isRowDragging = dragState.draggedTaskId == task.id
                                 SwipeableTaskRow(
                                     task = task,
                                     accentColor = accentColor,
@@ -607,21 +730,75 @@ fun TaskCanvas(
                                     showListBadge = false,
                                     isMultiMode = isMultiMode,
                                     isMultiSelected = task.id in multiSelectIds,
-                                    onToggleComplete = { onToggleTaskComplete(task.id) },
-                                    onToggleImportant = { onToggleTaskImportant(task.id) },
+                                    isAnyDragging = dragState.isDragging,
+                                    isDragging = isRowDragging,
+                                    dragOffsetY = if (isRowDragging) dragState.draggingOffsetY else 0f,
+                                    onToggleComplete = {
+                                        haptics.confirm()
+                                        onToggleTaskComplete(task.id)
+                                    },
+                                    onToggleImportant = {
+                                        haptics.confirm()
+                                        onToggleTaskImportant(task.id)
+                                    },
                                     onDelete = { onDeleteTask(task.id) },
                                     onClick = { rowClickFor(task.id) },
-                                    onLongClick = {
-                                        if (isMultiMode) onToggleMultiSelectTask(task.id) else contextMenuTask = task
-                                    }
+                                    onLongClick = if (enableSectionDrag || isMultiMode) null else onNonManualReorderHint,
+                                    onSecondaryClick = { contextMenuTask = task },
+                                    dragIndex = if (showDesktopDragHandle && enableSectionDrag) idx else null,
+                                    dragTotalCount = secTasks.size,
+                                    onDragMoveStep = if (showDesktopDragHandle && enableSectionDrag) { dir ->
+                                        val moved = TaskDragReorderState.moveItem(secTasks.map { it.id }, idx, idx + dir)
+                                        val merged = TaskDragReorderState.mergeSectionOrder(canvasState.openTasks.map { it.id }, moved)
+                                        onReorderTasks(merged)
+                                    } else null,
+                                    rowDragModifier = Modifier.longPressDragReorder(
+                                        enabled = enableSectionDrag && secTasks.size > 1,
+                                        dragState = dragState,
+                                        containerKey = secContainerKey,
+                                        taskId = task.id,
+                                        currentIdsProvider = { secTasksRaw.map { it.id } },
+                                        edgeZonePx = edgeZonePx,
+                                        onDragStartHaptic = haptics::longPress,
+                                        onSwapHaptic = haptics::stepSwap,
+                                        onDrop = { _, finalIds ->
+                                            val merged = TaskDragReorderState.mergeSectionOrder(
+                                                canvasState.openTasks.map { it.id },
+                                                finalIds
+                                            )
+                                            onReorderTasks(merged)
+                                        }
+                                    ),
+                                    handleDragModifier = if (showDesktopDragHandle && enableSectionDrag && secTasks.size > 1) {
+                                        Modifier.immediateDragReorder(
+                                            enabled = true,
+                                            dragState = dragState,
+                                            containerKey = secContainerKey,
+                                            taskId = task.id,
+                                            currentIdsProvider = { secTasksRaw.map { it.id } },
+                                            edgeZonePx = edgeZonePx,
+                                            onDragStartHaptic = haptics::longPress,
+                                            onSwapHaptic = haptics::stepSwap,
+                                            onDrop = { _, finalIds ->
+                                                val merged = TaskDragReorderState.mergeSectionOrder(
+                                                    canvasState.openTasks.map { it.id },
+                                                    finalIds
+                                                )
+                                                onReorderTasks(merged)
+                                            }
+                                        )
+                                    } else null,
+                                    modifier = if (isRowDragging) Modifier else Modifier.animateItem()
                                 )
                             }
                         }
                     }
                 } else {
                     val enableDrag = canvasState.sortOption == TaskSortOption.MANUAL && !isMultiMode
-                    items(canvasState.openTasks.size, key = { idx -> canvasState.openTasks[idx].id }) { idx ->
-                        val task = canvasState.openTasks[idx]
+                    val orderedOpen = dragState.orderedTasksFor("main", canvasState.openTasks)
+                    items(orderedOpen.size, key = { idx -> orderedOpen[idx].id }) { idx ->
+                        val task = orderedOpen[idx]
+                        val isRowDragging = dragState.draggedTaskId == task.id
                         SwipeableTaskRow(
                             task = task,
                             accentColor = accentColor,
@@ -629,16 +806,49 @@ fun TaskCanvas(
                             showListBadge = showListBadges,
                             isMultiMode = isMultiMode,
                             isMultiSelected = task.id in multiSelectIds,
-                            onToggleComplete = { onToggleTaskComplete(task.id) },
-                            onToggleImportant = { onToggleTaskImportant(task.id) },
+                            isAnyDragging = dragState.isDragging,
+                            isDragging = isRowDragging,
+                            dragOffsetY = if (isRowDragging) dragState.draggingOffsetY else 0f,
+                            onToggleComplete = {
+                                haptics.confirm()
+                                onToggleTaskComplete(task.id)
+                            },
+                            onToggleImportant = {
+                                haptics.confirm()
+                                onToggleTaskImportant(task.id)
+                            },
                             onDelete = { onDeleteTask(task.id) },
                             onClick = { rowClickFor(task.id) },
-                            onLongClick = {
-                                if (isMultiMode) onToggleMultiSelectTask(task.id) else contextMenuTask = task
-                            },
-                            dragIndex = if (enableDrag) idx else null,
-                            dragTotalCount = canvasState.openTasks.size,
-                            onDragMoveStep = if (enableDrag) { dir -> onMoveTask(task.id, dir) } else null
+                            onLongClick = if (enableDrag || isMultiMode) null else onNonManualReorderHint,
+                            onSecondaryClick = { contextMenuTask = task },
+                            dragIndex = if (showDesktopDragHandle && enableDrag) idx else null,
+                            dragTotalCount = orderedOpen.size,
+                            onDragMoveStep = if (showDesktopDragHandle && enableDrag) { dir -> onMoveTask(task.id, dir) } else null,
+                            rowDragModifier = Modifier.longPressDragReorder(
+                                enabled = enableDrag && orderedOpen.size > 1,
+                                dragState = dragState,
+                                containerKey = "main",
+                                taskId = task.id,
+                                currentIdsProvider = { canvasState.openTasks.map { it.id } },
+                                edgeZonePx = edgeZonePx,
+                                onDragStartHaptic = haptics::longPress,
+                                onSwapHaptic = haptics::stepSwap,
+                                onDrop = { _, finalIds -> onReorderTasks(finalIds) }
+                            ),
+                            handleDragModifier = if (showDesktopDragHandle && enableDrag && orderedOpen.size > 1) {
+                                Modifier.immediateDragReorder(
+                                    enabled = true,
+                                    dragState = dragState,
+                                    containerKey = "main",
+                                    taskId = task.id,
+                                    currentIdsProvider = { canvasState.openTasks.map { it.id } },
+                                    edgeZonePx = edgeZonePx,
+                                    onDragStartHaptic = haptics::longPress,
+                                    onSwapHaptic = haptics::stepSwap,
+                                    onDrop = { _, finalIds -> onReorderTasks(finalIds) }
+                                )
+                            } else null,
+                            modifier = if (isRowDragging) Modifier else Modifier.animateItem()
                         )
                     }
                 }
@@ -773,18 +983,7 @@ fun TaskCanvas(
                         icon = Icons.Rounded.Checklist,
                         label = stringResource(Res.string.task_action_copy_with_steps),
                         onClick = {
-                            val formatted = buildString {
-                                append(t.title)
-                                if (t.subtasks.isNotEmpty()) {
-                                    append('\n')
-                                    t.subtasks.forEachIndexed { i, sub ->
-                                        if (i > 0) append('\n')
-                                        append(if (sub.isCompleted) "- [x] " else "- [ ] ")
-                                        append(sub.title)
-                                    }
-                                }
-                            }
-                            onCopyText(formatted)
+                            onCopyText(TaskClipboardFormatter.format(t, includeSteps = true))
                             contextMenuTask = null
                         }
                     )
@@ -849,10 +1048,17 @@ private fun SwipeableTaskRow(
     onToggleImportant: () -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    onSecondaryClick: (() -> Unit)? = null,
+    isAnyDragging: Boolean = false,
+    isDragging: Boolean = false,
+    dragOffsetY: Float = 0f,
+    rowDragModifier: Modifier = Modifier,
+    handleDragModifier: Modifier? = null,
     dragIndex: Int? = null,
     dragTotalCount: Int = 0,
-    onDragMoveStep: ((Int) -> Unit)? = null
+    onDragMoveStep: ((Int) -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     val dismissState = rememberSwipeToDismissBoxState()
     LaunchedEffect(dismissState.currentValue) {
@@ -871,8 +1077,9 @@ private fun SwipeableTaskRow(
 
     SwipeToDismissBox(
         state = dismissState,
-        enableDismissFromStartToEnd = !isMultiMode,
-        enableDismissFromEndToStart = !isMultiMode,
+        modifier = modifier,
+        enableDismissFromStartToEnd = !isMultiMode && !isAnyDragging,
+        enableDismissFromEndToStart = !isMultiMode && !isAnyDragging,
         backgroundContent = {
             val dir = dismissState.dismissDirection
             val bgColor = when (dir) {
@@ -919,6 +1126,11 @@ private fun SwipeableTaskRow(
             isMultiSelectMode = isMultiMode,
             isMultiSelected = isMultiSelected,
             onLongClick = onLongClick,
+            onSecondaryClick = onSecondaryClick,
+            isDragging = isDragging,
+            dragOffsetY = dragOffsetY,
+            rowDragModifier = rowDragModifier,
+            handleDragModifier = handleDragModifier,
             dragIndex = dragIndex,
             dragTotalCount = dragTotalCount,
             onDragMoveStep = onDragMoveStep

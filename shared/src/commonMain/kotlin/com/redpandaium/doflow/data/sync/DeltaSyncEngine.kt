@@ -29,6 +29,7 @@ import com.redpandaium.doflow.data.repository.SyncQueueRepository
 import com.redpandaium.doflow.data.repository.TaskRepository
 import com.redpandaium.doflow.data.security.OpenTodoE2eeCrypto
 import com.redpandaium.doflow.domain.model.AuthSession
+import com.redpandaium.doflow.domain.model.BackgroundSyncLevel
 import com.redpandaium.doflow.domain.model.CalendarEventItem
 import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
 import com.redpandaium.doflow.domain.model.ConnectionStatus
@@ -45,6 +46,7 @@ import com.redpandaium.doflow.domain.model.TaskCustomFieldValueItem
 import com.redpandaium.doflow.domain.model.TaskItem
 import com.redpandaium.doflow.domain.model.WorkspaceInfo
 import com.redpandaium.doflow.util.currentEpochMillis
+import com.redpandaium.doflow.util.currentTimeZoneOffsetMinutes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
@@ -58,7 +60,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -99,11 +104,38 @@ class DeltaSyncEngine(
     private val _workspaces = MutableStateFlow<List<WorkspaceInfo>>(emptyList())
     val workspaces: StateFlow<List<WorkspaceInfo>> = _workspaces.asStateFlow()
 
+    private val _syncCompletedSignal = MutableStateFlow(0L)
+    val syncCompletedSignal: StateFlow<Long> = _syncCompletedSignal.asStateFlow()
+
+    private val _isForeground = MutableStateFlow(true)
+    @Volatile
+    private var sseConnected: Boolean = false
+    @Volatile
+    private var lastSyncAttemptMs: Long = 0L
+
     private val syncMutex = Mutex()
     private var loopJob: Job? = null
+    private var loopScope: CoroutineScope? = null
+
+    fun setForegroundState(isForeground: Boolean) {
+        _isForeground.value = isForeground
+    }
+
+    fun requestForegroundResumeSync(minIntervalMs: Long = 15_000L) {
+        val activeScope = loopScope ?: return
+        val now = currentEpochMillis()
+        if (now - lastSyncAttemptMs < minIntervalMs) return
+        activeScope.launch {
+            val settings = settingsRepository.getSettings()
+            if (settings.backgroundSyncLevel != BackgroundSyncLevel.OFF && authRepository.session.value != null) {
+                syncNow(forceFullResync = false)
+            }
+        }
+    }
 
     fun startBackgroundLoop(scope: CoroutineScope) {
         if (loopJob?.isActive == true) return
+        loopScope = scope
         loopJob = scope.launch {
             syncQueueRepository.resetInFlightMutations()
             authRepository.initialize()
@@ -137,49 +169,80 @@ class DeltaSyncEngine(
                 }
             }
 
-            // Real-time debounced push without cancelling in-flight syncs (coalesces rapid edits)
+            // Real-time debounced push without cancelling in-flight syncs (coalesces rapid edits).
+            // Uses a faster 150ms flush when reminder mutations are pending.
             launch {
-                @OptIn(FlowPreview::class)
+                @OptIn(FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
                 combine(
                     settingsRepository.observeSettings(),
                     syncQueueRepository.observePendingActivitySignal(),
                     authRepository.session
                 ) { settings, activity, session ->
                     val (pending, latestTs) = activity
-                    Triple(settings.syncStrategy, if (pending > 0 && session != null) latestTs else -1L, pending)
+                    Triple(settings.backgroundSyncLevel, if (pending > 0 && session != null) latestTs else -1L, pending)
                 }
                     .distinctUntilChanged()
-                    .debounce(1500L)
-                    .collect { (strategy, _, pending) ->
-                        if (strategy == SyncStrategy.REALTIME && pending > 0 && authRepository.session.value != null) {
+                    .mapLatest { (level, ts, pending) ->
+                        val hasReminderOp = if (level != BackgroundSyncLevel.OFF && pending > 0) {
+                            runCatching {
+                                syncQueueRepository.getAllQueued().any { it.entity_type == "reminder" && it.status == "PENDING" }
+                            }.getOrDefault(false)
+                        } else {
+                            false
+                        }
+                        Quad(level, ts, pending, hasReminderOp)
+                    }
+                    .debounce { q ->
+                        if (q.level == BackgroundSyncLevel.OFF || q.pending <= 0) 0L
+                        else if (q.hasReminderOp) 150L else 1500L
+                    }
+                    .collect { q ->
+                        if (q.level != BackgroundSyncLevel.OFF && q.pending > 0 && authRepository.session.value != null) {
                             syncNow(forceFullResync = false)
                         }
                     }
             }
 
             // Real-time Server-Sent Events (/api/v1/sync/events) wake-up stream
+            // BALANCED: active only while foregrounded. RESPONSIVE: stays active while minimized/tray.
             launch {
-                combine(settingsRepository.observeSettings(), authRepository.session) { settings, session ->
-                    if (settings.syncStrategy == SyncStrategy.REALTIME) session else null
+                combine(
+                    settingsRepository.observeSettings(),
+                    authRepository.session,
+                    _isForeground
+                ) { settings, session, foreground ->
+                    val allowSse = when (settings.backgroundSyncLevel) {
+                        BackgroundSyncLevel.OFF, BackgroundSyncLevel.BATTERY_SAVER -> false
+                        BackgroundSyncLevel.BALANCED -> foreground
+                        BackgroundSyncLevel.RESPONSIVE -> true
+                    }
+                    if (allowSse && session != null) (session to settings.backgroundSyncLevel) else null
                 }
                     .distinctUntilChanged()
-                    .collectLatest { activeSession ->
-                        if (activeSession == null) return@collectLatest
-                        var backoffMs = 2_000L
+                    .collectLatest { active ->
+                        if (active == null) {
+                            sseConnected = false
+                            return@collectLatest
+                        }
+                        val (activeSession, level) = active
+                        val minBackoff = if (level == BackgroundSyncLevel.RESPONSIVE) 1_000L else 2_000L
+                        val maxBackoff = if (level == BackgroundSyncLevel.RESPONSIVE) 15_000L else 30_000L
+                        var backoffMs = minBackoff
                         while (true) {
                             try {
                                 val deviceId = activeSession.deviceId.ifBlank { settingsRepository.getOrCreateDeviceId() }
+                                sseConnected = true
                                 apiClient.streamSyncEvents(
                                     serverUrl = activeSession.serverUrl,
                                     bearerToken = activeSession.bearerToken,
                                     deviceId = deviceId
                                 ) { remoteCursor ->
-                                    backoffMs = 2_000L
+                                    backoffMs = minBackoff
                                     if (remoteCursor > settingsRepository.getSyncCursor()) {
                                         syncNow(forceFullResync = false)
                                     }
                                 }
-                                backoffMs = 2_000L
+                                backoffMs = minBackoff
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: OpenTodoApiException) {
@@ -188,28 +251,51 @@ class DeltaSyncEngine(
                                 }
                             } catch (_: Exception) {
                                 // Stream interrupted; fall back cleanly to backoff + periodic safety loop
+                            } finally {
+                                sseConnected = false
                             }
                             delay(backoffMs)
-                            backoffMs = minOf(backoffMs * 2L, 30_000L)
+                            backoffMs = minOf(backoffMs * 2L, maxBackoff)
                         }
                     }
             }
 
-            // Periodic background delta sync loop
-            while (true) {
-                val settings = settingsRepository.getSettings()
-                val intervalMs = when (settings.syncStrategy) {
-                    SyncStrategy.REALTIME -> 45_000L
-                    SyncStrategy.PERIODIC -> settings.periodicSyncIntervalMinutes * 60_000L
-                    SyncStrategy.MANUAL -> 60_000L
-                }
-                if (authRepository.session.value != null && settings.syncStrategy != SyncStrategy.MANUAL) {
-                    syncNow(forceFullResync = false)
-                }
-                delay(intervalMs)
+            // Battery-aware periodic safety sync loop (reacts immediately to mode changes & system sleep/resume)
+            launch {
+                settingsRepository.observeSettings()
+                    .map { it.backgroundSyncLevel to it.periodicSyncIntervalMinutes }
+                    .distinctUntilChanged()
+                    .collectLatest { (level, periodicMin) ->
+                        if (level == BackgroundSyncLevel.OFF) return@collectLatest
+                        while (true) {
+                            val intervalMs = when (level) {
+                                BackgroundSyncLevel.OFF -> return@collectLatest
+                                BackgroundSyncLevel.BATTERY_SAVER -> periodicMin.coerceAtLeast(15) * 60_000L
+                                BackgroundSyncLevel.BALANCED -> if (sseConnected) 5 * 60_000L else 45_000L
+                                BackgroundSyncLevel.RESPONSIVE -> if (sseConnected) 2 * 60_000L else 20_000L
+                            }
+                            if (authRepository.session.value != null && (_isForeground.value || level == BackgroundSyncLevel.RESPONSIVE)) {
+                                syncNow(forceFullResync = false)
+                            }
+                            val beforeSleep = currentEpochMillis()
+                            delay(intervalMs)
+                            val elapsed = currentEpochMillis() - beforeSleep
+                            if (elapsed > intervalMs + 120_000L && authRepository.session.value != null) {
+                                // Detected system sleep/resume jump — trigger immediate catch-up sync
+                                syncNow(forceFullResync = false)
+                            }
+                        }
+                    }
             }
         }
     }
+
+    private data class Quad(
+        val level: BackgroundSyncLevel,
+        val latestTs: Long,
+        val pending: Int,
+        val hasReminderOp: Boolean
+    )
 
     fun resetAfterSignOut(clearedCache: Boolean) {
         if (clearedCache) {
@@ -241,6 +327,7 @@ class DeltaSyncEngine(
             connectionStatus = ConnectionStatus.SYNCING,
             lastError = null
         )
+        lastSyncAttemptMs = currentEpochMillis()
 
         return try {
             executeSyncWithSession(session, forceFullResync, reconcileSnapshot)
@@ -393,7 +480,8 @@ class DeltaSyncEngine(
                     cursor = cursor,
                     device = deviceId,
                     ops = batchOps,
-                    backfillAck = backfillAck
+                    backfillAck = backfillAck,
+                    tzOffset = currentTimeZoneOffsetMinutes()
                 )
             )
             if (batchRows.isNotEmpty()) {
@@ -448,6 +536,7 @@ class DeltaSyncEngine(
             serverVersion = serverVersion,
             cursor = cursor
         )
+        _syncCompletedSignal.value = now
         debugLogRepository.log("INFO", "Sync", "Delta sync complete (cursor=$cursor, pushed=$totalPushed)")
         return true
     }
@@ -456,6 +545,7 @@ class DeltaSyncEngine(
         val projects = apiClient.fetchProjects(session.serverUrl, session.bearerToken).projects
         val labels = apiClient.fetchLabels(session.serverUrl, session.bearerToken).labels
         val tasks = apiClient.fetchTasks(session.serverUrl, session.bearerToken, includeDeleted = true).tasks
+        val remindersResult = runCatching { apiClient.fetchReminders(session.serverUrl, session.bearerToken).reminders }
         val sectionsResult = if (sectionRepository != null) {
             runCatching { apiClient.fetchSections(session.serverUrl, session.bearerToken).sections }
         } else null
@@ -543,6 +633,9 @@ class DeltaSyncEngine(
             if (fieldsResult?.isSuccess == true) {
                 customFieldRepository?.reconcileAbsentFieldsInTx(fields.mapTo(HashSet()) { it.id })
             }
+            if (remindersResult.isSuccess) {
+                taskRepository.applyRemoteRemindersInTx(remindersResult.getOrDefault(emptyList()))
+            }
         }
     }
 
@@ -564,6 +657,7 @@ class DeltaSyncEngine(
                         "section" -> sectionRepository?.purgeSectionInTx(entityId)
                         "view" -> savedViewRepository?.purgeViewInTx(entityId)
                         "field" -> customFieldRepository?.purgeFieldInTx(entityId)
+                        "reminder" -> taskRepository.purgeReminderInTx(entityId)
                     }
                 } else {
                     val legacyId = elem.asStr() ?: continue
@@ -574,6 +668,7 @@ class DeltaSyncEngine(
                     sectionRepository?.purgeSectionInTx(legacyId)
                     savedViewRepository?.purgeViewInTx(legacyId)
                     customFieldRepository?.purgeFieldInTx(legacyId)
+                    taskRepository.purgeReminderInTx(legacyId)
                 }
             }
         }
@@ -672,6 +767,25 @@ class DeltaSyncEngine(
                             deletedAt = fields["deleted_at"]?.asLongOrNull(null)
                         )
                         labelRepository.applyRemoteLabelInTx(label)
+                    }
+                    "reminder" -> {
+                        val existingTaskByRem = taskRepository.getTaskByReminderIdInTx(entityId)
+                        val taskId = fields["task_id"]?.asStrOrNull(null) ?: existingTaskByRem?.id
+                        val kind = fields["kind"]?.asStr() ?: "absolute"
+                        val fireAt = if ("fire_at" in fields) fields["fire_at"]?.asLongOrNull(null) else null
+                        val offsetMinutes = if ("offset_minutes" in fields) fields["offset_minutes"]?.asIntOrNull() else null
+                        val dismissedAt = if ("dismissed_at" in fields) fields["dismissed_at"]?.asLongOrNull(null) else null
+                        val deletedAt = if ("deleted_at" in fields) fields["deleted_at"]?.asLongOrNull(null) else null
+                        taskRepository.applyRemoteReminderOpInTx(
+                            reminderId = entityId,
+                            taskId = taskId,
+                            kind = kind,
+                            fireAt = fireAt,
+                            offsetMinutes = offsetMinutes,
+                            dismissedAt = dismissedAt,
+                            deletedAt = deletedAt,
+                            ts = maxTs
+                        )
                     }
                     "field" -> {
                         val cfRepo = customFieldRepository ?: continue
