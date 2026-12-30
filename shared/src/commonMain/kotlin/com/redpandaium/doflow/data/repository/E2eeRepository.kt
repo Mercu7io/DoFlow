@@ -144,12 +144,13 @@ class E2eeRepository(
         entityId: String,
         field: String,
         plaintext: String,
+        stamp: Long,
         isSharedScope: Boolean = false
     ): String {
         if (isSharedScope || !_state.value.isEnabledOnServer) return plaintext
         val key = accountKey ?: return plaintext
         if (!OpenTodoE2eeCrypto.isContentField(entity, field)) return plaintext
-        return OpenTodoE2eeCrypto.sealV1(key, entity, entityId, field, plaintext)
+        return OpenTodoE2eeCrypto.sealV2(key, stamp, entity, entityId, field, plaintext)
     }
 
     private suspend fun performUnlock(unwrap: (E2eeKeyRecord) -> ByteArray?): Boolean {

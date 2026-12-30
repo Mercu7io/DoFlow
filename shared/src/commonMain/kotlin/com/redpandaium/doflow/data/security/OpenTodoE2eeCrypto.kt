@@ -85,6 +85,10 @@ object OpenTodoE2eeCrypto {
         return if (stamp in 1L..MAX_STAMP) stamp else null
     }
 
+    /**
+     * Retained for legacy enc:v1: decryption test fixtures only; outbound OpenTodo 1.34.1+ writes
+     * must use [sealV2] with the op's own timestamp as `stamp`.
+     */
     fun sealV1(accountKey: ByteArray, entity: String, entityId: String, field: String, plaintext: String): String {
         val nonce = PlatformE2eeCrypto.secureRandomBytes(NONCE_BYTES)
         return sealV1WithNonce(accountKey, nonce, entity, entityId, field, plaintext)
@@ -106,6 +110,21 @@ object OpenTodoE2eeCrypto {
         nonce12.copyInto(combined, 0)
         encrypted.copyInto(combined, nonce12.size)
         return PREFIX_V1 + urlEncoder.encode(combined)
+    }
+
+    /**
+     * Seals a field using OpenTodo's enc:v2: format bound to [stamp] (must equal the sync op's `ts`).
+     */
+    fun sealV2(
+        accountKey: ByteArray,
+        stamp: Long,
+        entity: String,
+        entityId: String,
+        field: String,
+        plaintext: String
+    ): String {
+        val nonce = PlatformE2eeCrypto.secureRandomBytes(NONCE_BYTES)
+        return sealV2WithNonce(accountKey, nonce, stamp, entity, entityId, field, plaintext)
     }
 
     fun sealV2WithNonce(
@@ -171,7 +190,7 @@ object OpenTodoE2eeCrypto {
 
     /**
      * Decrypts a remote string if encrypted and [accountKey] is unlocked; otherwise returns either the original
-     * plaintext or [PLACEHOLDER] when locked so raw "enc:v1:..." tokens never leak into UI lists.
+     * plaintext or [PLACEHOLDER] when locked so raw "enc:v1:..."/"enc:v2:..." tokens never leak into UI lists.
      */
     fun openOrPlaceholder(
         accountKey: ByteArray?,

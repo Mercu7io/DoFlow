@@ -354,7 +354,22 @@ class EndToEndSimulationTest {
 
             assertTrue(pushedComments.isNotEmpty())
             assertTrue(pushedLinks.isNotEmpty())
-            assertTrue(pushedOps.any { it.entity == "task" && it.entityId == standup.id && it.field == "title" && it.value.jsonPrimitive.content.startsWith("enc:v1:") })
+            val pushedStandupTitleOp = pushedOps.lastOrNull { it.entity == "task" && it.entityId == standup.id && it.field == "title" }
+            assertNotNull(pushedStandupTitleOp)
+            val sealedStandupTitle = pushedStandupTitleOp.value.jsonPrimitive.content
+            assertTrue(sealedStandupTitle.startsWith(OpenTodoE2eeCrypto.PREFIX_V2))
+            assertEquals(pushedStandupTitleOp.ts, OpenTodoE2eeCrypto.extractV2Stamp(sealedStandupTitle))
+            assertEquals(
+                "Standup Updated",
+                OpenTodoE2eeCrypto.openAt(
+                    recoveryDek,
+                    "task",
+                    standup.id,
+                    "title",
+                    sealedStandupTitle,
+                    pushedStandupTitleOp.ts
+                )
+            )
             assertEquals(0, queueRepo.getPendingMutations().size)
             assertNull(projectRepo.getProjectById("p_stale_remote"))
             val inboxAfterWeb = taskRepo.getTasksSnapshotForSelection(TaskListSelection.Smart(SmartListType.TASKS))

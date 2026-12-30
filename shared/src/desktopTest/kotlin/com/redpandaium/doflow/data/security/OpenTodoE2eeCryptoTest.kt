@@ -49,6 +49,21 @@ class OpenTodoE2eeCryptoTest {
 
     @Test
     fun officialOpenTodoV2Vectors_verifyStampAndRejectRollbackReplay() {
+        // Vector 1: basic title with stamp = 1
+        val v2Title = OpenTodoE2eeCrypto.sealV2WithNonce(
+            accountKey = vectorKey,
+            nonce12 = hex("505152535455565758595a5b"),
+            stamp = 1L,
+            entity = "task",
+            entityId = "t1",
+            field = "title",
+            plaintext = "Dentist"
+        )
+        assertEquals("enc:v2:AAAAAAAAAAFQUVJTVFVWV1hZWlvWQlgAjSPN8whbK2EYCCxE-T_OwyJZYA", v2Title)
+        assertEquals(1L, OpenTodoE2eeCrypto.extractV2Stamp(v2Title))
+        assertEquals("Dentist", OpenTodoE2eeCrypto.openAt(vectorKey, "task", "t1", "title", v2Title, 1L))
+
+        // Vector 2: UTF-8 + emoji description
         val v2Value = OpenTodoE2eeCrypto.sealV2WithNonce(
             accountKey = vectorKey,
             nonce12 = hex("606162636465666768696a6b"),
@@ -74,6 +89,42 @@ class OpenTodoE2eeCryptoTest {
                 1764000000000L
             )
         )
+
+        // Vector 3: empty plaintext at MAX_STAMP (2^53 - 1)
+        val v2Empty = OpenTodoE2eeCrypto.sealV2WithNonce(
+            accountKey = vectorKey,
+            nonce12 = hex("707172737475767778797a7b"),
+            stamp = OpenTodoE2eeCrypto.MAX_STAMP,
+            entity = "label",
+            entityId = "l1",
+            field = "name",
+            plaintext = ""
+        )
+        assertEquals("enc:v2:AB________9wcXJzdHV2d3h5envCqFs_GdnXLLSI0wIm9l-R", v2Empty)
+        assertEquals(OpenTodoE2eeCrypto.MAX_STAMP, OpenTodoE2eeCrypto.extractV2Stamp(v2Empty))
+        assertEquals("", OpenTodoE2eeCrypto.openAt(vectorKey, "label", "l1", "name", v2Empty, OpenTodoE2eeCrypto.MAX_STAMP))
+
+        // Vector 4: custom field prefix
+        val v2CustomField = OpenTodoE2eeCrypto.sealV2WithNonce(
+            accountKey = vectorKey,
+            nonce12 = hex("909192939495969798999a9b"),
+            stamp = 1764000000123L,
+            entity = "task",
+            entityId = "t1",
+            field = "fields.f1",
+            plaintext = "Acme"
+        )
+        assertEquals("enc:v2:AAABmraX6HuQkZKTlJWWl5iZmpu3qZhaouPHhDsjlsHCBIdJS6GYoQ", v2CustomField)
+        assertEquals("Acme", OpenTodoE2eeCrypto.openAt(vectorKey, "task", "t1", "fields.f1", v2CustomField, 1764000000123L))
+
+        // Convenience sealV2 uses random nonce and binds exact stamp; out-of-range stamps are rejected
+        val randomSealed = OpenTodoE2eeCrypto.sealV2(vectorKey, 1764000000500L, "task", "t1", "title", "Rotate keys")
+        assertTrue(randomSealed.startsWith(OpenTodoE2eeCrypto.PREFIX_V2))
+        assertEquals(1764000000500L, OpenTodoE2eeCrypto.extractV2Stamp(randomSealed))
+        assertEquals("Rotate keys", OpenTodoE2eeCrypto.openAt(vectorKey, "task", "t1", "title", randomSealed, 1764000000500L))
+        assertNull(OpenTodoE2eeCrypto.openAt(vectorKey, "task", "t1", "title", randomSealed, 1764000000501L))
+        assertTrue(runCatching { OpenTodoE2eeCrypto.sealV2(vectorKey, 0L, "task", "t1", "title", "bad") }.isFailure)
+        assertTrue(runCatching { OpenTodoE2eeCrypto.sealV2(vectorKey, OpenTodoE2eeCrypto.MAX_STAMP + 1L, "task", "t1", "title", "bad") }.isFailure)
 
         // Official refusedV2 rollback replay vectors
         val replayed = "enc:v2:AAABmraX6AAwMTIzNDU2Nzg5Ojv_VEK0yQIlbV5bqZ8y7Vcc8EI_TlHn6DeJupr9EetYV-0Z"
