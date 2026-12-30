@@ -233,6 +233,32 @@ class MainShellViewModel(
         }
     }
 
+    fun createHiddenVaultProject(
+        name: String,
+        password: String,
+        keepUnlocked: Boolean,
+        onSuccess: (ProjectItem) -> Unit = {}
+    ) {
+        scope.launch {
+            when (val res = projectRepository.createHiddenVaultProject(name, password, keepUnlocked = keepUnlocked)) {
+                is ValidationResult.Valid -> {
+                    _projectDialogError.value = null
+                    selectList(TaskListSelection.CustomProject(res.value.id))
+                    onSuccess(res.value)
+                }
+                is ValidationResult.Invalid -> {
+                    _projectDialogError.value = res.errors.firstOrNull()
+                }
+            }
+        }
+    }
+
+    suspend fun getRawProjectsForVaultUnlock(): List<ProjectItem> =
+        projectRepository.getAllActiveRawProjectsSnapshot()
+
+    suspend fun getPersistedAppLockEnabled(): Boolean =
+        settingsRepository.getSettings().appLockEnabled
+
     fun expandProjectAncestors(projectId: String) {
         scope.launch {
             val all = projectRepository.getActiveProjectsSnapshot()

@@ -2,6 +2,8 @@ package com.redpandaium.doflow.data.repository
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import com.redpandaium.doflow.data.security.VaultCrypto
+import com.redpandaium.doflow.data.security.VaultKeyManager
 import com.redpandaium.doflow.db.DoFlowDatabase
 import com.redpandaium.doflow.domain.model.SubtaskItem
 import com.redpandaium.doflow.domain.validation.InputValidators
@@ -17,10 +19,18 @@ import kotlinx.serialization.json.JsonPrimitive
 
 class SubtaskRepository(
     private val database: DoFlowDatabase,
-    private val syncQueueRepository: SyncQueueRepository
+    private val syncQueueRepository: SyncQueueRepository,
+    private val vaultKeyManager: VaultKeyManager? = null
 ) {
     private val queries = database.subtasksQueries
     private val taskQueries = database.tasksQueries
+    private val projectQueries = database.projectsQueries
+
+    private fun vaultProjectIdForTask(taskId: String): String? {
+        val pid = taskQueries.selectById(taskId).executeAsOneOrNull()?.project_id ?: return null
+        val desc = projectQueries.selectById(pid).executeAsOneOrNull()?.description
+        return if (VaultCrypto.isVaultMetadata(desc)) pid else null
+    }
 
     fun observeSubtasksForTask(taskId: String): Flow<List<SubtaskItem>> {
         return queries.selectByTaskId(taskId)
@@ -81,6 +91,10 @@ class SubtaskRepository(
         )
         withContext(Dispatchers.IO) {
             val parentTask = taskQueries.selectById(input.taskId).executeAsOneOrNull()
+            val vaultProjectId = vaultProjectIdForTask(input.taskId)
+            val storedTitle = if (vaultProjectId != null) {
+                vaultKeyManager?.encryptIfVault(vaultProjectId, "task", id, "title", step.title) ?: step.title
+            } else step.title
             val existingMaxPos = queries.selectByTaskId(input.taskId).executeAsList().maxOfOrNull { it.position } ?: 0.0
             val nextPos = maxOf(existingMaxPos + 1000.0, now.toDouble())
             step = step.copy(position = nextPos)
@@ -89,7 +103,7 @@ class SubtaskRepository(
                 queries.upsertSubtask(
                     id = step.id,
                     task_id = step.taskId,
-                    title = step.title,
+                    title = storedTitle,
                     is_completed = false,
                     completed_at = null,
                     position = step.position,
@@ -99,7 +113,7 @@ class SubtaskRepository(
                 )
                 // Ensure subtask op timestamp is strictly >= parent creation timestamp so OpenTodo creates parent first
                 val opTs = maxOf(now, (parentTask?.created_at ?: 0L) + 1L)
-                syncQueueRepository.enqueueInTransaction("task", id, "title", JsonPrimitive(step.title).toString(), "CRDT_OP", opTs)
+                syncQueueRepository.enqueueInTransaction("task", id, "title", JsonPrimitive(storedTitle).toString(), "CRDT_OP", opTs)
                 syncQueueRepository.enqueueInTransaction("task", id, "parent_id", JsonPrimitive(step.taskId).toString(), "CRDT_OP", opTs)
                 val projectVal = parentTask?.project_id?.let { JsonPrimitive(it) } ?: JsonNull
                 syncQueueRepository.enqueueInTransaction("task", id, "project_id", projectVal.toString(), "CRDT_OP", opTs)
@@ -142,9 +156,13 @@ class SubtaskRepository(
         val input = (validated as ValidationResult.Valid).value
         val now = currentEpochMillis()
         withContext(Dispatchers.IO) {
+            val vaultProjectId = vaultProjectIdForTask(existing.task_id)
+            val storedTitle = if (vaultProjectId != null) {
+                vaultKeyManager?.encryptIfVault(vaultProjectId, "task", subtaskId, "title", input.title) ?: input.title
+            } else input.title
             database.transaction {
-                queries.updateSubtaskTitle(input.title, now, subtaskId)
-                syncQueueRepository.enqueueInTransaction("task", subtaskId, "title", JsonPrimitive(input.title).toString(), "CRDT_OP", now)
+                queries.updateSubtaskTitle(storedTitle, now, subtaskId)
+                syncQueueRepository.enqueueInTransaction("task", subtaskId, "title", JsonPrimitive(storedTitle).toString(), "CRDT_OP", now)
             }
         }
         return ValidationResult.Valid(Unit)
@@ -166,6 +184,16 @@ class SubtaskRepository(
         database.transaction {
             queries.softDeleteSubtask(now, now, subtaskId)
             syncQueueRepository.enqueueInTransaction("task", subtaskId, "deleted_at", JsonPrimitive(now).toString(), "CRDT_OP", now)
+        }
+    }
+
+    suspend fun restoreSubtask(subtaskId: String) = withContext(Dispatchers.IO) {
+        val now = currentEpochMillis()
+        database.transaction {
+            val existing = queries.selectByIdIncludeDeleted(subtaskId).executeAsOneOrNull() ?: return@transaction
+            if (existing.deleted_at == null) return@transaction
+            queries.restoreSubtask(now, subtaskId)
+            syncQueueRepository.cancelOrUndoDeleteInTx("task", subtaskId, now)
         }
     }
 

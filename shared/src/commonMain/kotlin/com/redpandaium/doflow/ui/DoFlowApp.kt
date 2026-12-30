@@ -40,6 +40,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import com.redpandaium.doflow.data.security.AppLockManager
+import com.redpandaium.doflow.data.security.VaultKeyManager
 import com.redpandaium.doflow.domain.model.ProjectItem
 import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.TaskAttachmentItem
@@ -53,21 +55,28 @@ import com.redpandaium.doflow.resources.action_delete
 import com.redpandaium.doflow.resources.attachment_saved_msg
 import com.redpandaium.doflow.resources.attachment_upload_failed
 import com.redpandaium.doflow.resources.nav_delete_list_confirm_fmt
+import com.redpandaium.doflow.resources.step_deleted_undo_fmt
+import com.redpandaium.doflow.resources.vault_no_match
 import com.redpandaium.doflow.resources.recurrence_next_scheduled_fmt
 import com.redpandaium.doflow.resources.reorder_manual_hint
 import com.redpandaium.doflow.resources.reorder_switch_manual
 import com.redpandaium.doflow.resources.task_copied_msg
 import com.redpandaium.doflow.resources.task_deleted_undo_fmt
 import com.redpandaium.doflow.resources.undo_action
+import com.redpandaium.doflow.ui.components.AppLockScreen
 import com.redpandaium.doflow.ui.components.AttachmentPreviewDialog
+import com.redpandaium.doflow.ui.components.CreateHiddenListDialog
+import com.redpandaium.doflow.ui.components.DesktopPaneBounds
 import com.redpandaium.doflow.ui.components.NavigationSidebar
 import com.redpandaium.doflow.ui.components.PomodoroFocusOverlay
 import com.redpandaium.doflow.ui.components.PomodoroDurationDialog
 import com.redpandaium.doflow.ui.components.PomodoroHistoryDialog
 import com.redpandaium.doflow.ui.components.ProjectEditorDialog
+import com.redpandaium.doflow.ui.components.ResizablePaneDivider
 import com.redpandaium.doflow.ui.components.SavedViewEditorDialog
 import com.redpandaium.doflow.ui.components.TaskCanvas
 import com.redpandaium.doflow.ui.components.TaskDetailPanel
+import com.redpandaium.doflow.ui.components.UnlockHiddenListDialog
 import com.redpandaium.doflow.ui.components.WhatToDoNowSheet
 import com.redpandaium.doflow.ui.haptics.LocalHapticsEnabled
 import com.redpandaium.doflow.ui.i18n.LocalAppLocale
@@ -85,6 +94,7 @@ import com.redpandaium.doflow.ui.viewmodel.TaskListViewModel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -92,7 +102,9 @@ import org.koin.compose.koinInject
 @Composable
 fun DoFlowApp(
     showPinMiniWidgetButton: Boolean = false,
-    onPinMiniWidget: () -> Unit = {}
+    onPinMiniWidget: () -> Unit = {},
+    biometricsAvailable: Boolean = false,
+    onPromptBiometrics: ((Boolean) -> Unit) -> Unit = { it(false) }
 ) {
     val shellVm: MainShellViewModel = koinInject()
     val listVm: TaskListViewModel = koinInject()
@@ -101,6 +113,11 @@ fun DoFlowApp(
     val settingsVm: SettingsViewModel = koinInject()
     val authVm: AuthViewModel = koinInject()
     val calendarVm: CalendarViewModel = koinInject()
+    val appLockManager: AppLockManager = koinInject()
+    val vaultKeyManager: VaultKeyManager = koinInject()
+
+    val isAppLocked by appLockManager.isLocked.collectAsState()
+    val appLockCooldownUntil by appLockManager.cooldownUntilMs.collectAsState()
 
     val settings by shellVm.settings.collectAsState()
     val selection by shellVm.selection.collectAsState()
@@ -197,7 +214,36 @@ fun DoFlowApp(
         }
     }
 
+    LaunchedEffect(Unit) {
+        vaultKeyManager.initializeFromStore()
+        appLockManager.initialize(shellVm.getPersistedAppLockEnabled())
+    }
+
+    LaunchedEffect(detailVm) {
+        detailVm.stepDeletedUndoEvent.collectLatest { (deletedStepId, stepTitle) ->
+            val deletedMsg = runCatching {
+                getString(Res.string.step_deleted_undo_fmt, stepTitle)
+            }.getOrDefault("Deleted $stepTitle")
+            val undoLabel = runCatching { getString(Res.string.undo_action) }.getOrDefault("Undo")
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = withTimeoutOrNull(3_000L) {
+                snackbarHostState.showSnackbar(
+                    message = deletedMsg,
+                    actionLabel = undoLabel,
+                    duration = SnackbarDuration.Indefinite
+                )
+            }
+            if (result == SnackbarResult.ActionPerformed) {
+                detailVm.restoreStep(deletedStepId)
+            } else {
+                snackbarHostState.currentSnackbarData?.dismiss()
+            }
+        }
+    }
+
     var showNewListDialog by remember { mutableStateOf(false) }
+    var showCreateHiddenListDialog by remember { mutableStateOf(false) }
+    var showUnlockHiddenListDialog by remember { mutableStateOf(false) }
     var showNewViewDialog by remember { mutableStateOf(false) }
     var showPomodoroHistory by remember { mutableStateOf(false) }
     var showPomodoroFocusOverlay by remember { mutableStateOf(false) }
@@ -233,6 +279,17 @@ fun DoFlowApp(
     ) {
         key(settings.language.tag) {
             DoFlowTheme(themeMode = settings.themeMode) {
+                if (isAppLocked) {
+                    AppLockScreen(
+                        biometricsAvailable = biometricsAvailable,
+                        cooldownUntilMs = appLockCooldownUntil,
+                        onUnlockWithPassword = { pw -> appLockManager.unlockWithPassword(pw) },
+                        onPromptBiometrics = onPromptBiometrics,
+                        onBiometricsSuccess = { appLockManager.unlockWithBiometrics() }
+                    )
+                    return@DoFlowTheme
+                }
+
                 val uploadFailedMsg = stringResource(Res.string.attachment_upload_failed)
                 val attachmentSavedMsg = stringResource(Res.string.attachment_saved_msg)
                 val taskCopiedMsg = stringResource(Res.string.task_copied_msg)
@@ -419,6 +476,20 @@ fun DoFlowApp(
                                 if (isCompact) scope.launch { drawerState.close() }
                             },
                             onSyncNow = shellVm::triggerManualSync,
+                            onOpenUnlockVault = { showUnlockHiddenListDialog = true },
+                            onLockAllVaults = {
+                                scope.launch {
+                                    vaultKeyManager.lockAll(forgetPersistedKeys = false)
+                                    val sel = selection
+                                    val curTask = selectedTask
+                                    if (sel is TaskListSelection.CustomProject && projects.any { it.id == sel.projectId && it.isVault }) {
+                                        shellVm.selectTask(null)
+                                        shellVm.selectList(TaskListSelection.Smart(SmartListType.MY_DAY))
+                                    } else if (curTask?.projectId != null && projects.any { it.id == curTask.projectId && it.isVault }) {
+                                        shellVm.selectTask(null)
+                                    }
+                                }
+                            },
                             modifier = mod
                         )
                     }
@@ -540,12 +611,43 @@ fun DoFlowApp(
                                             onSignOut = { clearLocalData, onDone ->
                                                 authVm.signOut(clearLocalData) {
                                                     if (clearLocalData) {
+                                                        outerScope.launch { vaultKeyManager.clearAllPersistedKeys() }
                                                         shellVm.selectTask(null)
                                                         shellVm.selectList(TaskListSelection.Smart(SmartListType.MY_DAY))
                                                     }
                                                     onDone()
                                                 }
                                             },
+                                            onSetupAppLockPassword = { pw ->
+                                                val ok = appLockManager.setPassword(pw)
+                                                if (ok) settingsVm.setAppLockPrefs(enabled = true)
+                                                ok
+                                            },
+                                            onVerifyDisableAppLock = { pw ->
+                                                val ok = appLockManager.verifyPassword(pw)
+                                                if (ok) {
+                                                    appLockManager.clearPassword()
+                                                    settingsVm.setAppLockPrefs(enabled = false)
+                                                }
+                                                ok
+                                            },
+                                            onLockAppNow = { appLockManager.lockNow() },
+                                            onOpenCreateHiddenList = { showCreateHiddenListDialog = true },
+                                            onOpenUnlockHiddenList = { showUnlockHiddenListDialog = true },
+                                            onLockAllVaults = {
+                                                outerScope.launch {
+                                                    vaultKeyManager.lockAll(forgetPersistedKeys = false)
+                                                    val sel = selection
+                                                    if (sel is TaskListSelection.CustomProject && projects.any { it.id == sel.projectId && it.isVault }) {
+                                                        shellVm.selectTask(null)
+                                                        shellVm.selectList(TaskListSelection.Smart(SmartListType.MY_DAY))
+                                                    }
+                                                }
+                                            },
+                                            onToggleVaultKeepUnlocked = { pid, keep ->
+                                                outerScope.launch { vaultKeyManager.setKeepUnlocked(pid, keep) }
+                                            },
+                                            isVaultKeepUnlocked = { pid -> vaultKeyManager.isKeepUnlocked(pid) },
                                             onClose = { shellVm.setShowSettings(false) }
                                         )
                                     }
@@ -649,10 +751,47 @@ fun DoFlowApp(
                             }
                         }
                     } else {
-                        // Windows Desktop & Tablet Layout: Persistent 260dp Sidebar + Main Canvas + Sliding 340dp Detail Panel
+                        // Windows Desktop & Tablet Layout: Resizable 3-Pane Layout (Lists | Tasks | Task Detail)
+                        var liveSidebarDp by remember(settings.desktopSidebarWidthDp) {
+                            mutableStateOf(settings.desktopSidebarWidthDp.toFloat())
+                        }
+                        var liveDetailDp by remember(settings.desktopDetailWidthDp) {
+                            mutableStateOf(settings.desktopDetailWidthDp.toFloat())
+                        }
+                        val totalWidthDp = maxWidth.value
+                        val detailOpen = !showSettings && !showCalendar && selectedTask != null
+                        val clampedSidebarDp = DesktopPaneBounds.clampSidebarWidthDp(
+                            requestedDp = liveSidebarDp,
+                            totalWidthDp = totalWidthDp,
+                            detailWidthDp = liveDetailDp,
+                            isDetailVisible = detailOpen
+                        )
+                        val clampedDetailDp = DesktopPaneBounds.clampDetailWidthDp(
+                            requestedDp = liveDetailDp,
+                            totalWidthDp = totalWidthDp,
+                            sidebarWidthDp = clampedSidebarDp
+                        )
+
                         Row(modifier = Modifier.fillMaxSize()) {
-                            sidebarContent(Modifier.width(260.dp))
-                            VerticalDivider()
+                            sidebarContent(Modifier.width(clampedSidebarDp.dp))
+                            ResizablePaneDivider(
+                                growsWithPointerRight = true,
+                                onDeltaDp = { delta ->
+                                    liveSidebarDp = DesktopPaneBounds.clampSidebarWidthDp(
+                                        requestedDp = liveSidebarDp + delta,
+                                        totalWidthDp = totalWidthDp,
+                                        detailWidthDp = liveDetailDp,
+                                        isDetailVisible = detailOpen
+                                    )
+                                },
+                                onDragFinished = {
+                                    settingsVm.setDesktopPaneWidths(liveSidebarDp.roundToInt(), liveDetailDp.roundToInt())
+                                },
+                                onDoubleClickReset = {
+                                    liveSidebarDp = DesktopPaneBounds.DEFAULT_SIDEBAR_DP.toFloat()
+                                    settingsVm.setDesktopPaneWidths(DesktopPaneBounds.DEFAULT_SIDEBAR_DP, liveDetailDp.roundToInt())
+                                }
+                            )
 
                             if (showSettings) {
                                 Surface(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -669,12 +808,43 @@ fun DoFlowApp(
                                         onSignOut = { clearLocalData, onDone ->
                                             authVm.signOut(clearLocalData) {
                                                 if (clearLocalData) {
+                                                    outerScope.launch { vaultKeyManager.clearAllPersistedKeys() }
                                                     shellVm.selectTask(null)
                                                     shellVm.selectList(TaskListSelection.Smart(SmartListType.MY_DAY))
                                                 }
                                                 onDone()
                                             }
                                         },
+                                        onSetupAppLockPassword = { pw ->
+                                            val ok = appLockManager.setPassword(pw)
+                                            if (ok) settingsVm.setAppLockPrefs(enabled = true)
+                                            ok
+                                        },
+                                        onVerifyDisableAppLock = { pw ->
+                                            val ok = appLockManager.verifyPassword(pw)
+                                            if (ok) {
+                                                appLockManager.clearPassword()
+                                                settingsVm.setAppLockPrefs(enabled = false)
+                                            }
+                                            ok
+                                        },
+                                        onLockAppNow = { appLockManager.lockNow() },
+                                        onOpenCreateHiddenList = { showCreateHiddenListDialog = true },
+                                        onOpenUnlockHiddenList = { showUnlockHiddenListDialog = true },
+                                        onLockAllVaults = {
+                                            outerScope.launch {
+                                                vaultKeyManager.lockAll(forgetPersistedKeys = false)
+                                                val sel = selection
+                                                if (sel is TaskListSelection.CustomProject && projects.any { it.id == sel.projectId && it.isVault }) {
+                                                    shellVm.selectTask(null)
+                                                    shellVm.selectList(TaskListSelection.Smart(SmartListType.MY_DAY))
+                                                }
+                                            }
+                                        },
+                                        onToggleVaultKeepUnlocked = { pid, keep ->
+                                            outerScope.launch { vaultKeyManager.setKeepUnlocked(pid, keep) }
+                                        },
+                                        isVaultKeepUnlocked = { pid -> vaultKeyManager.isKeepUnlocked(pid) },
                                         onClose = { shellVm.setShowSettings(false) }
                                     )
                                 }
@@ -777,8 +947,24 @@ fun DoFlowApp(
                                     exit = slideOutHorizontally { it }
                                 ) {
                                     Row(modifier = Modifier.fillMaxHeight()) {
-                                        VerticalDivider()
-                                        detailPanelContent(Modifier.width(340.dp))
+                                        ResizablePaneDivider(
+                                            growsWithPointerRight = false,
+                                            onDeltaDp = { delta ->
+                                                liveDetailDp = DesktopPaneBounds.clampDetailWidthDp(
+                                                    requestedDp = liveDetailDp + delta,
+                                                    totalWidthDp = totalWidthDp,
+                                                    sidebarWidthDp = clampedSidebarDp
+                                                )
+                                            },
+                                            onDragFinished = {
+                                                settingsVm.setDesktopPaneWidths(liveSidebarDp.roundToInt(), liveDetailDp.roundToInt())
+                                            },
+                                            onDoubleClickReset = {
+                                                liveDetailDp = DesktopPaneBounds.DEFAULT_DETAIL_DP.toFloat()
+                                                settingsVm.setDesktopPaneWidths(liveSidebarDp.roundToInt(), DesktopPaneBounds.DEFAULT_DETAIL_DP)
+                                            }
+                                        )
+                                        detailPanelContent(Modifier.width(clampedDetailDp.dp))
                                     }
                                 }
                             }
@@ -843,12 +1029,42 @@ fun DoFlowApp(
                         )
                     }
 
+                    if (showCreateHiddenListDialog) {
+                        CreateHiddenListDialog(
+                            onDismiss = { showCreateHiddenListDialog = false },
+                            onCreate = { name, pw, keep ->
+                                shellVm.createHiddenVaultProject(name, pw, keep) {
+                                    showCreateHiddenListDialog = false
+                                }
+                            }
+                        )
+                    }
+
+                    if (showUnlockHiddenListDialog) {
+                        val noMatchMsg = stringResource(Res.string.vault_no_match)
+                        UnlockHiddenListDialog(
+                            onDismiss = { showUnlockHiddenListDialog = false },
+                            onUnlock = { pw, keep ->
+                                val rawProjects = shellVm.getRawProjectsForVaultUnlock()
+                                val unlocked = vaultKeyManager.unlockMatchingProjects(rawProjects, pw, keep)
+                                if (unlocked.isEmpty()) {
+                                    outerScope.launch { snackbarHostState.showSnackbar(noMatchMsg) }
+                                    false
+                                } else {
+                                    shellVm.selectList(TaskListSelection.CustomProject(unlocked.first()))
+                                    true
+                                }
+                            }
+                        )
+                    }
+
                     if (showAuthModal) {
                         AuthDialog(
                             viewModel = authVm,
                             onDismiss = { shellVm.setShowAuthModal(false) },
                             onSignedOut = { clearLocalData ->
                                 if (clearLocalData) {
+                                    outerScope.launch { vaultKeyManager.clearAllPersistedKeys() }
                                     shellVm.selectTask(null)
                                     shellVm.selectList(TaskListSelection.Smart(SmartListType.MY_DAY))
                                 }

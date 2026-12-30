@@ -72,6 +72,7 @@ import com.redpandaium.doflow.resources.smart_planned
 import com.redpandaium.doflow.resources.smart_tasks
 import com.redpandaium.doflow.resources.widget_empty
 import com.redpandaium.doflow.resources.widget_quick_add
+import com.redpandaium.doflow.resources.widget_locked_message
 import com.redpandaium.doflow.resources.widget_refresh
 import com.redpandaium.doflow.resources.widget_settings_title
 import com.redpandaium.doflow.resources.widget_switch_list_cd
@@ -95,17 +96,18 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
             GlanceAppWidgetManager(context).getAppWidgetId(id)
         }.getOrDefault(-1)
 
-        val (initialConfig, initialSettings, stringsBundle) = coroutineScope {
+        val (initialConfig, initialSettings, stringsBundle, lockedText) = coroutineScope {
             val cfg = if (appWidgetId >= 0) WidgetConfigStore.getConfig(context, appWidgetId) else WidgetConfig()
             val settingsDeferred = async { settingsRepository.getSettings() }
             val emptyDeferred = async { getString(Res.string.widget_empty) }
+            val lockedDeferred = async { getString(Res.string.widget_locked_message) }
             val refreshDeferred = async { getString(Res.string.widget_refresh) }
             val quickAddDeferred = async { getString(Res.string.widget_quick_add) }
             val switchListDeferred = async { getString(Res.string.widget_switch_list_cd) }
             val settingsDescDeferred = async { getString(Res.string.widget_settings_title) }
             val todayDeferred = async { getString(Res.string.due_today) }
             val tomorrowDeferred = async { getString(Res.string.due_tomorrow) }
-            Triple(
+            QuadWidgetInit(
                 cfg,
                 settingsDeferred.await(),
                 WidgetStaticStrings(
@@ -116,13 +118,15 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
                     settingsDesc = settingsDescDeferred.await(),
                     todayLabel = todayDeferred.await(),
                     tomorrowLabel = tomorrowDeferred.await()
-                )
+                ),
+                lockedDeferred.await()
             )
         }
 
         val initialIsDark = WidgetThemeAndHelpers.resolveIsDark(context, initialSettings.themeMode)
+        val initialHideForLock = initialSettings.appLockEnabled && initialSettings.appLockHideWidgets
         val initialListTitle = resolveLocalizedTitle(initialConfig.listId, projectRepository)
-        val initialTasks = loadWidgetTasks(
+        val initialTasks = if (initialHideForLock) emptyList() else loadWidgetTasks(
             taskRepository = taskRepository,
             config = initialConfig,
             userId = authRepository.session.value?.user?.id,
@@ -136,6 +140,7 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
             var isDark by remember { mutableStateOf(initialIsDark) }
             var listTitle by remember { mutableStateOf(initialListTitle) }
             var tasks by remember { mutableStateOf(initialTasks) }
+            var hideForLock by remember { mutableStateOf(initialHideForLock) }
             var lastSeenVersion by remember { mutableStateOf(changeVersion) }
 
             LaunchedEffect(changeVersion) {
@@ -147,10 +152,12 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
                     WidgetConfig()
                 }
                 val currentSettings = settingsRepository.getSettings()
+                val shouldHide = currentSettings.appLockEnabled && currentSettings.appLockHideWidgets
                 config = updatedConfig
                 isDark = WidgetThemeAndHelpers.resolveIsDark(context, currentSettings.themeMode)
+                hideForLock = shouldHide
                 listTitle = resolveLocalizedTitle(updatedConfig.listId, projectRepository)
-                tasks = loadWidgetTasks(
+                tasks = if (shouldHide) emptyList() else loadWidgetTasks(
                     taskRepository = taskRepository,
                     config = updatedConfig,
                     userId = authRepository.session.value?.user?.id,
@@ -166,7 +173,7 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
                     isDark = isDark,
                     listTitle = listTitle,
                     tasks = tasks,
-                    strings = stringsBundle,
+                    strings = if (hideForLock) stringsBundle.copy(emptyText = lockedText) else stringsBundle,
                     context = context
                 )
             }
@@ -218,6 +225,13 @@ class DoFlowGlanceWidget : GlanceAppWidget() {
         }
     }
 }
+
+private data class QuadWidgetInit(
+    val config: WidgetConfig,
+    val settings: com.redpandaium.doflow.domain.model.AppSettings,
+    val strings: WidgetStaticStrings,
+    val lockedText: String
+)
 
 private data class WidgetStaticStrings(
     val emptyText: String,

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -56,8 +57,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -143,6 +147,11 @@ import com.redpandaium.doflow.resources.priority_urgent
 import com.redpandaium.doflow.resources.smart_tasks
 import com.redpandaium.doflow.resources.task_action_copy_title
 import com.redpandaium.doflow.resources.task_action_copy_with_steps
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.redpandaium.doflow.ui.haptics.LocalHapticsEnabled
 import com.redpandaium.doflow.ui.i18n.toStringResource
 import com.redpandaium.doflow.ui.theme.DoFlowColors
 import com.redpandaium.doflow.ui.theme.priorityVisualFor
@@ -228,6 +237,21 @@ fun TaskDetailPanel(
     var showLabelsEditor by remember { mutableStateOf(false) }
     var showCalendarEditor by remember { mutableStateOf(false) }
     var showCopyMenu by remember { mutableStateOf(false) }
+    val activeStepDrafts = remember(task.id) { mutableStateMapOf<String, String>() }
+    val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+
+    fun currentCopySnapshot(): com.redpandaium.doflow.domain.model.TaskItem {
+        val updatedSubtasks = task.subtasks.map { sub ->
+            val draft = activeStepDrafts[sub.id]
+            if (draft != null && draft.isNotBlank()) sub.copy(title = draft.trim()) else sub
+        }
+        return task.copy(
+            title = titleDraft.ifBlank { task.title },
+            description = notesDraft,
+            subtasks = updatedSubtasks
+        )
+    }
 
     val latestTask by rememberUpdatedState(task)
     val latestTitle by rememberUpdatedState(titleDraft)
@@ -304,7 +328,11 @@ fun TaskDetailPanel(
                                     text = { Text(stringResource(Res.string.task_action_copy_title)) },
                                     leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                     onClick = {
-                                        onCopyText(TaskClipboardFormatter.format(task, includeSteps = false))
+                                        val snap = currentCopySnapshot()
+                                        if ((titleDraft != task.title || notesDraft != task.description) && titleDraft.isNotBlank()) {
+                                            onSaveTitleAndNotes(titleDraft, notesDraft)
+                                        }
+                                        onCopyText(TaskClipboardFormatter.format(snap, includeSteps = false))
                                         showCopyMenu = false
                                     }
                                 )
@@ -312,7 +340,11 @@ fun TaskDetailPanel(
                                     text = { Text(stringResource(Res.string.task_action_copy_with_steps)) },
                                     leadingIcon = { Icon(Icons.Rounded.Checklist, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                     onClick = {
-                                        onCopyText(TaskClipboardFormatter.format(task, includeSteps = true))
+                                        val snap = currentCopySnapshot()
+                                        if ((titleDraft != task.title || notesDraft != task.description) && titleDraft.isNotBlank()) {
+                                            onSaveTitleAndNotes(titleDraft, notesDraft)
+                                        }
+                                        onCopyText(TaskClipboardFormatter.format(snap, includeSteps = true))
                                         showCopyMenu = false
                                     }
                                 )
@@ -380,118 +412,188 @@ fun TaskDetailPanel(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         task.subtasks.forEachIndexed { idx, step ->
-                            var isEditingStep by remember(step.id) { mutableStateOf(false) }
-                            var stepDraft by remember(step.id, step.title) { mutableStateOf(step.title) }
-                            var stepMenuOpen by remember(step.id) { mutableStateOf(false) }
+                            key(step.id) {
+                                var isEditingStep by remember(step.id) { mutableStateOf(false) }
+                                var stepDraft by remember(step.id, step.title) { mutableStateOf(step.title) }
+                                var stepMenuOpen by remember(step.id) { mutableStateOf(false) }
+                                val dismissState = rememberSwipeToDismissBoxState()
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (task.subtasks.size > 1) {
-                                    DragReorderHandle(
-                                        index = idx,
-                                        itemCount = task.subtasks.size,
-                                        onMoveStep = { dir -> onMoveStep(step.id, dir) }
-                                    )
-                                    Spacer(modifier = Modifier.width(2.dp))
-                                }
-                                IconButton(
-                                    onClick = { onToggleStep(step.id) },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (step.isCompleted) {
-                                            Icons.Rounded.CheckCircle
-                                        } else {
-                                            Icons.Rounded.RadioButtonUnchecked
-                                        },
-                                        contentDescription = null,
-                                        tint = if (step.isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-
-                                if (isEditingStep) {
-                                    OutlinedTextField(
-                                        value = stepDraft,
-                                        onValueChange = { stepDraft = it },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                        keyboardActions = KeyboardActions(
-                                            onDone = {
-                                                onUpdateStepTitle(step.id, stepDraft) { isEditingStep = false }
-                                            }
-                                        ),
-                                        modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            onUpdateStepTitle(step.id, stepDraft) { isEditingStep = false }
-                                        },
-                                        modifier = Modifier.size(26.dp)
+                                LaunchedEffect(dismissState.currentValue) {
+                                    if (dismissState.currentValue == SwipeToDismissBoxValue.StartToEnd ||
+                                        dismissState.currentValue == SwipeToDismissBoxValue.EndToStart
                                     ) {
-                                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            stepDraft = step.title
-                                            isEditingStep = false
-                                        },
-                                        modifier = Modifier.size(26.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    }
-                                } else {
-                                    Text(
-                                        text = step.title,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            textDecoration = if (step.isCompleted) TextDecoration.LineThrough else TextDecoration.None
-                                        ),
-                                        color = if (step.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { isEditingStep = true }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                                    )
-                                    Box {
-                                        IconButton(
-                                            onClick = { stepMenuOpen = true },
-                                            modifier = Modifier.size(26.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        if (hapticsEnabled) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         }
-                                        DropdownMenu(expanded = stepMenuOpen, onDismissRequest = { stepMenuOpen = false }) {
-                                            DropdownMenuItem(
-                                                text = { Text(step.title.take(24)) },
-                                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                                onClick = { isEditingStep = true; stepMenuOpen = false }
-                                            )
-                                            if (idx > 0) {
-                                                DropdownMenuItem(
-                                                    text = { Text("↑") },
-                                                    leadingIcon = { Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                                    onClick = { onMoveStep(step.id, -1); stepMenuOpen = false }
+                                        activeStepDrafts.remove(step.id)
+                                        onDeleteStep(step.id)
+                                        dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+                                    }
+                                }
+
+                                SwipeToDismissBox(
+                                    state = dismissState,
+                                    enableDismissFromStartToEnd = !isEditingStep,
+                                    enableDismissFromEndToStart = !isEditingStep,
+                                    backgroundContent = {
+                                        val dir = dismissState.dismissDirection
+                                        val align = if (dir == SwipeToDismissBoxValue.StartToEnd) {
+                                            Alignment.CenterStart
+                                        } else {
+                                            Alignment.CenterEnd
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(
+                                                    if (dir == SwipeToDismissBoxValue.Settled) Color.Transparent
+                                                    else MaterialTheme.colorScheme.error.copy(alpha = 0.88f)
+                                                )
+                                                .padding(horizontal = 14.dp),
+                                            contentAlignment = align
+                                        ) {
+                                            if (dir != SwipeToDismissBoxValue.Settled) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = stringResource(Res.string.detail_delete_step),
+                                                    tint = MaterialTheme.colorScheme.onError,
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
-                                            if (idx < task.subtasks.lastIndex) {
-                                                DropdownMenuItem(
-                                                    text = { Text("↓") },
-                                                    leadingIcon = { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                                    onClick = { onMoveStep(step.id, +1); stepMenuOpen = false }
-                                                )
+                                        }
+                                    }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                            .padding(vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (task.subtasks.size > 1) {
+                                            DragReorderHandle(
+                                                index = idx,
+                                                itemCount = task.subtasks.size,
+                                                onMoveStep = { dir -> onMoveStep(step.id, dir) }
+                                            )
+                                            Spacer(modifier = Modifier.width(2.dp))
+                                        }
+                                        IconButton(
+                                            onClick = { onToggleStep(step.id) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (step.isCompleted) {
+                                                    Icons.Rounded.CheckCircle
+                                                } else {
+                                                    Icons.Rounded.RadioButtonUnchecked
+                                                },
+                                                contentDescription = null,
+                                                tint = if (step.isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+
+                                        if (isEditingStep) {
+                                            OutlinedTextField(
+                                                value = stepDraft,
+                                                onValueChange = {
+                                                    stepDraft = it
+                                                    activeStepDrafts[step.id] = it
+                                                },
+                                                singleLine = true,
+                                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                                keyboardActions = KeyboardActions(
+                                                    onDone = {
+                                                        onUpdateStepTitle(step.id, stepDraft) {
+                                                            activeStepDrafts.remove(step.id)
+                                                            isEditingStep = false
+                                                        }
+                                                    }
+                                                ),
+                                                modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
+                                            )
+                                            IconButton(
+                                                onClick = {
+                                                    onUpdateStepTitle(step.id, stepDraft) {
+                                                        activeStepDrafts.remove(step.id)
+                                                        isEditingStep = false
+                                                    }
+                                                },
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                             }
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(Res.string.detail_promote_step)) },
-                                                leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                                onClick = { onPromoteStep(step.id); stepMenuOpen = false }
+                                            IconButton(
+                                                onClick = {
+                                                    stepDraft = step.title
+                                                    activeStepDrafts.remove(step.id)
+                                                    isEditingStep = false
+                                                },
+                                                modifier = Modifier.size(26.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            }
+                                        } else {
+                                            Text(
+                                                text = step.title,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    textDecoration = if (step.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                                                ),
+                                                color = if (step.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clickable {
+                                                        activeStepDrafts[step.id] = stepDraft
+                                                        isEditingStep = true
+                                                    }
+                                                    .padding(horizontal = 6.dp, vertical = 4.dp)
                                             )
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(Res.string.detail_delete_step), color = MaterialTheme.colorScheme.error) },
-                                                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp)) },
-                                                onClick = { onDeleteStep(step.id); stepMenuOpen = false }
-                                            )
+                                            Box {
+                                                IconButton(
+                                                    onClick = { stepMenuOpen = true },
+                                                    modifier = Modifier.size(26.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                }
+                                                DropdownMenu(expanded = stepMenuOpen, onDismissRequest = { stepMenuOpen = false }) {
+                                                    DropdownMenuItem(
+                                                        text = { Text(step.title.take(24)) },
+                                                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                                        onClick = {
+                                                            activeStepDrafts[step.id] = stepDraft
+                                                            isEditingStep = true
+                                                            stepMenuOpen = false
+                                                        }
+                                                    )
+                                                    if (idx > 0) {
+                                                        DropdownMenuItem(
+                                                            text = { Text("↑") },
+                                                            leadingIcon = { Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                                            onClick = { onMoveStep(step.id, -1); stepMenuOpen = false }
+                                                        )
+                                                    }
+                                                    if (idx < task.subtasks.lastIndex) {
+                                                        DropdownMenuItem(
+                                                            text = { Text("↓") },
+                                                            leadingIcon = { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                                            onClick = { onMoveStep(step.id, +1); stepMenuOpen = false }
+                                                        )
+                                                    }
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(Res.string.detail_promote_step)) },
+                                                        leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                                        onClick = { onPromoteStep(step.id); stepMenuOpen = false }
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(Res.string.detail_delete_step), color = MaterialTheme.colorScheme.error) },
+                                                        leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp)) },
+                                                        onClick = { onDeleteStep(step.id); stepMenuOpen = false }
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

@@ -2,6 +2,8 @@ package com.redpandaium.doflow.data.repository
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import com.redpandaium.doflow.data.security.VaultCrypto
+import com.redpandaium.doflow.data.security.VaultKeyManager
 import com.redpandaium.doflow.db.DoFlowDatabase
 import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
 import com.redpandaium.doflow.domain.model.ProjectItem
@@ -13,6 +15,8 @@ import com.redpandaium.doflow.util.UuidGenerator
 import com.redpandaium.doflow.util.currentEpochMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
@@ -20,34 +24,129 @@ import kotlinx.serialization.json.JsonPrimitive
 
 class ProjectRepository(
     private val database: DoFlowDatabase,
-    private val syncQueueRepository: SyncQueueRepository
+    private val syncQueueRepository: SyncQueueRepository,
+    private val vaultKeyManager: VaultKeyManager? = null
 ) {
     private val queries = database.projectsQueries
 
     fun observeActiveProjects(): Flow<List<ProjectItem>> {
-        return queries.selectActiveWithCounts()
-            .asFlow()
-            .mapToList(Dispatchers.IO)
-            .map { rows ->
-                rows.map { row ->
-                    ProjectItem(
-                        id = row.id,
-                        name = row.name,
-                        description = row.description,
-                        colorHex = row.color_hex,
-                        iconName = row.icon_name,
-                        position = row.position,
-                        archived = row.archived,
-                        status = row.status,
-                        parentId = row.parent_id,
-                        workspaceId = row.workspace_id,
-                        createdAt = row.created_at,
-                        updatedAt = row.updated_at,
-                        deletedAt = row.deleted_at,
-                        activeTaskCount = row.active_task_count.toInt()
-                    )
+        val unlockedFlow = vaultKeyManager?.unlockedProjectIds ?: flowOf(emptySet())
+        return combine(
+            queries.selectActiveWithCounts().asFlow().mapToList(Dispatchers.IO),
+            unlockedFlow
+        ) { rows, unlockedIds ->
+            rows.map { row ->
+                val isVault = VaultCrypto.isVaultMetadata(row.description)
+                val isLocked = isVault && row.id !in unlockedIds
+                val displayName = when {
+                    !isVault -> row.name
+                    isLocked -> VaultCrypto.PLACEHOLDER
+                    else -> vaultKeyManager?.decryptIfVault(row.id, "project", row.id, "name", row.name) ?: row.name
                 }
+                ProjectItem(
+                    id = row.id,
+                    name = displayName,
+                    description = row.description,
+                    colorHex = row.color_hex,
+                    iconName = row.icon_name,
+                    position = row.position,
+                    archived = row.archived,
+                    status = row.status,
+                    parentId = if (isVault) null else row.parent_id,
+                    workspaceId = row.workspace_id,
+                    createdAt = row.created_at,
+                    updatedAt = row.updated_at,
+                    deletedAt = row.deleted_at,
+                    activeTaskCount = if (isLocked) 0 else row.active_task_count.toInt(),
+                    isVault = isVault,
+                    isVaultLocked = isLocked
+                )
             }
+        }
+    }
+
+    suspend fun createHiddenVaultProject(
+        name: String,
+        password: String,
+        colorHex: String = "#7C3AED",
+        iconName: String = "lock",
+        keepUnlocked: Boolean = true
+    ): ValidationResult<ProjectItem> {
+        val validated = InputValidators.validateProject(name, colorHex, iconName)
+        if (validated is ValidationResult.Invalid) return validated
+        if (password.length < VaultCrypto.MIN_PASSWORD_LENGTH) {
+            return ValidationResult.Invalid(listOf(ValidationError("password", ValidationErrorCode.PASSWORD_BLANK)))
+        }
+        val input = (validated as ValidationResult.Valid).value
+        val now = currentEpochMillis()
+        val id = UuidGenerator.nextUuid()
+        val created = withContext(Dispatchers.Default) {
+            VaultCrypto.createVault(id, password)
+        }
+        val encryptedName = VaultCrypto.sealField(created.key, "project", id, "name", input.name)
+        val item = ProjectItem(
+            id = id,
+            name = input.name,
+            description = created.metadataString,
+            colorHex = input.colorHex,
+            iconName = input.iconName,
+            position = now.toDouble(),
+            createdAt = now,
+            updatedAt = now,
+            isVault = true,
+            isVaultLocked = false
+        )
+        withContext(Dispatchers.IO) {
+            database.transaction {
+                queries.upsertProject(
+                    id = item.id,
+                    name = encryptedName,
+                    description = item.description,
+                    color_hex = item.colorHex,
+                    icon_name = item.iconName,
+                    position = item.position,
+                    archived = false,
+                    status = "active",
+                    parent_id = null,
+                    workspace_id = null,
+                    created_at = item.createdAt,
+                    updated_at = item.updatedAt,
+                    deleted_at = null
+                )
+                syncQueueRepository.enqueueInTransaction("project", id, "name", JsonPrimitive(encryptedName).toString(), "CRDT_OP", now)
+                syncQueueRepository.enqueueInTransaction("project", id, "description", JsonPrimitive(item.description).toString(), "CRDT_OP", now)
+                syncQueueRepository.enqueueInTransaction("project", id, "color", JsonPrimitive(item.colorHex).toString(), "CRDT_OP", now)
+                syncQueueRepository.enqueueInTransaction("project", id, "icon", JsonPrimitive(item.iconName).toString(), "CRDT_OP", now)
+                syncQueueRepository.enqueueInTransaction("project", id, "position", JsonPrimitive(item.position).toString(), "CRDT_OP", now)
+                syncQueueRepository.enqueueInTransaction("project", id, "created_at", JsonPrimitive(item.createdAt).toString(), "CRDT_OP", now)
+                syncQueueRepository.enqueueInTransaction("project", id, "archived", JsonPrimitive(false).toString(), "CRDT_OP", now)
+            }
+        }
+        vaultKeyManager?.registerUnlockedKey(id, created.key, keepUnlocked)
+        created.key.fill(0)
+        return ValidationResult.Valid(item)
+    }
+
+    suspend fun getAllActiveRawProjectsSnapshot(): List<ProjectItem> = withContext(Dispatchers.IO) {
+        queries.selectAllActive().executeAsList().map { row ->
+            ProjectItem(
+                id = row.id,
+                name = row.name,
+                description = row.description,
+                colorHex = row.color_hex,
+                iconName = row.icon_name,
+                position = row.position,
+                archived = row.archived,
+                status = row.status,
+                parentId = row.parent_id,
+                workspaceId = row.workspace_id,
+                createdAt = row.created_at,
+                updatedAt = row.updated_at,
+                deletedAt = row.deleted_at,
+                isVault = VaultCrypto.isVaultMetadata(row.description),
+                isVaultLocked = VaultCrypto.isVaultMetadata(row.description) && vaultKeyManager?.isUnlocked(row.id) != true
+            )
+        }
     }
 
     suspend fun getActiveProjectsSnapshot(): List<ProjectItem> = withContext(Dispatchers.IO) {
@@ -185,20 +284,28 @@ class ProjectRepository(
         }
         val now = currentEpochMillis()
         withContext(Dispatchers.IO) {
+            val existingRow = queries.selectById(projectId).executeAsOneOrNull()
+            val isVault = VaultCrypto.isVaultMetadata(existingRow?.description)
+            val storedName = if (isVault) {
+                vaultKeyManager?.encryptIfVault(projectId, "project", projectId, "name", input.name) ?: (existingRow?.name ?: input.name)
+            } else {
+                input.name
+            }
+            val effectiveParentId = if (isVault) null else cleanParentId
             database.transaction {
                 queries.updateProjectMeta(
-                    name = input.name,
+                    name = storedName,
                     color_hex = input.colorHex,
                     icon_name = input.iconName,
-                    parent_id = cleanParentId,
+                    parent_id = effectiveParentId,
                     updated_at = now,
                     id = projectId
                 )
-                syncQueueRepository.enqueueInTransaction("project", projectId, "name", JsonPrimitive(input.name).toString(), "CRDT_OP", now)
+                syncQueueRepository.enqueueInTransaction("project", projectId, "name", JsonPrimitive(storedName).toString(), "CRDT_OP", now)
                 syncQueueRepository.enqueueInTransaction("project", projectId, "color", JsonPrimitive(input.colorHex).toString(), "CRDT_OP", now)
                 val iconJson = if (input.iconName == "dot" || input.iconName.isBlank()) JsonNull else JsonPrimitive(input.iconName)
                 syncQueueRepository.enqueueInTransaction("project", projectId, "icon", iconJson.toString(), "CRDT_OP", now)
-                val parentJson = cleanParentId?.let { JsonPrimitive(it) } ?: JsonNull
+                val parentJson = effectiveParentId?.let { JsonPrimitive(it) } ?: JsonNull
                 syncQueueRepository.enqueueInTransaction("project", projectId, "parent_id", parentJson.toString(), "CRDT_OP", now)
             }
         }

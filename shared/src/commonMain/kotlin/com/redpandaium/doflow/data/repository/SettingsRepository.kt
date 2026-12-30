@@ -93,6 +93,31 @@ class SettingsRepository(
     suspend fun updateDesktopCloseBehavior(behavior: DesktopCloseBehavior) =
         put(KEY_DESKTOP_CLOSE_BEHAVIOR, behavior.name)
 
+    suspend fun updateDesktopPaneWidths(sidebarWidthDp: Int, detailWidthDp: Int) = withContext(Dispatchers.IO) {
+        val now = currentEpochMillis()
+        database.transaction {
+            queries.upsertSyncValue(KEY_DESKTOP_SIDEBAR_WIDTH_DP, sidebarWidthDp.coerceIn(200, 440).toString(), now)
+            queries.upsertSyncValue(KEY_DESKTOP_DETAIL_WIDTH_DP, detailWidthDp.coerceIn(280, 580).toString(), now)
+        }
+    }
+
+    suspend fun updateAppLockSettings(
+        enabled: Boolean,
+        biometricsEnabled: Boolean,
+        timeoutMinutes: Int,
+        flagSecure: Boolean,
+        hideWidgets: Boolean
+    ) = withContext(Dispatchers.IO) {
+        val now = currentEpochMillis()
+        database.transaction {
+            queries.upsertSyncValue(KEY_APP_LOCK_ENABLED, enabled.toString(), now)
+            queries.upsertSyncValue(KEY_APP_LOCK_BIOMETRICS, biometricsEnabled.toString(), now)
+            queries.upsertSyncValue(KEY_APP_LOCK_TIMEOUT_MIN, timeoutMinutes.coerceIn(0, 60).toString(), now)
+            queries.upsertSyncValue(KEY_APP_LOCK_FLAG_SECURE, flagSecure.toString(), now)
+            queries.upsertSyncValue(KEY_APP_LOCK_HIDE_WIDGETS, hideWidgets.toString(), now)
+        }
+    }
+
     suspend fun updateCollapsedProjectIds(ids: Set<String>) = withContext(Dispatchers.IO) {
         val cleaned = ids.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val encoded = if (cleaned.isEmpty()) EMPTY_SET_SENTINEL else cleaned.sorted().joinToString(",")
@@ -310,7 +335,14 @@ class SettingsRepository(
             enabledDeviceCalendarIds = map[KEY_CAL_ENABLED_IDS]?.let(::decodeIdSet),
             wearStartOnLists = map[KEY_WEAR_START_ON_LISTS]?.toBooleanStrictOrNull() ?: false,
             collapsedProjectIds = decodeIdSet(map[KEY_COLLAPSED_PROJECT_IDS]),
-            desktopCloseBehavior = enumOrDefault(map[KEY_DESKTOP_CLOSE_BEHAVIOR], DesktopCloseBehavior.ASK)
+            desktopCloseBehavior = enumOrDefault(map[KEY_DESKTOP_CLOSE_BEHAVIOR], DesktopCloseBehavior.ASK),
+            desktopSidebarWidthDp = map[KEY_DESKTOP_SIDEBAR_WIDTH_DP]?.toIntOrNull()?.coerceIn(200, 440) ?: 260,
+            desktopDetailWidthDp = map[KEY_DESKTOP_DETAIL_WIDTH_DP]?.toIntOrNull()?.coerceIn(280, 580) ?: 340,
+            appLockEnabled = map[KEY_APP_LOCK_ENABLED]?.toBooleanStrictOrNull() ?: false,
+            appLockBiometricsEnabled = map[KEY_APP_LOCK_BIOMETRICS]?.toBooleanStrictOrNull() ?: true,
+            appLockTimeoutMinutes = map[KEY_APP_LOCK_TIMEOUT_MIN]?.toIntOrNull()?.coerceIn(0, 60) ?: 5,
+            appLockFlagSecure = map[KEY_APP_LOCK_FLAG_SECURE]?.toBooleanStrictOrNull() ?: true,
+            appLockHideWidgets = map[KEY_APP_LOCK_HIDE_WIDGETS]?.toBooleanStrictOrNull() ?: false
         )
     }
 
@@ -342,6 +374,13 @@ class SettingsRepository(
         private const val KEY_SYNC_WIFI_ONLY = "pref_sync_wifi_only"
         private const val KEY_SYNC_INTERVAL_MIN = "pref_sync_interval_min"
         private const val KEY_DESKTOP_CLOSE_BEHAVIOR = "pref_desktop_close_behavior"
+        private const val KEY_DESKTOP_SIDEBAR_WIDTH_DP = "pref_desktop_sidebar_width_dp"
+        private const val KEY_DESKTOP_DETAIL_WIDTH_DP = "pref_desktop_detail_width_dp"
+        private const val KEY_APP_LOCK_ENABLED = "pref_app_lock_enabled"
+        private const val KEY_APP_LOCK_BIOMETRICS = "pref_app_lock_biometrics"
+        private const val KEY_APP_LOCK_TIMEOUT_MIN = "pref_app_lock_timeout_min"
+        private const val KEY_APP_LOCK_FLAG_SECURE = "pref_app_lock_flag_secure"
+        private const val KEY_APP_LOCK_HIDE_WIDGETS = "pref_app_lock_hide_widgets"
         private const val KEY_COLLAPSED_PROJECT_IDS = "pref_collapsed_project_ids"
         private const val KEY_CONFLICT_POLICY = "pref_conflict_policy"
         private const val KEY_POMODORO_WORK = "pref_pomodoro_work"

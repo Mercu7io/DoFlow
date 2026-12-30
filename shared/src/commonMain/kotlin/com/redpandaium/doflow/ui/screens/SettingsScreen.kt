@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storage
@@ -73,6 +74,7 @@ import com.redpandaium.doflow.domain.model.SmartListType
 import com.redpandaium.doflow.domain.model.SyncStatusState
 import com.redpandaium.doflow.domain.model.TaskSortOption
 import com.redpandaium.doflow.resources.Res
+import com.redpandaium.doflow.resources.app_lock_timeout_now
 import com.redpandaium.doflow.resources.auth_manage_account_btn
 import com.redpandaium.doflow.resources.auth_sign_in_btn
 import com.redpandaium.doflow.resources.auth_sign_out_btn
@@ -82,6 +84,15 @@ import com.redpandaium.doflow.resources.last_synced_fmt
 import com.redpandaium.doflow.resources.nav_account_connected
 import com.redpandaium.doflow.resources.never_synced
 import com.redpandaium.doflow.resources.pomodoro_chime_label
+import com.redpandaium.doflow.resources.settings_app_lock_biometrics
+import com.redpandaium.doflow.resources.settings_app_lock_change_pw
+import com.redpandaium.doflow.resources.settings_app_lock_flag_secure
+import com.redpandaium.doflow.resources.settings_app_lock_hide_widgets
+import com.redpandaium.doflow.resources.settings_app_lock_now
+import com.redpandaium.doflow.resources.settings_app_lock_summary_off
+import com.redpandaium.doflow.resources.settings_app_lock_summary_on
+import com.redpandaium.doflow.resources.settings_app_lock_timeout
+import com.redpandaium.doflow.resources.settings_app_lock_title
 import com.redpandaium.doflow.resources.settings_bg_sync_balanced
 import com.redpandaium.doflow.resources.settings_bg_sync_battery_saver
 import com.redpandaium.doflow.resources.settings_bg_sync_desc_balanced
@@ -106,6 +117,7 @@ import com.redpandaium.doflow.resources.settings_desktop_close_behavior
 import com.redpandaium.doflow.resources.settings_desktop_close_exit
 import com.redpandaium.doflow.resources.settings_desktop_close_tray
 import com.redpandaium.doflow.resources.settings_desktop_hotkey
+import com.redpandaium.doflow.resources.settings_desktop_reset_panes
 import com.redpandaium.doflow.resources.settings_donate_button
 import com.redpandaium.doflow.resources.settings_donate_desc
 import com.redpandaium.doflow.resources.settings_donate_title
@@ -130,6 +142,7 @@ import com.redpandaium.doflow.resources.settings_sec_desktop
 import com.redpandaium.doflow.resources.settings_sec_focus
 import com.redpandaium.doflow.resources.settings_sec_home
 import com.redpandaium.doflow.resources.settings_sec_interactions
+import com.redpandaium.doflow.resources.settings_sec_security
 import com.redpandaium.doflow.resources.settings_sec_server
 import com.redpandaium.doflow.resources.settings_sec_smart
 import com.redpandaium.doflow.resources.settings_show_completed_default
@@ -154,6 +167,14 @@ import com.redpandaium.doflow.resources.sort_manual
 import com.redpandaium.doflow.resources.sort_priority
 import com.redpandaium.doflow.resources.status_disconnected
 import com.redpandaium.doflow.resources.tray_sync_now
+import com.redpandaium.doflow.resources.vault_create_title
+import com.redpandaium.doflow.resources.vault_keep_unlocked
+import com.redpandaium.doflow.resources.vault_lock_all
+import com.redpandaium.doflow.resources.vault_section_title
+import com.redpandaium.doflow.resources.vault_unlock_title
+import com.redpandaium.doflow.ui.components.AppLockSetupDialog
+import com.redpandaium.doflow.ui.components.AppLockVerifyDisableDialog
+import com.redpandaium.doflow.ui.components.DesktopPaneBounds
 import com.redpandaium.doflow.ui.components.E2eeSettingsCard
 import com.redpandaium.doflow.ui.components.SettingsAccordionSection
 import com.redpandaium.doflow.ui.i18n.toStringResource
@@ -169,6 +190,7 @@ private enum class SettingsSectionId {
     FOCUS,
     SMART,
     SERVER,
+    SECURITY,
     DESKTOP,
     STORAGE
 }
@@ -185,6 +207,14 @@ fun SettingsScreen(
     onLockE2ee: () -> Unit = {},
     onOpenAuth: () -> Unit,
     onSignOut: (clearLocalData: Boolean, onDone: () -> Unit) -> Unit = { _, done -> done() },
+    onSetupAppLockPassword: suspend (String) -> Boolean = { false },
+    onVerifyDisableAppLock: suspend (String) -> Boolean = { false },
+    onLockAppNow: () -> Unit = {},
+    onOpenCreateHiddenList: () -> Unit = {},
+    onOpenUnlockHiddenList: () -> Unit = {},
+    onLockAllVaults: () -> Unit = {},
+    onToggleVaultKeepUnlocked: (projectId: String, keepUnlocked: Boolean) -> Unit = { _, _ -> },
+    isVaultKeepUnlocked: (projectId: String) -> Boolean = { true },
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -196,6 +226,8 @@ fun SettingsScreen(
     var searchQuery by remember { mutableStateOf("") }
     var expandedSections by remember { mutableStateOf(setOf(SettingsSectionId.APPEARANCE)) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
+    var showAppLockSetupDialog by remember { mutableStateOf(false) }
+    var showAppLockDisableDialog by remember { mutableStateOf(false) }
 
     val q = searchQuery.trim().lowercase()
     fun matches(vararg keywords: String): Boolean =
@@ -784,6 +816,103 @@ fun SettingsScreen(
                 }
             }
 
+            // 6b. Security & Privacy (App Lock, Biometrics & Hidden Encrypted Lists)
+            val secSecurityTitle = stringResource(Res.string.settings_sec_security)
+            if (matches(secSecurityTitle, "security", "lock", "password", "pin", "biometric", "hidden", "vault", "privacy")) {
+                val appLockSummary = stringResource(
+                    if (settings.appLockEnabled) Res.string.settings_app_lock_summary_on else Res.string.settings_app_lock_summary_off
+                )
+                SettingsAccordionSection(
+                    icon = Icons.Rounded.Lock,
+                    iconTint = DoFlowColors.Violet,
+                    title = secSecurityTitle,
+                    summary = appLockSummary,
+                    expanded = isExpanded(SettingsSectionId.SECURITY),
+                    onToggleExpand = { toggleSection(SettingsSectionId.SECURITY) }
+                ) {
+                    ToggleRow(
+                        label = stringResource(Res.string.settings_app_lock_title),
+                        checked = settings.appLockEnabled,
+                        onCheckedChange = { wantEnable ->
+                            if (wantEnable) {
+                                showAppLockSetupDialog = true
+                            } else {
+                                showAppLockDisableDialog = true
+                            }
+                        }
+                    )
+                    if (settings.appLockEnabled) {
+                        ToggleRow(
+                            label = stringResource(Res.string.settings_app_lock_biometrics),
+                            checked = settings.appLockBiometricsEnabled,
+                            onCheckedChange = { viewModel.setAppLockPrefs(biometricsEnabled = it) }
+                        )
+                        ToggleRow(
+                            label = stringResource(Res.string.settings_app_lock_flag_secure),
+                            checked = settings.appLockFlagSecure,
+                            onCheckedChange = { viewModel.setAppLockPrefs(flagSecure = it) }
+                        )
+                        ToggleRow(
+                            label = stringResource(Res.string.settings_app_lock_hide_widgets),
+                            checked = settings.appLockHideWidgets,
+                            onCheckedChange = { viewModel.setAppLockPrefs(hideWidgets = it) }
+                        )
+                        Text(stringResource(Res.string.settings_app_lock_timeout), style = MaterialTheme.typography.labelLarge)
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            val options = listOf(
+                                0 to stringResource(Res.string.app_lock_timeout_now),
+                                1 to "1m",
+                                5 to "5m",
+                                15 to "15m",
+                                30 to "30m"
+                            )
+                            options.forEachIndexed { idx, (min, lbl) ->
+                                SegmentedButton(
+                                    selected = settings.appLockTimeoutMinutes == min,
+                                    onClick = { viewModel.setAppLockPrefs(timeoutMinutes = min) },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, options.size)
+                                ) { Text(lbl, maxLines = 1) }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { showAppLockSetupDialog = true }, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(Res.string.settings_app_lock_change_pw), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Button(onClick = onLockAppNow, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(Res.string.settings_app_lock_now), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Text(stringResource(Res.string.vault_section_title), style = MaterialTheme.typography.labelLarge)
+                    val vaultProjects = projects.filter { it.isVault }
+                    val lockedVaults = vaultProjects.filter { it.isVaultLocked }
+                    val unlockedVaults = vaultProjects.filter { !it.isVaultLocked }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = onOpenCreateHiddenList, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(Res.string.vault_create_title), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (lockedVaults.isNotEmpty()) {
+                            OutlinedButton(onClick = onOpenUnlockHiddenList, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(Res.string.vault_unlock_title), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        } else if (unlockedVaults.isNotEmpty()) {
+                            OutlinedButton(onClick = onLockAllVaults, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(Res.string.vault_lock_all), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                    unlockedVaults.forEach { vault ->
+                        ToggleRow(
+                            label = "${vault.name} — ${stringResource(Res.string.vault_keep_unlocked)}",
+                            checked = isVaultKeepUnlocked(vault.id),
+                            onCheckedChange = { keep -> onToggleVaultKeepUnlocked(vault.id, keep) }
+                        )
+                    }
+                }
+            }
+
             // 7. Desktop & Floating Overlay
             val secDesktopTitle = stringResource(Res.string.settings_sec_desktop)
             if (matches(secDesktopTitle, "desktop", "windows", "hotkey", "overlay", "mini", "widget")) {
@@ -800,6 +929,17 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.setDesktopPaneWidths(
+                                DesktopPaneBounds.DEFAULT_SIDEBAR_DP,
+                                DesktopPaneBounds.DEFAULT_DETAIL_DP
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(Res.string.settings_desktop_reset_panes))
+                    }
                     Text(stringResource(Res.string.settings_desktop_close_behavior), style = MaterialTheme.typography.labelLarge)
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         val behaviors = listOf(
@@ -930,6 +1070,20 @@ fun SettingsScreen(
             onConfirm = { clearLocalData ->
                 onSignOut(clearLocalData) { showSignOutConfirm = false }
             }
+        )
+    }
+
+    if (showAppLockSetupDialog) {
+        AppLockSetupDialog(
+            onDismiss = { showAppLockSetupDialog = false },
+            onSavePassword = onSetupAppLockPassword
+        )
+    }
+
+    if (showAppLockDisableDialog) {
+        AppLockVerifyDisableDialog(
+            onDismiss = { showAppLockDisableDialog = false },
+            onVerifyAndDisable = onVerifyDisableAppLock
         )
     }
 }

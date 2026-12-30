@@ -38,9 +38,15 @@ class E2eeRepository(
             val response = apiClient.getEncryptionKeys(serverUrl, bearerToken)
             val record = response.keys
             val enabled = record != null
-            if (!enabled) {
-                accountKey = null
-                authRepository.saveStoredE2eeKeyB64(null)
+            if (!enabled && accountKey != null) {
+                // OpenTodo v1.34.0 security policy: never silently downgrade an unlocked encrypted client to plaintext
+                debugLogRepository.log("WARN", "E2EE", "Server returned no key record while device holds an active key; keeping encryption locked safely.")
+                _state.value = _state.value.copy(
+                    isEnabledOnServer = true,
+                    isUnlocked = true,
+                    errorMessage = "Server key record missing; kept device key"
+                )
+                return _state.value.keyRecord
             }
             _state.value = _state.value.copy(
                 isEnabledOnServer = enabled,
@@ -50,8 +56,7 @@ class E2eeRepository(
             )
             record
         } catch (e: OpenTodoApiException) {
-            if (e.statusCode == 404 || e.errorCode == "encryption_disabled") {
-                accountKey = null
+            if ((e.statusCode == 404 || e.errorCode == "encryption_disabled") && accountKey == null) {
                 _state.value = _state.value.copy(
                     isEnabledOnServer = false,
                     isUnlocked = false,

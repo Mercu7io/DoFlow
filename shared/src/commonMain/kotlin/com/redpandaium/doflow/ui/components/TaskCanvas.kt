@@ -244,7 +244,7 @@ fun TaskCanvas(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var showAddSectionDialog by remember { mutableStateOf(false) }
     var collapsedSections by remember(selection.selectionId) { mutableStateOf(setOf<String>()) }
-    var contextMenuTask by remember { mutableStateOf<TaskItem?>(null) }
+    var contextMenuTaskId by remember { mutableStateOf<String?>(null) }
     var selectModeActive by remember(selection.selectionId) { mutableStateOf(false) }
 
     val haptics = rememberDoFlowHaptics()
@@ -580,7 +580,7 @@ fun TaskCanvas(
                                 onDelete = { onDeleteTask(task.id) },
                                 onClick = { rowClickFor(task.id) },
                                 onLongClick = {
-                                    if (isMultiMode) onToggleMultiSelectTask(task.id) else contextMenuTask = task
+                                    if (isMultiMode) onToggleMultiSelectTask(task.id) else contextMenuTaskId = task.id
                                 }
                             )
                         }
@@ -624,7 +624,7 @@ fun TaskCanvas(
                                 onDelete = { onDeleteTask(task.id) },
                                 onClick = { rowClickFor(task.id) },
                                 onLongClick = if (enableSectionDrag || isMultiMode) null else onNonManualReorderHint,
-                                onSecondaryClick = { contextMenuTask = task },
+                                onSecondaryClick = { contextMenuTaskId = task.id },
                                 dragIndex = if (showDesktopDragHandle && enableSectionDrag) idx else null,
                                 dragTotalCount = unsectioned.size,
                                 onDragMoveStep = if (showDesktopDragHandle && enableSectionDrag) { dir ->
@@ -744,7 +744,7 @@ fun TaskCanvas(
                                     onDelete = { onDeleteTask(task.id) },
                                     onClick = { rowClickFor(task.id) },
                                     onLongClick = if (enableSectionDrag || isMultiMode) null else onNonManualReorderHint,
-                                    onSecondaryClick = { contextMenuTask = task },
+                                    onSecondaryClick = { contextMenuTaskId = task.id },
                                     dragIndex = if (showDesktopDragHandle && enableSectionDrag) idx else null,
                                     dragTotalCount = secTasks.size,
                                     onDragMoveStep = if (showDesktopDragHandle && enableSectionDrag) { dir ->
@@ -820,7 +820,7 @@ fun TaskCanvas(
                             onDelete = { onDeleteTask(task.id) },
                             onClick = { rowClickFor(task.id) },
                             onLongClick = if (enableDrag || isMultiMode) null else onNonManualReorderHint,
-                            onSecondaryClick = { contextMenuTask = task },
+                            onSecondaryClick = { contextMenuTaskId = task.id },
                             dragIndex = if (showDesktopDragHandle && enableDrag) idx else null,
                             dragTotalCount = orderedOpen.size,
                             onDragMoveStep = if (showDesktopDragHandle && enableDrag) { dir -> onMoveTask(task.id, dir) } else null,
@@ -905,7 +905,7 @@ fun TaskCanvas(
                                 onToggleImportant = { onToggleTaskImportant(task.id) },
                                 onDelete = { onDeleteTask(task.id) },
                                 onClick = { onSelectTask(task.id) },
-                                onLongClick = { contextMenuTask = task }
+                                onLongClick = { contextMenuTaskId = task.id }
                             )
                         }
                     }
@@ -958,9 +958,12 @@ fun TaskCanvas(
             }
         )
     }
-    contextMenuTask?.let { t ->
+    val resolvedContextMenuTask = contextMenuTaskId?.let { id ->
+        (canvasState.openTasks + canvasState.completedTasks).firstOrNull { it.id == id }
+    }
+    resolvedContextMenuTask?.let { t ->
         AlertDialog(
-            onDismissRequest = { contextMenuTask = null },
+            onDismissRequest = { contextMenuTaskId = null },
             title = {
                 Text(
                     text = t.title,
@@ -976,7 +979,7 @@ fun TaskCanvas(
                         label = stringResource(Res.string.task_action_copy_title),
                         onClick = {
                             onCopyText(t.title)
-                            contextMenuTask = null
+                            contextMenuTaskId = null
                         }
                     )
                     ContextActionRow(
@@ -984,7 +987,7 @@ fun TaskCanvas(
                         label = stringResource(Res.string.task_action_copy_with_steps),
                         onClick = {
                             onCopyText(TaskClipboardFormatter.format(t, includeSteps = true))
-                            contextMenuTask = null
+                            contextMenuTaskId = null
                         }
                     )
                     ContextActionRow(
@@ -992,7 +995,7 @@ fun TaskCanvas(
                         label = stringResource(Res.string.task_action_select_multiple),
                         onClick = {
                             onToggleMultiSelectTask(t.id)
-                            contextMenuTask = null
+                            contextMenuTaskId = null
                         }
                     )
                     ContextActionRow(
@@ -1001,13 +1004,13 @@ fun TaskCanvas(
                         tint = MaterialTheme.colorScheme.error,
                         onClick = {
                             onDeleteTask(t.id)
-                            contextMenuTask = null
+                            contextMenuTaskId = null
                         }
                     )
                 }
             },
             confirmButton = {
-                TextButton(onClick = { contextMenuTask = null }) {
+                TextButton(onClick = { contextMenuTaskId = null }) {
                     Text(stringResource(Res.string.dialog_cancel))
                 }
             }
