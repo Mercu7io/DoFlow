@@ -21,6 +21,8 @@ import com.redpandaium.doflow.data.repository.SettingsRepository
 import com.redpandaium.doflow.data.repository.SubtaskRepository
 import com.redpandaium.doflow.data.repository.SyncQueueRepository
 import com.redpandaium.doflow.data.repository.TaskRepository
+import com.redpandaium.doflow.data.security.AppLockManager
+import com.redpandaium.doflow.data.security.VaultKeyManager
 import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.ui.viewmodel.AuthViewModel
 import com.redpandaium.doflow.ui.viewmodel.CalendarViewModel
@@ -73,9 +75,11 @@ val sharedModule = module {
     single { DebugLogRepository(get()) }
     single { SettingsRepository(get()) }
     single { SyncQueueRepository(get()) }
-    single { ProjectRepository(get(), get()) }
-    single { TaskRepository(get(), get()) }
-    single { SubtaskRepository(get(), get()) }
+    single { AppLockManager(get()) }
+    single { VaultKeyManager(get()) }
+    single { ProjectRepository(get(), get(), get()) }
+    single { TaskRepository(get(), get(), get()) }
+    single { SubtaskRepository(get(), get(), get()) }
     single { LabelRepository(get(), get()) }
     single { SectionRepository(get(), get()) }
     single { SavedViewRepository(get(), get()) }

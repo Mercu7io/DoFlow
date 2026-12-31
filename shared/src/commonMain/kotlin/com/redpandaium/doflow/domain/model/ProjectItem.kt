@@ -14,5 +14,7 @@ data class ProjectItem(
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     val deletedAt: Long? = null,
-    val activeTaskCount: Int = 0
+    val activeTaskCount: Int = 0,
+    val isVault: Boolean = false,
+    val isVaultLocked: Boolean = false
 )

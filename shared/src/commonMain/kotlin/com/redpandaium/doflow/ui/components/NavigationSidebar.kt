@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.Search
@@ -115,6 +117,9 @@ import com.redpandaium.doflow.resources.status_disconnected
 import com.redpandaium.doflow.resources.status_error
 import com.redpandaium.doflow.resources.status_offline
 import com.redpandaium.doflow.resources.status_syncing
+import com.redpandaium.doflow.resources.vault_lock_all
+import com.redpandaium.doflow.resources.vault_section_title
+import com.redpandaium.doflow.resources.vault_unlock_title
 import com.redpandaium.doflow.ui.haptics.LocalHapticsEnabled
 import com.redpandaium.doflow.ui.theme.DoFlowColors
 import com.redpandaium.doflow.ui.theme.parseColorHex
@@ -151,6 +156,8 @@ fun NavigationSidebar(
     onOpenSettings: () -> Unit,
     onOpenAuth: () -> Unit,
     onSyncNow: () -> Unit,
+    onOpenUnlockVault: () -> Unit = {},
+    onLockAllVaults: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val searchFocusRequester = remember { FocusRequester() }
@@ -235,6 +242,23 @@ fun NavigationSidebar(
                         )
                     }
                 }
+                val hasVaultProjects = projects.any { it.isVault }
+                val hasLockedVaults = projects.any { it.isVault && it.isVaultLocked }
+                if (hasVaultProjects) {
+                    IconButton(
+                        onClick = { if (hasLockedVaults) onOpenUnlockVault() else onLockAllVaults() },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (hasLockedVaults) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                            contentDescription = stringResource(
+                                if (hasLockedVaults) Res.string.vault_unlock_title else Res.string.vault_lock_all
+                            ),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
                 IconButton(onClick = onSyncNow, modifier = Modifier.size(32.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Sync,
@@ -282,10 +306,12 @@ fun NavigationSidebar(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            val displayedProjects = dragState.projectsForDisplay(projects)
+            val visibleProjects = remember(projects) { projects.filter { !it.isVault } }
+            val unlockedVaultProjects = remember(projects) { projects.filter { it.isVault && !it.isVaultLocked } }
+            val displayedProjects = dragState.projectsForDisplay(visibleProjects)
             val selectedProjectId = (selection as? TaskListSelection.CustomProject)?.projectId
-            val autoExpandedIds = remember(projects, selectedProjectId) {
-                ProjectTreeBuilder.ancestorIdsOf(projects, selectedProjectId)
+            val autoExpandedIds = remember(visibleProjects, selectedProjectId) {
+                ProjectTreeBuilder.ancestorIdsOf(visibleProjects, selectedProjectId)
             }
             val effectiveCollapsedIds = remember(collapsedProjectIds, dragState.draggedProjectId) {
                 val draggedId = dragState.draggedProjectId
@@ -388,7 +414,7 @@ fun NavigationSidebar(
                     val touchDragModifier = projectDragModifier(
                         state = dragState,
                         project = project,
-                        allProjects = projects,
+                        allProjects = visibleProjects,
                         siblingIds = row.siblingIds,
                         edgeZonePx = edgeZonePx,
                         immediate = false,
@@ -404,7 +430,7 @@ fun NavigationSidebar(
                     val handleDragModifier = projectDragModifier(
                         state = dragState,
                         project = project,
-                        allProjects = projects,
+                        allProjects = visibleProjects,
                         siblingIds = row.siblingIds,
                         edgeZonePx = edgeZonePx,
                         immediate = true,
@@ -498,6 +524,40 @@ fun NavigationSidebar(
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
                             }
                         }
+                    }
+                }
+
+                if (unlockedVaultProjects.isNotEmpty()) {
+                    item(key = "hidden_lists_header") {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.vault_section_title),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(onClick = onLockAllVaults) {
+                                Text(stringResource(Res.string.vault_lock_all), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                    items(unlockedVaultProjects, key = { "vault_${it.id}" }) { vault ->
+                        val isSelected = selection == TaskListSelection.CustomProject(vault.id)
+                        SidebarRow(
+                            title = vault.name,
+                            icon = Icons.Rounded.LockOpen,
+                            accent = parseColorHex(vault.colorHex),
+                            count = vault.activeTaskCount,
+                            selected = isSelected,
+                            onClick = { onSelectList(TaskListSelection.CustomProject(vault.id)) }
+                        )
                     }
                 }
             }

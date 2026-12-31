@@ -452,6 +452,7 @@ class DeltaSyncEngine(
         while (chunkIdx < outboundChunks.size || hasMore) {
             val batchRows = if (chunkIdx < outboundChunks.size) outboundChunks[chunkIdx++] else emptyList()
             val batchOps = batchRows.map { row ->
+                val opTs = row.client_timestamp.coerceIn(1L, OpenTodoE2eeCrypto.MAX_STAMP)
                 val rawElement = runCatching {
                     HttpClientFactory.json.parseToJsonElement(row.payload_json)
                 }.getOrDefault(JsonPrimitive(row.payload_json))
@@ -459,7 +460,8 @@ class DeltaSyncEngine(
                     entity = row.entity_type,
                     entityId = row.entity_id,
                     field = row.field_name,
-                    rawElement = rawElement
+                    rawElement = rawElement,
+                    stamp = opTs
                 )
                 SyncOpDto(
                     id = row.op_id,
@@ -467,7 +469,7 @@ class DeltaSyncEngine(
                     entityId = row.entity_id,
                     field = row.field_name,
                     value = valueElement,
-                    ts = row.client_timestamp,
+                    ts = opTs,
                     device = deviceId
                 )
             }
@@ -486,16 +488,32 @@ class DeltaSyncEngine(
             )
             if (batchRows.isNotEmpty()) {
                 totalPushed += batchRows.size
-                val retryUnknownFieldIds = response.rejected.mapNotNull { rej ->
+                val retryReasonsByOpId = response.rejected.mapNotNull { rej ->
                     val obj = rej as? JsonObject ?: return@mapNotNull null
-                    if (obj["reason"]?.asStr() == "unknown_field") obj["id"]?.asStr() else null
-                }.toSet()
+                    val opId = obj["id"]?.asStr() ?: return@mapNotNull null
+                    val reason = obj["reason"]?.asStr() ?: return@mapNotNull null
+                    val detail = obj["detail"]?.asStr()
+                    when {
+                        reason == "unknown_field" -> opId to reason
+                        reason == "ciphertext_outdated" -> opId to reason
+                        reason == "invalid_op" && detail == "stamp_mismatch" -> opId to "$reason:$detail"
+                        else -> null
+                    }
+                }.toMap()
                 if (response.rejected.isNotEmpty()) {
                     debugLogRepository.log("WARN", "Sync", "Server rejected ${response.rejected.size} op(s): ${response.rejected.take(3)}")
                 }
                 batchRows.forEach { row ->
-                    if (row.op_id in retryUnknownFieldIds) {
-                        syncQueueRepository.incrementRetry(row.id, row.retry_count, "unknown_field")
+                    val retryReason = retryReasonsByOpId[row.op_id]
+                    if (retryReason != null) {
+                        if (retryReason == "ciphertext_outdated" || retryReason == "invalid_op:stamp_mismatch") {
+                            debugLogRepository.log(
+                                "WARN",
+                                "Sync",
+                                "Op ${row.op_id} (${row.entity_type}.${row.field_name}) rejected with $retryReason; retrying with enc:v2"
+                            )
+                        }
+                        syncQueueRepository.incrementRetry(row.id, row.retry_count, retryReason)
                     } else {
                         syncQueueRepository.markSucceeded(row.id)
                         if (row.entity_type == "task") {
@@ -962,7 +980,8 @@ class DeltaSyncEngine(
         entity: String,
         entityId: String,
         field: String,
-        rawElement: JsonElement
+        rawElement: JsonElement,
+        stamp: Long
     ): JsonElement {
         val repo = e2eeRepository ?: return rawElement
         val prim = rawElement as? JsonPrimitive ?: return rawElement
@@ -974,7 +993,7 @@ class DeltaSyncEngine(
         } else {
             false
         }
-        val sealed = repo.sealOutboundFieldIfNeeded(entity, entityId, field, rawStr, isShared)
+        val sealed = repo.sealOutboundFieldIfNeeded(entity, entityId, field, rawStr, stamp, isShared)
         return if (sealed == rawStr) rawElement else JsonPrimitive(sealed)
     }
 

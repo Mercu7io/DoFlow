@@ -142,17 +142,27 @@ if ($usageReasons.Count -gt 0) {
 $env:DOFLOW_VERSION_NAME = $Version
 $env:DOFLOW_VERSION_CODE = "$versionCode"
 
-$gradleArgs = @(":androidApp:assembleRelease", ":androidApp:bundleRelease", ":wearApp:assembleRelease", ":wearApp:bundleRelease", ":desktopApp:packageExe", ":desktopApp:packageMsi", "--no-daemon")
+$gradleArgs = @(
+    ":androidApp:assembleRelease",
+    ":androidApp:bundleRelease",
+    ":wearApp:assembleRelease",
+    ":wearApp:bundleRelease",
+    ":desktopApp:packageExe",
+    ":desktopApp:packageMsi",
+    ":desktopApp:createDistributable",
+    "--no-daemon",
+    "-Dkotlin.compiler.execution.strategy=in-process"
+)
 if ($effectiveSkipVersionBump) { $gradleArgs += "-PskipVersionBump" }
 
 Push-Location $RepoRoot
 try {
-    Write-Host "1. Building Android APK/AAB and Windows EXE/MSI (version $Version, code $versionCode)..."
+    Write-Host "1. Building Android APK/AAB and Windows EXE/MSI/distributable (version $Version, code $versionCode)..."
     & "$RepoRoot\gradlew.bat" @gradleArgs
     if ($LASTEXITCODE -ne 0) { throw "Gradle release build failed" }
 
     Write-Host "2. Building Windows MSIX ($Version)..."
-    & powershell -ExecutionPolicy Bypass -File "$RepoRoot\desktopApp\packaging\msix\build-msix.ps1" -Version $Version
+    & powershell -ExecutionPolicy Bypass -File "$RepoRoot\desktopApp\packaging\msix\build-msix.ps1" -Version $Version -SkipDistributableBuild
     if ($LASTEXITCODE -ne 0) { throw "MSIX packaging failed" }
 } finally {
     Pop-Location

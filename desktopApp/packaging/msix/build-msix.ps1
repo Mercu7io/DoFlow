@@ -5,7 +5,8 @@
 param(
     [string]$Version = "1.0.0",
     [string]$PfxPath = "",
-    [string]$PfxPassword = ""
+    [string]$PfxPassword = "",
+    [switch]$SkipDistributableBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,19 +29,23 @@ if ($HasPillow) {
     Write-Host "Python Pillow not found; using pre-generated assets already in repository."
 }
 
-Write-Host "2. Building Compose Desktop Windows distributable..."
-if (-not $env:JAVA_HOME) {
-    $detectedJdk = Get-ChildItem "$env:USERPROFILE\.gradle\jdks" -Directory -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -like "*-21-*" } |
-        Select-Object -First 1 -ExpandProperty FullName
-    if ($detectedJdk) { $env:JAVA_HOME = $detectedJdk }
-}
-Push-Location $RepoRoot
-try {
-    & "$RepoRoot\gradlew.bat" :desktopApp:createDistributable -PskipVersionBump --no-daemon
-    if ($LASTEXITCODE -ne 0) { throw "Gradle createDistributable failed" }
-} finally {
-    Pop-Location
+if (-not $SkipDistributableBuild) {
+    Write-Host "2. Building Compose Desktop Windows distributable..."
+    if (-not $env:JAVA_HOME) {
+        $detectedJdk = Get-ChildItem "$env:USERPROFILE\.gradle\jdks" -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like "*-21-*" } |
+            Select-Object -First 1 -ExpandProperty FullName
+        if ($detectedJdk) { $env:JAVA_HOME = $detectedJdk }
+    }
+    Push-Location $RepoRoot
+    try {
+        & "$RepoRoot\gradlew.bat" :desktopApp:createDistributable -PskipVersionBump --no-daemon "-Dkotlin.compiler.execution.strategy=in-process"
+        if ($LASTEXITCODE -ne 0) { throw "Gradle createDistributable failed" }
+    } finally {
+        Pop-Location
+    }
+} else {
+    Write-Host "2. Reusing Compose Desktop Windows distributable already built in this run..."
 }
 
 $AppDistDir = Join-Path $RepoRoot "desktopApp\build\compose\binaries\main\app\DoFlow"

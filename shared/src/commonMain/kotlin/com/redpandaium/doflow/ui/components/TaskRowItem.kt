@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,6 +103,7 @@ fun TaskRowItem(
         BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant)
     }
 
+    val latestOnSecondaryClick by rememberUpdatedState(onSecondaryClick)
     val rightClickModifier = if (onSecondaryClick != null) {
         Modifier.pointerInput(task.id) {
             awaitPointerEventScope {
@@ -109,7 +111,7 @@ fun TaskRowItem(
                     val event = awaitPointerEvent()
                     if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
                         event.changes.forEach { it.consume() }
-                        onSecondaryClick()
+                        latestOnSecondaryClick?.invoke()
                     }
                 }
             }

@@ -113,6 +113,29 @@ class SettingsViewModel(
         scope.launch { settingsRepository.updateDesktopCloseBehavior(behavior) }
     }
 
+    fun setDesktopPaneWidths(sidebarWidthDp: Int, detailWidthDp: Int) {
+        scope.launch { settingsRepository.updateDesktopPaneWidths(sidebarWidthDp, detailWidthDp) }
+    }
+
+    fun setAppLockPrefs(
+        enabled: Boolean? = null,
+        biometricsEnabled: Boolean? = null,
+        timeoutMinutes: Int? = null,
+        flagSecure: Boolean? = null,
+        hideWidgets: Boolean? = null
+    ) {
+        scope.launch {
+            val cur = settingsRepository.getSettings()
+            settingsRepository.updateAppLockSettings(
+                enabled = enabled ?: cur.appLockEnabled,
+                biometricsEnabled = biometricsEnabled ?: cur.appLockBiometricsEnabled,
+                timeoutMinutes = timeoutMinutes ?: cur.appLockTimeoutMinutes,
+                flagSecure = flagSecure ?: cur.appLockFlagSecure,
+                hideWidgets = hideWidgets ?: cur.appLockHideWidgets
+            )
+        }
+    }
+
     fun setPeriodicIntervalMinutes(minutes: Int) {
         scope.launch {
             when (val res = settingsRepository.updatePeriodicIntervalMinutes(minutes)) {

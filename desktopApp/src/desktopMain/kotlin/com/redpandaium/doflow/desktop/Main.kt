@@ -17,6 +17,7 @@ import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import com.redpandaium.doflow.data.repository.SettingsRepository
 import com.redpandaium.doflow.data.repository.TaskRepository
+import com.redpandaium.doflow.data.security.AppLockManager
 import com.redpandaium.doflow.data.sync.DeltaSyncEngine
 import com.redpandaium.doflow.di.initDoFlowKoin
 import com.redpandaium.doflow.di.shutdownDoFlowKoin
@@ -62,6 +63,7 @@ fun main() {
         val taskRepository = remember { koin.get<TaskRepository>() }
         val settingsRepository = remember { koin.get<SettingsRepository>() }
         val syncEngine = remember { koin.get<DeltaSyncEngine>() }
+        val appLockManager = remember { koin.get<AppLockManager>() }
         val appScope = rememberCoroutineScope()
         val settings by shellViewModel.settings.collectAsState()
 
@@ -80,6 +82,10 @@ fun main() {
 
         val showMainAndResume = {
             isMainWindowVisible = true
+            appScope.launch {
+                val cur = settingsRepository.getSettings()
+                appLockManager.onAppForegrounded(cur.appLockEnabled, cur.appLockTimeoutMinutes)
+            }
             syncEngine.setForegroundState(true)
             syncEngine.requestForegroundResumeSync(minIntervalMs = 15_000L)
         }
@@ -153,6 +159,7 @@ fun main() {
                 when (resolveDesktopCloseAction(settings.desktopCloseBehavior, isOverlayVisible)) {
                     DesktopCloseAction.PROMPT_USER -> showCloseConfirmDialog = true
                     DesktopCloseAction.MINIMIZE_TO_TRAY -> {
+                        appLockManager.onAppBackgrounded()
                         isMainWindowVisible = false
                         syncEngine.setForegroundState(false)
                     }

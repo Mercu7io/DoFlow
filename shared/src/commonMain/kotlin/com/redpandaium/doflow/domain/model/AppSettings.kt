@@ -74,7 +74,14 @@ data class AppSettings(
     val enabledDeviceCalendarIds: Set<String>? = null,
     val wearStartOnLists: Boolean = false,
     val collapsedProjectIds: Set<String> = emptySet(),
-    val desktopCloseBehavior: DesktopCloseBehavior = DesktopCloseBehavior.ASK
+    val desktopCloseBehavior: DesktopCloseBehavior = DesktopCloseBehavior.ASK,
+    val desktopSidebarWidthDp: Int = 260,
+    val desktopDetailWidthDp: Int = 340,
+    val appLockEnabled: Boolean = false,
+    val appLockBiometricsEnabled: Boolean = true,
+    val appLockTimeoutMinutes: Int = 5,
+    val appLockFlagSecure: Boolean = true,
+    val appLockHideWidgets: Boolean = false
 )
 
 data class WorkspaceInfo(

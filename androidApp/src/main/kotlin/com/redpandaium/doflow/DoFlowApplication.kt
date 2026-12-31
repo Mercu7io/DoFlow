@@ -65,6 +65,16 @@ class DoFlowApplication : Application() {
                     rescheduleBackgroundSync(this@DoFlowApplication, level, intervalMin, wifiOnly)
                 }
         }
+        appScope.launch {
+            settingsRepo.observeSettings()
+                .map { it.appLockEnabled to it.appLockHideWidgets }
+                .distinctUntilChanged()
+                .collect {
+                    WidgetConfigStore.notifyChanged()
+                    runCatching { DoFlowGlanceWidget().updateAll(this@DoFlowApplication) }
+                    refreshCalendarAndScheduleWidgetsSuspend(this@DoFlowApplication)
+                }
+        }
     }
 
     private fun observeCompanionSyncToWatch() {

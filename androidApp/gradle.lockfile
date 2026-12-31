@@ -12,6 +12,7 @@ androidx.appcompat:appcompat:1.7.1=debugCompileClasspath,debugRuntimeClasspath,r
 androidx.arch.core:core-common:2.2.0=debugCompileClasspath,debugRuntimeClasspath,releaseCompileClasspath,releaseRuntimeClasspath
 androidx.arch.core:core-runtime:2.2.0=debugCompileClasspath,debugRuntimeClasspath,releaseCompileClasspath,releaseRuntimeClasspath
 androidx.autofill:autofill:1.0.0=debugRuntimeClasspath,releaseRuntimeClasspath
+androidx.biometric:biometric:1.1.0=debugCompileClasspath,debugRuntimeClasspath,releaseCompileClasspath,releaseRuntimeClasspath
 androidx.collection:collection-jvm:1.5.0=debugCompileClasspath,debugRuntimeClasspath,releaseCompileClasspath,releaseRuntimeClasspath
 androidx.collection:collection-ktx:1.5.0=debugCompileClasspath,debugRuntimeClasspath,releaseCompileClasspath,releaseRuntimeClasspath
 androidx.collection:collection:1.5.0=debugCompileClasspath,debugRuntimeClasspath,releaseCompileClasspath,releaseRuntimeClasspath

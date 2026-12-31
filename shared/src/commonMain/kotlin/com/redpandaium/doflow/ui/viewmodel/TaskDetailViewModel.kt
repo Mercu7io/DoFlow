@@ -29,9 +29,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -102,6 +105,9 @@ class TaskDetailViewModel(
 
     private val _detailError = MutableStateFlow<ValidationError?>(null)
     val detailError: StateFlow<ValidationError?> = _detailError.asStateFlow()
+
+    private val _stepDeletedUndoEvent = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 1)
+    val stepDeletedUndoEvent: SharedFlow<Pair<String, String>> = _stepDeletedUndoEvent.asSharedFlow()
 
     private var bindRefreshJob: Job? = null
 
@@ -253,7 +259,17 @@ class TaskDetailViewModel(
     }
 
     fun deleteStep(subtaskId: String) {
-        scope.launch { subtaskRepository.deleteSubtask(subtaskId) }
+        scope.launch {
+            val stepTitle = task.value?.subtasks?.firstOrNull { it.id == subtaskId }?.title
+            subtaskRepository.deleteSubtask(subtaskId)
+            if (stepTitle != null) {
+                _stepDeletedUndoEvent.tryEmit(subtaskId to stepTitle)
+            }
+        }
+    }
+
+    fun restoreStep(subtaskId: String) {
+        scope.launch { subtaskRepository.restoreSubtask(subtaskId) }
     }
 
     fun promoteStepToTask(subtaskId: String) {

@@ -67,6 +67,7 @@ import com.redpandaium.doflow.resources.cal_empty_day
 import com.redpandaium.doflow.resources.cal_title
 import com.redpandaium.doflow.resources.due_today
 import com.redpandaium.doflow.resources.due_tomorrow
+import com.redpandaium.doflow.resources.widget_locked_message
 import com.redpandaium.doflow.resources.widget_quick_add
 import com.redpandaium.doflow.resources.widget_refresh
 import com.redpandaium.doflow.util.DateHelpers
@@ -209,14 +210,16 @@ class DoFlowScheduleWidget : GlanceAppWidget() {
         val strings = coroutineScope {
             val titleDeferred = async { getString(Res.string.cal_title) }
             val emptyDeferred = async { getString(Res.string.cal_empty_day) }
+            val lockedDeferred = async { getString(Res.string.widget_locked_message) }
             val todayDeferred = async { getString(Res.string.due_today) }
             val tomorrowDeferred = async { getString(Res.string.due_tomorrow) }
             val allDayDeferred = async { getString(Res.string.cal_all_day) }
             val refreshDeferred = async { getString(Res.string.widget_refresh) }
             val quickAddDeferred = async { getString(Res.string.widget_quick_add) }
+            val hideLocked = settingsRepository.getSettings().let { it.appLockEnabled && it.appLockHideWidgets }
             ScheduleWidgetStrings(
                 title = titleDeferred.await(),
-                emptyText = emptyDeferred.await(),
+                emptyText = if (hideLocked) lockedDeferred.await() else emptyDeferred.await(),
                 todayLabel = todayDeferred.await(),
                 tomorrowLabel = tomorrowDeferred.await(),
                 allDayLabel = allDayDeferred.await(),
@@ -256,6 +259,14 @@ class DoFlowScheduleWidget : GlanceAppWidget() {
     ): ScheduleWidgetUiState {
         val settings = settingsRepository.getSettings()
         val isDark = WidgetThemeAndHelpers.resolveIsDark(context, settings.themeMode)
+        if (settings.appLockEnabled && settings.appLockHideWidgets) {
+            return ScheduleWidgetUiState(
+                isDark = isDark,
+                defaultListId = settings.defaultListId,
+                todayIso = LocalDate.now().toString(),
+                rows = emptyList()
+            )
+        }
         val today = LocalDate.now()
         val tomorrow = today.plusDays(1)
 

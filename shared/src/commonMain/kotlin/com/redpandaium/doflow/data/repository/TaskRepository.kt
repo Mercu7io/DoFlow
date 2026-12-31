@@ -7,6 +7,8 @@ import com.redpandaium.doflow.db.DoFlowDatabase
 import com.redpandaium.doflow.db.SavedViews
 import com.redpandaium.doflow.db.Tasks
 import com.redpandaium.doflow.data.remote.dto.ReminderDto
+import com.redpandaium.doflow.data.security.VaultCrypto
+import com.redpandaium.doflow.data.security.VaultKeyManager
 import com.redpandaium.doflow.data.sync.ReminderTimeResolver
 import com.redpandaium.doflow.domain.model.ConflictResolutionPolicy
 import com.redpandaium.doflow.domain.model.LabelItem
@@ -26,6 +28,7 @@ import com.redpandaium.doflow.util.currentTimeZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,7 +50,8 @@ data class SmartListCounts(
 
 class TaskRepository(
     private val database: DoFlowDatabase,
-    private val syncQueueRepository: SyncQueueRepository
+    private val syncQueueRepository: SyncQueueRepository,
+    private val vaultKeyManager: VaultKeyManager? = null
 ) {
     private val taskQueries = database.tasksQueries
     private val subtaskQueries = database.subtasksQueries
@@ -61,19 +65,43 @@ class TaskRepository(
         val subtasksFlow = subtaskQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO)
         val labelLinksFlow = labelQueries.selectAllTaskLabelLinks().asFlow().mapToList(Dispatchers.IO)
         val projectsFlow = projectQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO)
+        val unlockedFlow = vaultKeyManager?.unlockedProjectIds ?: flowOf(emptySet())
 
-        return combine(tasksFlow, subtasksFlow, labelLinksFlow, projectsFlow) { tasks, subtasks, links, projects ->
+        return combine(tasksFlow, subtasksFlow, labelLinksFlow, projectsFlow, unlockedFlow) { tasks, subtasks, links, projects, unlockedIds ->
             val subtasksByTask = subtasks.groupBy { it.task_id }
             val labelsByTask = links.groupBy { it.task_id }
             val projectById = projects.associateBy { it.id }
 
             tasks.map { row ->
                 val proj = row.project_id?.let { projectById[it] }
+                val isVault = VaultCrypto.isVaultMetadata(proj?.description)
+                val isVaultUnlocked = isVault && row.project_id in unlockedIds
+                val title = when {
+                    !isVault -> row.title
+                    isVaultUnlocked -> vaultKeyManager?.decryptIfVault(row.project_id, "task", row.id, "title", row.title) ?: VaultCrypto.PLACEHOLDER
+                    else -> VaultCrypto.PLACEHOLDER
+                }
+                val description = when {
+                    !isVault -> row.description
+                    isVaultUnlocked -> vaultKeyManager?.decryptIfVault(row.project_id, "task", row.id, "description", row.description) ?: ""
+                    else -> ""
+                }
+                val projName = when {
+                    proj == null -> null
+                    !isVault -> proj.name
+                    isVaultUnlocked -> vaultKeyManager?.decryptIfVault(proj.id, "project", proj.id, "name", proj.name) ?: VaultCrypto.PLACEHOLDER
+                    else -> VaultCrypto.PLACEHOLDER
+                }
                 val stepItems = subtasksByTask[row.id].orEmpty().map { s ->
+                    val stepTitle = when {
+                        !isVault -> s.title
+                        isVaultUnlocked -> vaultKeyManager?.decryptIfVault(row.project_id, "task", s.id, "title", s.title) ?: VaultCrypto.PLACEHOLDER
+                        else -> VaultCrypto.PLACEHOLDER
+                    }
                     SubtaskItem(
                         id = s.id,
                         taskId = s.task_id,
-                        title = s.title,
+                        title = stepTitle,
                         isCompleted = s.is_completed,
                         completedAt = s.completed_at,
                         position = s.position,
@@ -92,16 +120,25 @@ class TaskRepository(
                 row.toDomain(
                     subtasks = stepItems,
                     labels = labelItems,
-                    projectName = proj?.name,
+                    projectName = projName,
                     projectColorHex = proj?.color_hex
-                )
+                ).copy(title = title, description = description)
             }
         }
     }
 
+    private fun vaultProjectIdsInTx(): Set<String> =
+        projectQueries.selectAllActive().executeAsList()
+            .filter { VaultCrypto.isVaultMetadata(it.description) }
+            .mapTo(HashSet()) { it.id }
+
     fun observeScheduledTasks(): Flow<List<TaskItem>> =
-        observeAllEnrichedTasks().map { all ->
-            all.filter { !it.dueDate.isNullOrBlank() || !it.startDate.isNullOrBlank() }
+        combine(
+            observeAllEnrichedTasks(),
+            projectQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO)
+        ) { all, projects ->
+            val vaultIds = projects.filter { VaultCrypto.isVaultMetadata(it.description) }.mapTo(HashSet()) { it.id }
+            all.filter { it.projectId !in vaultIds && (!it.dueDate.isNullOrBlank() || !it.startDate.isNullOrBlank()) }
         }
 
     fun observeTasksForSelection(
@@ -109,38 +146,52 @@ class TaskRepository(
         currentUserId: String?
     ): Flow<List<TaskItem>> {
         val today = DateHelpers.todayIso()
+        val vaultIdsFlow = projectQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO)
+            .map { projects -> projects.filter { VaultCrypto.isVaultMetadata(it.description) }.mapTo(HashSet()) { it.id } }
         if (selection is TaskListSelection.SavedView) {
             return combine(
                 observeAllEnrichedTasks(),
-                savedViewQueries.selectSavedViewById(selection.viewId).asFlow().mapToOneOrNull(Dispatchers.IO)
-            ) { all, viewRow ->
+                savedViewQueries.selectSavedViewById(selection.viewId).asFlow().mapToOneOrNull(Dispatchers.IO),
+                vaultIdsFlow
+            ) { all, viewRow, vaultIds ->
                 val view = viewRow?.toSavedViewDomain() ?: return@combine emptyList()
-                SavedViewQueryEngine.filterTasks(all, view, currentUserId, today)
+                SavedViewQueryEngine.filterTasks(all.filter { it.projectId !in vaultIds }, view, currentUserId, today)
             }
         }
-        return observeAllEnrichedTasks().map { all ->
+        return combine(observeAllEnrichedTasks(), vaultIdsFlow) { all, vaultIds ->
             when (selection) {
-                is TaskListSelection.Smart -> when (selection.type) {
-                    SmartListType.MY_DAY -> all.filter {
-                        (it.isMyDay && (it.myDayDate == null || it.myDayDate == today)) || it.dueDate == today
+                is TaskListSelection.Smart -> {
+                    val visible = all.filter { it.projectId !in vaultIds }
+                    when (selection.type) {
+                        SmartListType.MY_DAY -> visible.filter {
+                            (it.isMyDay && (it.myDayDate == null || it.myDayDate == today)) || it.dueDate == today
+                        }
+                        SmartListType.IMPORTANT -> visible.filter { it.isImportant || it.priority <= 2 }
+                        SmartListType.PLANNED -> visible.filter { !it.dueDate.isNullOrBlank() }
+                        SmartListType.ASSIGNED_TO_ME -> visible.filter {
+                            currentUserId != null && it.assigneeId == currentUserId
+                        }
+                        SmartListType.TASKS -> visible.filter { it.projectId == null }
                     }
-                    SmartListType.IMPORTANT -> all.filter { it.isImportant || it.priority <= 2 }
-                    SmartListType.PLANNED -> all.filter { !it.dueDate.isNullOrBlank() }
-                    SmartListType.ASSIGNED_TO_ME -> all.filter {
-                        currentUserId != null && it.assigneeId == currentUserId
-                    }
-                    SmartListType.TASKS -> all.filter { it.projectId == null }
                 }
-                is TaskListSelection.CustomProject -> all.filter { it.projectId == selection.projectId }
+                is TaskListSelection.CustomProject -> {
+                    if (selection.projectId in vaultIds && vaultKeyManager?.isUnlocked(selection.projectId) != true) {
+                        emptyList()
+                    } else {
+                        all.filter { it.projectId == selection.projectId }
+                    }
+                }
                 is TaskListSelection.SavedView -> emptyList()
                 is TaskListSelection.Search -> {
                     val q = selection.query.trim().lowercase()
                     if (q.isEmpty()) emptyList()
                     else all.filter {
-                        it.title.lowercase().contains(q) ||
-                            it.description.lowercase().contains(q) ||
-                            it.labels.any { l -> l.name.lowercase().contains(q) } ||
-                            it.subtasks.any { s -> s.title.lowercase().contains(q) }
+                        it.projectId !in vaultIds && (
+                            it.title.lowercase().contains(q) ||
+                                it.description.lowercase().contains(q) ||
+                                it.labels.any { l -> l.name.lowercase().contains(q) } ||
+                                it.subtasks.any { s -> s.title.lowercase().contains(q) }
+                            )
                     }
                 }
             }
@@ -160,8 +211,12 @@ class TaskRepository(
 
     fun observeSmartListCounts(currentUserId: String?): Flow<SmartListCounts> {
         val today = DateHelpers.todayIso()
-        return taskQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO).map { rows ->
-            val open = rows.filter { it.completed_at == null }
+        return combine(
+            taskQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO),
+            projectQueries.selectAllActive().asFlow().mapToList(Dispatchers.IO)
+        ) { rows, projects ->
+            val vaultIds = projects.filter { VaultCrypto.isVaultMetadata(it.description) }.mapTo(HashSet()) { it.id }
+            val open = rows.filter { it.completed_at == null && it.project_id !in vaultIds }
             SmartListCounts(
                 myDay = open.count {
                     (it.is_my_day && (it.my_day_date == null || it.my_day_date == today)) || it.due_date == today
@@ -203,6 +258,10 @@ class TaskRepository(
         currentUserId: String? = null
     ): List<TaskItem> = withContext(Dispatchers.IO) {
         val today = DateHelpers.todayIso()
+        val vaultIds = vaultProjectIdsInTx()
+        if (selection is TaskListSelection.CustomProject && selection.projectId in vaultIds) {
+            return@withContext emptyList()
+        }
         val rows = when (selection) {
             is TaskListSelection.Smart -> when (selection.type) {
                 SmartListType.MY_DAY -> taskQueries.selectMyDayTasks(today).executeAsList()
@@ -219,7 +278,7 @@ class TaskRepository(
             is TaskListSelection.SavedView -> {
                 val viewRow = savedViewQueries.selectSavedViewById(selection.viewId).executeAsOneOrNull()
                 if (viewRow == null) emptyList() else {
-                    val all = taskQueries.selectAllActive().executeAsList()
+                    val all = taskQueries.selectAllActive().executeAsList().filter { it.project_id !in vaultIds }
                     val subtasks = subtaskQueries.selectAllActive().executeAsList().groupBy { it.task_id }
                     val links = labelQueries.selectAllTaskLabelLinks().executeAsList().groupBy { it.task_id }
                     val projects = projectQueries.selectAllActive().executeAsList().associateBy { it.id }
@@ -240,7 +299,7 @@ class TaskRepository(
                 }
             }
             is TaskListSelection.Search -> taskQueries.searchTasks(selection.query).executeAsList()
-        }
+        }.filter { it.project_id !in vaultIds }
         val subtasks = subtaskQueries.selectAllActive().executeAsList().groupBy { it.task_id }
         val links = labelQueries.selectAllTaskLabelLinks().executeAsList().groupBy { it.task_id }
         rows.map { row ->
@@ -256,8 +315,9 @@ class TaskRepository(
     }
 
     suspend fun getScheduledTasksSnapshot(): List<TaskItem> = withContext(Dispatchers.IO) {
+        val vaultIds = vaultProjectIdsInTx()
         val rows = taskQueries.selectAllActive().executeAsList()
-            .filter { !it.due_date.isNullOrBlank() || !it.start_date.isNullOrBlank() }
+            .filter { it.project_id !in vaultIds && (!it.due_date.isNullOrBlank() || !it.start_date.isNullOrBlank()) }
         if (rows.isEmpty()) return@withContext emptyList()
         val subtasks = subtaskQueries.selectAllActive().executeAsList().groupBy { it.task_id }
         val links = labelQueries.selectAllTaskLabelLinks().executeAsList().groupBy { it.task_id }
@@ -336,9 +396,17 @@ class TaskRepository(
 
         writeMutex.withLock {
             withContext(Dispatchers.IO) {
+                val targetIsVault = input.projectId != null &&
+                    VaultCrypto.isVaultMetadata(projectQueries.selectById(input.projectId).executeAsOneOrNull()?.description)
+                val storedItem = if (targetIsVault) {
+                    item.copy(
+                        title = vaultKeyManager?.encryptIfVault(input.projectId, "task", id, "title", item.title) ?: item.title,
+                        description = vaultKeyManager?.encryptIfVault(input.projectId, "task", id, "description", item.description) ?: item.description
+                    )
+                } else item
                 database.transaction {
-                    upsertRow(item)
-                    enqueueTaskCreateOps(item, now)
+                    upsertRow(storedItem)
+                    enqueueTaskCreateOps(storedItem, now)
                 }
             }
         }
@@ -640,12 +708,48 @@ class TaskRepository(
             database.transactionWithResult {
                 val existingRow = taskQueries.selectById(taskId).executeAsOneOrNull()
                     ?: return@transactionWithResult ValidationResult.Invalid(emptyList())
-                val cur = existingRow.toDomain()
-                val res = buildUpdated(cur)
+                val rawCur = existingRow.toDomain()
+                val vaultIds = vaultProjectIdsInTx()
+                val oldIsVault = rawCur.projectId in vaultIds
+                val decCur = if (oldIsVault) {
+                    rawCur.copy(
+                        title = vaultKeyManager?.decryptIfVault(rawCur.projectId, "task", rawCur.id, "title", rawCur.title) ?: rawCur.title,
+                        description = vaultKeyManager?.decryptIfVault(rawCur.projectId, "task", rawCur.id, "description", rawCur.description) ?: rawCur.description
+                    )
+                } else rawCur
+                val res = buildUpdated(decCur)
                 if (res is ValidationResult.Valid) {
-                    val updated = res.value.copy(updatedAt = now, syncDirty = true)
-                    persistTaskUpdateDiffInTx(cur, updated, now)
-                    ValidationResult.Valid(updated)
+                    val plainUpdated = res.value.copy(updatedAt = now, syncDirty = true)
+                    val newIsVault = plainUpdated.projectId in vaultIds
+                    val storedTitle = when {
+                        newIsVault && (oldIsVault != newIsVault || plainUpdated.title != decCur.title || plainUpdated.projectId != rawCur.projectId) ->
+                            vaultKeyManager?.encryptIfVault(plainUpdated.projectId, "task", rawCur.id, "title", plainUpdated.title) ?: rawCur.title
+                        newIsVault -> rawCur.title
+                        else -> plainUpdated.title
+                    }
+                    val storedDesc = when {
+                        newIsVault && (oldIsVault != newIsVault || plainUpdated.description != decCur.description || plainUpdated.projectId != rawCur.projectId) ->
+                            vaultKeyManager?.encryptIfVault(plainUpdated.projectId, "task", rawCur.id, "description", plainUpdated.description) ?: rawCur.description
+                        newIsVault -> rawCur.description
+                        else -> plainUpdated.description
+                    }
+                    val storedUpdated = plainUpdated.copy(title = storedTitle, description = storedDesc)
+                    persistTaskUpdateDiffInTx(rawCur, storedUpdated, now)
+                    if (rawCur.projectId != plainUpdated.projectId && (oldIsVault || newIsVault)) {
+                        subtaskQueries.selectByTaskId(rawCur.id).executeAsList().forEach { sub ->
+                            val plainStep = if (oldIsVault) {
+                                vaultKeyManager?.decryptIfVault(rawCur.projectId, "task", sub.id, "title", sub.title) ?: sub.title
+                            } else sub.title
+                            val nextStep = if (newIsVault) {
+                                vaultKeyManager?.encryptIfVault(plainUpdated.projectId, "task", sub.id, "title", plainStep) ?: plainStep
+                            } else plainStep
+                            if (nextStep != sub.title) {
+                                subtaskQueries.updateSubtaskTitle(nextStep, now, sub.id)
+                                syncQueueRepository.enqueueInTransaction("task", sub.id, "title", JsonPrimitive(nextStep).toString(), "CRDT_OP", now)
+                            }
+                        }
+                    }
+                    ValidationResult.Valid(plainUpdated)
                 } else {
                     res
                 }
@@ -896,10 +1000,15 @@ class TaskRepository(
     }
 
     suspend fun getTasksWithPendingReminders(): List<TaskItem> = withContext(Dispatchers.IO) {
+        val vaultIds = vaultProjectIdsInTx()
         taskQueries.selectAllActive().executeAsList()
             .filter { it.completed_at == null && it.reminder_at != null }
             .sortedBy { it.reminder_at }
-            .map { it.toDomain() }
+            .map { row ->
+                val domain = row.toDomain()
+                if (row.project_id in vaultIds) domain.copy(title = VaultCrypto.PLACEHOLDER, description = "")
+                else domain
+            }
     }
 
     suspend fun deleteTask(taskId: String) = writeMutex.withLock {

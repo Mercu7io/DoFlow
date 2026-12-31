@@ -24,6 +24,7 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Version-v1.0.10-0EA5E9?style=flat-square" alt="Version v1.0.10" />
   <img src="https://img.shields.io/badge/Offline--First-SQLite-0F766E?style=flat-square" alt="Offline-First" />
   <img src="https://img.shields.io/badge/Security-AES--256--GCM%20E2EE-7C3AED?style=flat-square" alt="E2EE" />
   <img src="https://img.shields.io/badge/Tracking-Zero%20Telemetry-16A34A?style=flat-square" alt="Zero Telemetry" />
@@ -36,18 +37,16 @@
 
 ## What's New
 
-- **Latest (`v1.0.8`+) — Pure Ribbon Icons, Smart Picker, Foldable Settings & Faster Reordering**
-  - **Refreshed Pure Ribbon app icons**: clean borderless icons across Android (with a proper monochrome themed icon!), Wear OS, Windows 11 taskbar/MSIX, and store listings.
-  - **Tap-to-edit Pomodoro timer**: tap the countdown clock in any task card or Focus Mode to customize that task's duration (`estimate_minutes`, synced to OpenTodo) with wall-clock accuracy.
-  - **Long-press-and-drag reordering**: smooth drag-and-drop with auto-scroll and haptics across flat lists and project sections, top-right **Copy** menu inside Task Detail, and Windows right-click menu.
-  - **Foldable, searchable Settings**: modern collapsible sections with live summary subtitles, overlay default list picker, and a **Vibrations & haptic feedback** toggle.
-  - **“What to Do Now” picker**: offline-first suggestions fitting up to 5 priority-ranked tasks into manual or agenda-detected free time (toggleable in Settings).
-- **Previous — Widgets, Unlimited Calendar & Reliable Reminders**
-  - Added **Calendar** and **Schedule** Android home screen widgets alongside faster List widget updates.
-  - Unlimited continuous scrolling in Calendar view (empty days skipped automatically).
-  - Doze-safe Android reminder notifications (`AlarmManager` + reboot recovery) with 15m/1h snooze and automatic `https://` prefixing for server URLs.
-- **Earlier — Wear OS Companion App**
-  - Native **Galaxy Watch / Wear OS** app with phone Data Layer sync, Focus Pomodoro timer, Tile, and Watch-Face Complication.
+- **Latest (`v1.0.10`+) — App Lock, Hidden Encrypted Lists, Battery-Aware Sync & Resizable Desktop**
+  - **App Lock & Biometrics**: protect the entire app with a salted PBKDF2-SHA-256 password/PIN, Android **BiometricPrompt** (fingerprint/face), `FLAG_SECURE` app-switcher privacy, configurable auto-lock grace period, and an optional toggle to hide task titles in widgets while locked.
+  - **Hidden Password-Encrypted Lists (`dfvault:v1:`)**: create private hidden lists encrypted with their own password (AES-256-GCM + AAD) locally in SQLite and on OpenTodo — unreadable by any other app, synced automatically so another DoFlow device unlocks once and keeps the key in Keystore/DPAPI (with a per-list *"Keep unlocked"* toggle). Strictly excluded from Smart Lists, Search, Calendar, Widgets, and notifications.
+  - **Battery-Aware Background Sync & Reminders**: end-to-end cross-device reminder sync (including `tzOffset`, absolute/relative/deadline reminders, and delete sync), `Off / Saver / Balanced / Fast` battery profiles with optional Wi-Fi-only background sync, and a Windows `X` close prompt (*Minimize to tray* or *Exit*).
+  - **Multi-Level Foldable Lists & Desktop Resizing**: cycle-safe nested sublists with rolled-up collapsed counts, clean `⋯` / right-click menus, drag-and-drop sibling reordering, **swipe left/right to delete steps** with a 3-second Undo bar, live **stale-copy fix**, and **resizable 3-pane Windows layout** (lists, tasks, and detail widths persisted across launches; double-click divider to reset).
+  - **OpenTodo `v1.34.0` Compatibility**: honors encrypted key-record downgrade protection (never silently reverts an unlocked E2EE client to plaintext) alongside full `enc:v1:` / `enc:v2:` support.
+- **Previous (`v1.0.8`) — Pure Ribbon Icons, Smart Picker & Foldable Settings**
+  - Borderless Pure Ribbon icons across Android (with monochrome themed icon), Wear OS, Windows 11/MSIX, and store listings; tap-to-edit Pomodoro durations (`estimate_minutes`); long-press-and-drag reordering; searchable foldable Settings with haptics toggle; and **“What to Do Now”** time-fit suggestions.
+- **Earlier — Widgets, Calendar, Reminders & Wear OS**
+  - Three Android home screen widgets (List, Calendar & Schedule), unlimited empty-day-skipping Calendar scrolling, Doze-safe `AlarmManager` reminders, and the native **Wear OS (Galaxy Watch)** companion app.
 
 ---
 
