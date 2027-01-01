@@ -440,4 +440,14 @@
     <string name="vault_unlock_title">Desbloquear lista oculta</string>
     <string name="vault_lock_all">Bloquear tudo</string>
     <string name="vault_no_match">Nenhuma lista oculta corresponde a esta senha.</string>
+    <string name="settings_feedback_title">Enviar feedback / Relatar um bug</string>
+    <string name="settings_feedback_desc">Partilhe ideias ou relate um problema. A versão e os dados do dispositivo são preenchidos automaticamente.</string>
+    <string name="settings_feedback_button">Enviar feedback / Relatar um bug</string>
+    <string name="settings_no_browser_error">Nenhum navegador encontrado para abrir este link.</string>
+    <string name="settings_stuck_sync_title_fmt">%1$d alteração(ões) bloqueada(s)</string>
+    <string name="settings_stuck_sync_desc">As alterações locais estão protegidas neste dispositivo. Tente enviar novamente ou descarte-as para sincronizar com o servidor.</string>
+    <string name="settings_stuck_sync_retry">Tentar novamente</string>
+    <string name="settings_stuck_sync_discard">Descartar</string>
+    <string name="settings_stuck_sync_discard_confirm">Descartar todas as alterações locais com falha ou rejeitadas e puxar os dados do servidor? Isto não pode ser desfeito.</string>
+    <string name="settings_stuck_sync_badge_fmt">%1$d item(ns) bloqueado(s)</string>
 </resources>

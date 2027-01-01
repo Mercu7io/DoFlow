@@ -440,4 +440,14 @@
     <string name="vault_unlock_title">छिपी सूची अनलॉक करें</string>
     <string name="vault_lock_all">सभी लॉक करें</string>
     <string name="vault_no_match">इस पासवर्ड से कोई छिपी सूची मेल नहीं खाती।</string>
+    <string name="settings_feedback_title">फ़ीडबैक भेजें / बग रिपोर्ट करें</string>
+    <string name="settings_feedback_desc">सुझाव साझा करें या समस्या की रिपोर्ट करें। ऐप संस्करण और डिवाइस जानकारी अपने-आप भर जाती है।</string>
+    <string name="settings_feedback_button">फ़ीडबैक भेजें / बग रिपोर्ट करें</string>
+    <string name="settings_no_browser_error">इस लिंक को खोलने के लिए कोई ब्राउज़र नहीं मिला।</string>
+    <string name="settings_stuck_sync_title_fmt">%1$d असिंक बदलाव ध्यान देने योग्य हैं</string>
+    <string name="settings_stuck_sync_desc">स्थानीय बदलाव इस डिवाइस पर सुरक्षित हैं। इन्हें पुनः भेजें या सर्वर डेटा लाने के लिए त्यागें।</string>
+    <string name="settings_stuck_sync_retry">पुनः प्रयास करें</string>
+    <string name="settings_stuck_sync_discard">त्यागें</string>
+    <string name="settings_stuck_sync_discard_confirm">सभी असफल या अस्वीकृत स्थानीय सिंक बदलाव हटाएँ और सर्वर डेटा लाएँ? इसे पूर्ववत नहीं किया जा सकता।</string>
+    <string name="settings_stuck_sync_badge_fmt">%1$d अवरुद्ध आइटम</string>
 </resources>

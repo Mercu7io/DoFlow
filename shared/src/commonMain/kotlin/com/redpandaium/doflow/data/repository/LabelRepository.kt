@@ -91,6 +91,7 @@ class LabelRepository(
     }
 
     internal fun replaceTaskLabelsFromRemoteInTx(taskId: String, labelIds: List<String>) {
+        if (syncQueueRepository.hasQueuedForEntityFieldInTx("task", taskId, "labels")) return
         queries.clearLabelsForTask(taskId)
         labelIds.forEach { labelId ->
             queries.attachLabelToTask(taskId, labelId)
@@ -104,6 +105,7 @@ class LabelRepository(
     }
 
     internal fun applyRemoteLabelInTx(item: LabelItem) {
+        if (syncQueueRepository.hasQueuedForEntityInTx("label", item.id)) return
         queries.upsertLabel(
             id = item.id,
             name = item.name,

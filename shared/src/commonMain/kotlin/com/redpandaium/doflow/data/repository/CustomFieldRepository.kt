@@ -38,6 +38,7 @@ class CustomFieldRepository(
         queries.selectFieldByIdIncludeDeleted(fieldId).executeAsOneOrNull()?.toDomain()
 
     internal fun applyRemoteFieldInTx(field: CustomFieldDefinitionItem) {
+        if (syncQueueRepository.hasQueuedForEntityInTx("field", field.id)) return
         val local = queries.selectFieldByIdIncludeDeleted(field.id).executeAsOneOrNull()
         queries.upsertFieldDefinition(
             id = field.id,
@@ -54,6 +55,7 @@ class CustomFieldRepository(
     }
 
     internal fun applyRemoteTaskFieldValueInTx(item: TaskCustomFieldValueItem) {
+        if (syncQueueRepository.hasQueuedForEntityFieldInTx("task", item.taskId, "fields.${item.fieldId}")) return
         if (item.value.isEmpty()) {
             queries.deleteTaskFieldValue(item.taskId, item.fieldId)
         } else {

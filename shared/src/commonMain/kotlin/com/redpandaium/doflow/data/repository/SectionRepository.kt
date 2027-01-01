@@ -35,6 +35,7 @@ class SectionRepository(
         queries.selectSectionByIdIncludeDeleted(sectionId).executeAsOneOrNull()?.toDomain()
 
     internal fun applyRemoteSectionInTx(section: SectionItem) {
+        if (syncQueueRepository.hasQueuedForEntityInTx("section", section.id)) return
         val local = queries.selectSectionByIdIncludeDeleted(section.id).executeAsOneOrNull()
         queries.upsertSection(
             id = section.id,

@@ -1,6 +1,7 @@
 package com.redpandaium.doflow.data.repository
 
 import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
 import com.redpandaium.doflow.db.DoFlowDatabase
 import com.redpandaium.doflow.db.SyncQueue
@@ -32,8 +33,41 @@ class SyncQueueRepository(
         ) { count, latestTs -> count to latestTs }
     }
 
+    suspend fun hasPendingByEntityType(entityType: String): Boolean = withContext(Dispatchers.IO) {
+        queries.hasPendingByEntityType(entityType).executeAsOneOrNull() != null
+    }
+
+    fun observeStuckOrRejectedMutations(): Flow<List<SyncQueue>> {
+        return queries.selectStuckOrRejectedMutations()
+            .asFlow()
+            .mapToList(Dispatchers.IO)
+    }
+
+    suspend fun getStuckOrRejectedMutations(): List<SyncQueue> = withContext(Dispatchers.IO) {
+        queries.selectStuckOrRejectedMutations().executeAsList()
+    }
+
+    suspend fun retryAllStuckOrRejected() = withContext(Dispatchers.IO) {
+        queries.retryAllStuckOrRejected()
+    }
+
+    internal fun selectStuckTaskIdsInTx(): List<String> {
+        return queries.selectStuckOrRejectedMutations().executeAsList()
+            .filter { it.entity_type == "task" }
+            .map { it.entity_id }
+            .distinct()
+    }
+
+    internal fun discardAllStuckOrRejectedInTx() {
+        queries.discardAllStuckOrRejected()
+    }
+
     internal fun hasQueuedForEntityInTx(entityType: String, entityId: String): Boolean {
         return queries.countActiveForEntity(entityType, entityId).executeAsOne() > 0L
+    }
+
+    internal fun hasQueuedForEntityFieldInTx(entityType: String, entityId: String, fieldName: String): Boolean {
+        return queries.countActiveForEntityField(entityType, entityId, fieldName).executeAsOne() > 0L
     }
 
     suspend fun getPendingMutations(nowMillis: Long = currentEpochMillis()): List<SyncQueue> =
@@ -115,6 +149,14 @@ class SyncQueueRepository(
                 id = id
             )
         }
+
+    /** Marks an op as permanently rejected by the server while retaining it to protect local data from overwrite/purge. */
+    suspend fun markRejected(id: String, errorMessage: String) = withContext(Dispatchers.IO) {
+        queries.markRejected(
+            last_error = errorMessage.take(500),
+            id = id
+        )
+    }
 
     suspend fun resetInFlightMutations() = withContext(Dispatchers.IO) {
         queries.resetInFlightMutations()

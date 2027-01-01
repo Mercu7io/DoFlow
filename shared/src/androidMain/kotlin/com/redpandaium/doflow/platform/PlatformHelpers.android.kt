@@ -1,5 +1,6 @@
 package com.redpandaium.doflow.platform
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -7,10 +8,14 @@ import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.pm.PackageInfoCompat
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.net.Uri
+import android.os.Build
+import com.redpandaium.doflow.util.DeviceDiagnostics
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -88,13 +93,77 @@ actual class SoundEffects {
 }
 
 actual class ExternalBrowserLauncher(private val context: Context) {
-    actual fun openUrl(url: String) {
-        runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+    actual fun openUrl(url: String): Boolean {
+        return try {
+            val uri = Uri.parse(url.trim())
+            val scheme = uri.scheme?.lowercase()
+            if (scheme != "https" && scheme != "http") return false
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: Exception) {
+            false
         }
+    }
+
+    actual fun openFeedbackForm(baseUrl: String): Boolean {
+        return try {
+            val parsed = Uri.parse(baseUrl.trim())
+            val scheme = parsed.scheme?.lowercase()
+            if (scheme != "https" && scheme != "http") return false
+            val diagnostics = readDeviceDiagnostics()
+            val encodedPrefill = Uri.encode(diagnostics.toPrefillValue())
+            val queryNames = parsed.queryParameterNames
+            val encodedQuery = buildList {
+                for (name in queryNames) {
+                    if (name.startsWith("entry.")) {
+                        add("${Uri.encode(name)}=$encodedPrefill")
+                    } else {
+                        for (value in parsed.getQueryParameters(name)) {
+                            add("${Uri.encode(name)}=${Uri.encode(value)}")
+                        }
+                    }
+                }
+            }.joinToString("&")
+            val finalUri = parsed.buildUpon()
+                .encodedQuery(encodedQuery.ifEmpty { null })
+                .build()
+            val intent = Intent(Intent.ACTION_VIEW, finalUri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun readDeviceDiagnostics(): DeviceDiagnostics {
+        val pkgInfo = runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0)
+        }.getOrNull()
+        val versionName = pkgInfo?.versionName?.takeIf { it.isNotBlank() } ?: "unknown"
+        val versionCode = pkgInfo?.let { PackageInfoCompat.getLongVersionCode(it) } ?: 0L
+        val manufacturer = Build.MANUFACTURER.orEmpty().trim()
+        val model = Build.MODEL.orEmpty().trim()
+        val deviceModel = listOf(manufacturer, model)
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
+            .ifEmpty { "Android" }
+        return DeviceDiagnostics(
+            appVersionName = versionName,
+            appVersionCode = versionCode,
+            osSummary = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+            deviceModel = deviceModel,
+            languageCode = Locale.getDefault().language.ifBlank { "en" }
+        )
     }
 }
 

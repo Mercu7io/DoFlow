@@ -7,7 +7,8 @@ expect class SoundEffects {
 }
 
 expect class ExternalBrowserLauncher {
-    fun openUrl(url: String)
+    fun openUrl(url: String): Boolean
+    fun openFeedbackForm(baseUrl: String): Boolean
 }
 
 @Composable

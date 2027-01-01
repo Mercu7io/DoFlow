@@ -4,6 +4,7 @@ import com.redpandaium.doflow.data.repository.CacheMaintenanceRepository
 import com.redpandaium.doflow.data.repository.DebugLogRepository
 import com.redpandaium.doflow.data.repository.SettingsRepository
 import com.redpandaium.doflow.data.sync.DeltaSyncEngine
+import com.redpandaium.doflow.db.SyncQueue
 import com.redpandaium.doflow.domain.model.AppLanguage
 import com.redpandaium.doflow.domain.model.AppSettings
 import com.redpandaium.doflow.domain.model.AppThemeMode
@@ -44,6 +45,9 @@ class SettingsViewModel(
     val settings: StateFlow<AppSettings> = settingsRepository.observeSettings()
         .stateIn(scope, SharingStarted.Eagerly, AppSettings())
 
+    val stuckSyncItems: StateFlow<List<SyncQueue>> = syncEngine.observeStuckSyncItems()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
     private val _exportedLogText = MutableStateFlow<String?>(null)
     val exportedLogText: StateFlow<String?> = _exportedLogText.asStateFlow()
 
@@ -52,6 +56,9 @@ class SettingsViewModel(
 
     private val _cacheClearedFlag = MutableStateFlow(false)
     val cacheClearedFlag: StateFlow<Boolean> = _cacheClearedFlag.asStateFlow()
+
+    private val _browserErrorFlag = MutableStateFlow(false)
+    val browserErrorFlag: StateFlow<Boolean> = _browserErrorFlag.asStateFlow()
 
     fun setDefaultListId(listId: String) {
         scope.launch { settingsRepository.updateDefaultListId(listId) }
@@ -185,6 +192,14 @@ class SettingsViewModel(
         scope.launch { syncEngine.syncNow(forceFullResync = true) }
     }
 
+    fun retryStuckSyncItems() {
+        scope.launch { syncEngine.retryStuckSyncItems() }
+    }
+
+    fun discardStuckSyncItems() {
+        scope.launch { syncEngine.discardStuckSyncItems() }
+    }
+
     fun clearLocalCache() {
         scope.launch {
             cacheMaintenanceRepository.clearLocalCache()
@@ -207,7 +222,19 @@ class SettingsViewModel(
     }
 
     fun openDonateUrl() {
-        browserLauncher.openUrl(DONATE_URL)
+        if (!browserLauncher.openUrl(DONATE_URL)) {
+            _browserErrorFlag.value = true
+        }
+    }
+
+    fun openFeedbackForm() {
+        if (!browserLauncher.openFeedbackForm(FEEDBACK_URL)) {
+            _browserErrorFlag.value = true
+        }
+    }
+
+    fun dismissBrowserError() {
+        _browserErrorFlag.value = false
     }
 
     fun clear() {
@@ -216,5 +243,7 @@ class SettingsViewModel(
 
     companion object {
         const val DONATE_URL = "https://www.redpandaium.com/donate.html"
+        const val FEEDBACK_URL =
+            "https://docs.google.com/forms/d/e/1FAIpQLSdqpInkmeMXnFKRMyW0HvjIcnkYhH-q0AZn4xilXBaipajBcw/viewform?usp=pp_url&entry.113185345=App.Details"
     }
 }

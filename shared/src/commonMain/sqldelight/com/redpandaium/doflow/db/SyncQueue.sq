@@ -40,8 +40,37 @@ countActiveForEntity:
 SELECT COUNT(*)
 FROM SyncQueue
 WHERE entity_type = ? AND entity_id = ?
-  AND status IN ('PENDING', 'IN_FLIGHT', 'FAILED')
-  AND retry_count < max_retries;
+  AND status IN ('PENDING', 'IN_FLIGHT', 'FAILED', 'REJECTED');
+
+countActiveForEntityField:
+SELECT COUNT(*)
+FROM SyncQueue
+WHERE entity_type = ? AND entity_id = ? AND field_name = ?
+  AND status IN ('PENDING', 'IN_FLIGHT', 'FAILED', 'REJECTED');
+
+hasPendingByEntityType:
+SELECT 1
+FROM SyncQueue
+WHERE entity_type = ? AND status = 'PENDING'
+LIMIT 1;
+
+selectStuckOrRejectedMutations:
+SELECT *
+FROM SyncQueue
+WHERE status = 'REJECTED' OR (status = 'FAILED' AND retry_count >= max_retries)
+ORDER BY client_timestamp ASC;
+
+retryAllStuckOrRejected:
+UPDATE SyncQueue
+SET status = 'PENDING',
+    retry_count = 0,
+    last_error = NULL,
+    next_attempt_at = 0
+WHERE status = 'REJECTED' OR (status = 'FAILED' AND retry_count >= max_retries);
+
+discardAllStuckOrRejected:
+DELETE FROM SyncQueue
+WHERE status = 'REJECTED' OR (status = 'FAILED' AND retry_count >= max_retries);
 
 selectLatestPendingActivity:
 SELECT COALESCE(MAX(client_timestamp), 0)
@@ -92,6 +121,12 @@ UPDATE SyncQueue
 SET status = 'PENDING',
     last_error = ?,
     next_attempt_at = ?
+WHERE id = ?;
+
+markRejected:
+UPDATE SyncQueue
+SET status = 'REJECTED',
+    last_error = ?
 WHERE id = ?;
 
 deleteQueuedById:

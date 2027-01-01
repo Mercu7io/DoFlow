@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -46,11 +47,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -121,6 +125,10 @@ import com.redpandaium.doflow.resources.settings_desktop_reset_panes
 import com.redpandaium.doflow.resources.settings_donate_button
 import com.redpandaium.doflow.resources.settings_donate_desc
 import com.redpandaium.doflow.resources.settings_donate_title
+import com.redpandaium.doflow.resources.settings_feedback_button
+import com.redpandaium.doflow.resources.settings_feedback_desc
+import com.redpandaium.doflow.resources.settings_feedback_title
+import com.redpandaium.doflow.resources.settings_no_browser_error
 import com.redpandaium.doflow.resources.settings_export_logs
 import com.redpandaium.doflow.resources.settings_force_resync
 import com.redpandaium.doflow.resources.settings_haptics
@@ -147,6 +155,12 @@ import com.redpandaium.doflow.resources.settings_sec_server
 import com.redpandaium.doflow.resources.settings_sec_smart
 import com.redpandaium.doflow.resources.settings_show_completed_default
 import com.redpandaium.doflow.resources.settings_smart_lists
+import com.redpandaium.doflow.resources.settings_stuck_sync_badge_fmt
+import com.redpandaium.doflow.resources.settings_stuck_sync_desc
+import com.redpandaium.doflow.resources.settings_stuck_sync_discard
+import com.redpandaium.doflow.resources.settings_stuck_sync_discard_confirm
+import com.redpandaium.doflow.resources.settings_stuck_sync_retry
+import com.redpandaium.doflow.resources.settings_stuck_sync_title_fmt
 import com.redpandaium.doflow.resources.settings_sync_android_min_note
 import com.redpandaium.doflow.resources.settings_sync_interval_fmt
 import com.redpandaium.doflow.resources.settings_sync_wifi_only
@@ -222,12 +236,24 @@ fun SettingsScreen(
     val exportedLogs by viewModel.exportedLogText.collectAsState()
     val settingsError by viewModel.settingsError.collectAsState()
     val cacheCleared by viewModel.cacheClearedFlag.collectAsState()
+    val stuckSyncItems by viewModel.stuckSyncItems.collectAsState()
+    val browserError by viewModel.browserErrorFlag.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val noBrowserMessage = stringResource(Res.string.settings_no_browser_error)
+
+    LaunchedEffect(browserError) {
+        if (browserError) {
+            snackbarHostState.showSnackbar(noBrowserMessage)
+            viewModel.dismissBrowserError()
+        }
+    }
 
     var searchQuery by remember { mutableStateOf("") }
     var expandedSections by remember { mutableStateOf(setOf(SettingsSectionId.APPEARANCE)) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
     var showAppLockSetupDialog by remember { mutableStateOf(false) }
     var showAppLockDisableDialog by remember { mutableStateOf(false) }
+    var showDiscardStuckConfirm by remember { mutableStateOf(false) }
 
     val q = searchQuery.trim().lowercase()
     fun matches(vararg keywords: String): Boolean =
@@ -272,7 +298,8 @@ fun SettingsScreen(
         BackgroundSyncLevel.RESPONSIVE -> stringResource(Res.string.settings_bg_sync_responsive)
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize()) {
         // Top Header
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -987,15 +1014,71 @@ fun SettingsScreen(
 
             // 8. Storage & Diagnostics
             val secStorageTitle = stringResource(Res.string.settings_db_section)
-            if (matches(secStorageTitle, "storage", "cache", "resync", "logs", "debug", "database")) {
+            if (matches(secStorageTitle, "storage", "cache", "resync", "logs", "debug", "database", "rejected", "failed", "stuck", "retry")) {
+                val storageSummary = if (stuckSyncItems.isNotEmpty()) {
+                    stringResource(Res.string.settings_stuck_sync_badge_fmt, stuckSyncItems.size)
+                } else {
+                    "${stringResource(Res.string.settings_force_resync)} • ${stringResource(Res.string.settings_export_logs)}"
+                }
                 SettingsAccordionSection(
                     icon = Icons.Rounded.Storage,
-                    iconTint = MaterialTheme.colorScheme.secondary,
+                    iconTint = if (stuckSyncItems.isNotEmpty()) DoFlowColors.Amber else MaterialTheme.colorScheme.secondary,
                     title = secStorageTitle,
-                    summary = "${stringResource(Res.string.settings_force_resync)} • ${stringResource(Res.string.settings_export_logs)}",
+                    summary = storageSummary,
                     expanded = isExpanded(SettingsSectionId.STORAGE),
                     onToggleExpand = { toggleSection(SettingsSectionId.STORAGE) }
                 ) {
+                    if (stuckSyncItems.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = DoFlowColors.Amber.copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Warning, contentDescription = null, tint = DoFlowColors.Amber)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(Res.string.settings_stuck_sync_title_fmt, stuckSyncItems.size),
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(Res.string.settings_stuck_sync_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val errorSamples = stuckSyncItems
+                                    .mapNotNull { item ->
+                                        val err = item.last_error?.takeIf { it.isNotBlank() } ?: item.status
+                                        "${item.entity_type}.${item.field_name}: $err"
+                                    }
+                                    .distinct()
+                                    .take(3)
+                                if (errorSamples.isNotEmpty()) {
+                                    Text(
+                                        text = errorSamples.joinToString("\n"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = viewModel::retryStuckSyncItems, modifier = Modifier.weight(1f)) {
+                                        Text(stringResource(Res.string.settings_stuck_sync_retry), maxLines = 1)
+                                    }
+                                    TextButton(onClick = { showDiscardStuckConfirm = true }) {
+                                        Text(
+                                            text = stringResource(Res.string.settings_stuck_sync_discard),
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = viewModel::forceFullResync, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Rounded.Sync, contentDescription = null)
@@ -1012,6 +1095,31 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(Res.string.settings_clear_cache), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+
+            // Feedback / Bug Report footer card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(Res.string.settings_feedback_title), style = MaterialTheme.typography.titleMedium)
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(Res.string.settings_feedback_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(onClick = viewModel::openFeedbackForm) {
+                        Text(stringResource(Res.string.settings_feedback_button))
                     }
                 }
             }
@@ -1041,6 +1149,11 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
+    )
     }
 
     if (exportedLogs != null) {
@@ -1084,6 +1197,27 @@ fun SettingsScreen(
         AppLockVerifyDisableDialog(
             onDismiss = { showAppLockDisableDialog = false },
             onVerifyAndDisable = onVerifyDisableAppLock
+        )
+    }
+
+    if (showDiscardStuckConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardStuckConfirm = false },
+            title = { Text(stringResource(Res.string.settings_stuck_sync_discard)) },
+            text = { Text(stringResource(Res.string.settings_stuck_sync_discard_confirm)) },
+            confirmButton = {
+                Button(onClick = {
+                    showDiscardStuckConfirm = false
+                    viewModel.discardStuckSyncItems()
+                }) {
+                    Text(stringResource(Res.string.settings_stuck_sync_discard))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardStuckConfirm = false }) {
+                    Text(stringResource(Res.string.detail_close))
+                }
+            }
         )
     }
 }

@@ -440,4 +440,14 @@
     <string name="vault_unlock_title">Déverrouiller une liste cachée</string>
     <string name="vault_lock_all">Tout verrouiller</string>
     <string name="vault_no_match">Aucune liste cachée ne correspond à ce mot de passe.</string>
+    <string name="settings_feedback_title">Envoyer un retour / Signaler un bug</string>
+    <string name="settings_feedback_desc">Partagez une idée ou signalez un problème. La version et les infos de l’appareil sont pré-remplies.</string>
+    <string name="settings_feedback_button">Envoyer un retour / Signaler un bug</string>
+    <string name="settings_no_browser_error">Aucun navigateur disponible pour ouvrir ce lien.</string>
+    <string name="settings_stuck_sync_title_fmt">%1$d modification(s) non synchronisée(s) bloquée(s)</string>
+    <string name="settings_stuck_sync_desc">Vos modifications locales restent conservées en sécurité. Réessayez l’envoi vers le serveur ou ignorez-les pour reprendre l’état serveur.</string>
+    <string name="settings_stuck_sync_retry">Réessayer l’envoi</string>
+    <string name="settings_stuck_sync_discard">Ignorer</string>
+    <string name="settings_stuck_sync_discard_confirm">Supprimer les modifications locales en échec/rejetées et resynchroniser depuis le serveur ? Cette action est irréversible.</string>
+    <string name="settings_stuck_sync_badge_fmt">%1$d élément(s) bloqué(s)</string>
 </resources>

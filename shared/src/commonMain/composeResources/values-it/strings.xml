@@ -440,4 +440,14 @@
     <string name="vault_unlock_title">Sblocca lista nascosta</string>
     <string name="vault_lock_all">Blocca tutto</string>
     <string name="vault_no_match">Nessuna lista nascosta corrisponde alla password.</string>
+    <string name="settings_feedback_title">Invia feedback / Segnala un bug</string>
+    <string name="settings_feedback_desc">Condividi idee o segnala un problema. Versione e dati del dispositivo vengono precompilati.</string>
+    <string name="settings_feedback_button">Invia feedback / Segnala un bug</string>
+    <string name="settings_no_browser_error">Nessun browser trovato per aprire questo link.</string>
+    <string name="settings_stuck_sync_title_fmt">%1$d modifica/che non sincronizzate bloccate</string>
+    <string name="settings_stuck_sync_desc">Le modifiche locali sono conservate al sicuro su questo dispositivo. Riprova l’invio o scartale per ricaricare dal server.</string>
+    <string name="settings_stuck_sync_retry">Riprova invio</string>
+    <string name="settings_stuck_sync_discard">Scarta</string>
+    <string name="settings_stuck_sync_discard_confirm">Scartare tutte le modifiche locali fallite o rifiutate e sincronizzare dal server? Operazione irreversibile.</string>
+    <string name="settings_stuck_sync_badge_fmt">%1$d elemento/i bloccati</string>
 </resources>

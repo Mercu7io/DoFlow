@@ -440,4 +440,14 @@
     <string name="vault_unlock_title">فتح قائمة مخفية</string>
     <string name="vault_lock_all">قفل الكل</string>
     <string name="vault_no_match">لا توجد قائمة مخفية تطابق كلمة المرور هذه.</string>
+    <string name="settings_feedback_title">إرسال ملاحظات / الإبلاغ عن خلل</string>
+    <string name="settings_feedback_desc">شارك أفكارك أو أبلغ عن مشكلة. تتم تعبئة إصدار التطبيق ومعلومات الجهاز تلقائيًا.</string>
+    <string name="settings_feedback_button">إرسال ملاحظات / الإبلاغ عن خلل</string>
+    <string name="settings_no_browser_error">لم يتم العثور على متصفح لفتح هذا الرابط.</string>
+    <string name="settings_stuck_sync_title_fmt">%1$d تغيير(ات) غير متزامنة تتطلب الانتباه</string>
+    <string name="settings_stuck_sync_desc">تُحفظ التعديلات المحلية بأمان على هذا الجهاز. أعد المحاولة أو تجاهلها لسحب حالة الخادم.</string>
+    <string name="settings_stuck_sync_retry">إعادة المحاولة</string>
+    <string name="settings_stuck_sync_discard">تجاهل</string>
+    <string name="settings_stuck_sync_discard_confirm">تجاهل جميع التغييرات المحلية المرفوضة أو الفاشلة وسحب بيانات الخادم؟ لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="settings_stuck_sync_badge_fmt">%1$d عنصر(عناصر) معلقة</string>
 </resources>

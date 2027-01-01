@@ -265,7 +265,8 @@ class RepositoriesAndSyncTest {
         assertEquals(ConnectionStatus.ERROR, syncEngine.syncStatus.value.connectionStatus)
         val queued = queueRepo.getAllQueued()
         assertTrue(queued.isNotEmpty())
-        assertTrue(queued.all { it.retry_count >= 1 })
+        // HTTP 500 outage must NOT burn retry budget on queued ops so data survives prolonged downtime
+        assertTrue(queued.all { it.retry_count == 0 && it.status == "PENDING" })
     }
 
     @Test
