@@ -243,6 +243,7 @@ class SubtaskRepository(
     }
 
     internal fun upsertRemoteSubtaskInTx(item: SubtaskItem) {
+        if (syncQueueRepository.hasQueuedForEntityInTx("task", item.id)) return
         queries.upsertSubtask(
             id = item.id,
             task_id = item.taskId,

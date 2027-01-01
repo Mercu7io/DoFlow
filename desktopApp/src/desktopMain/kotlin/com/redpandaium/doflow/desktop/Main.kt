@@ -36,6 +36,8 @@ import com.redpandaium.doflow.ui.viewmodel.MainShellViewModel
 import com.redpandaium.doflow.util.currentEpochMillis
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.getString
@@ -102,7 +104,7 @@ fun main() {
             }
         }
 
-        // Windows Tray Reminder Notification Monitor (wakes immediately after sync completes, idle 30s)
+        // Windows Tray Reminder Notification Monitor (sleeps until next upcoming reminder up to 5 min, or wakes immediately on sync/local DB changes)
         LaunchedEffect(Unit) {
             val notified = mutableMapOf<String, Long>()
             while (true) {
@@ -111,6 +113,7 @@ fun main() {
                 val dueReminders = runCatching {
                     taskRepository.getTasksWithPendingReminders()
                 }.getOrDefault(emptyList())
+                var nextUpcomingAt: Long? = null
                 for (task in dueReminders) {
                     val remAt = task.reminderAt ?: continue
                     val key = "${task.id}:$remAt"
@@ -119,10 +122,20 @@ fun main() {
                         val notifTitle = runCatching { getString(Res.string.notif_reminder_title) }
                             .getOrDefault("DoFlow Reminder")
                         trayState.sendNotification(Notification(notifTitle, task.title, Notification.Type.Info))
+                    } else if (remAt > now && (nextUpcomingAt == null || remAt < nextUpcomingAt)) {
+                        nextUpcomingAt = remAt
                     }
                 }
-                withTimeoutOrNull(30_000L) {
-                    syncEngine.syncCompletedSignal.drop(1).first()
+                val sleepMs = if (nextUpcomingAt != null) {
+                    (nextUpcomingAt - now + 250L).coerceIn(1_000L, 5L * 60_000L)
+                } else {
+                    5L * 60_000L
+                }
+                withTimeoutOrNull(sleepMs) {
+                    merge(
+                        syncEngine.syncCompletedSignal.drop(1).map { Unit },
+                        taskRepository.observeAnyChangeSignal().drop(1).map { Unit }
+                    ).first()
                 }
             }
         }

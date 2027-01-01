@@ -2,10 +2,15 @@ package com.redpandaium.doflow.platform
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import com.redpandaium.doflow.util.DeviceDiagnostics
+import com.redpandaium.doflow.util.FeedbackFormUrlBuilder
 import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.net.URI
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -71,12 +76,34 @@ actual class SoundEffects {
 }
 
 actual class ExternalBrowserLauncher {
-    actual fun openUrl(url: String) {
-        runCatching {
+    actual fun openUrl(url: String): Boolean {
+        return try {
+            val uri = URI(url.trim())
+            val scheme = uri.scheme?.lowercase()
+            if (scheme != "https" && scheme != "http") return false
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                Desktop.getDesktop().browse(URI(url))
+                Desktop.getDesktop().browse(uri)
+                true
+            } else {
+                false
             }
+        } catch (_: Exception) {
+            false
         }
+    }
+
+    actual fun openFeedbackForm(baseUrl: String): Boolean {
+        val diagnostics = DeviceDiagnostics(
+            appVersionName = System.getProperty("jpackage.app-version")?.takeIf { it.isNotBlank() } ?: "dev",
+            appVersionCode = 0L,
+            osSummary = "${System.getProperty("os.name").orEmpty()} ${System.getProperty("os.version").orEmpty()}".trim(),
+            deviceModel = System.getProperty("os.arch").orEmpty().ifBlank { "x64" },
+            languageCode = Locale.getDefault().language.ifBlank { "en" }
+        )
+        val url = FeedbackFormUrlBuilder.buildPrefilledFormUrl(baseUrl, diagnostics) { raw ->
+            URLEncoder.encode(raw, StandardCharsets.UTF_8.name()).replace("+", "%20")
+        }
+        return openUrl(url)
     }
 }
 

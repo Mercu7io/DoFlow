@@ -1,6 +1,7 @@
 package com.redpandaium.doflow.platform
 
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.number
 import java.time.DayOfWeek
 import java.time.YearMonth
 import java.time.chrono.IsoChronology
@@ -24,7 +25,7 @@ actual object PlatformDateFormatter {
         val paddedPattern = fullYearPattern
             .replace(Regex("(?<!M)M(?!M)"), "MM")
             .replace(Regex("(?<!d)d(?!d)"), "dd")
-        java.time.LocalDate.of(date.year, date.monthNumber, date.dayOfMonth)
+        java.time.LocalDate.of(date.year, date.month.number, date.day)
             .format(DateTimeFormatter.ofPattern(paddedPattern, locale))
     }.getOrElse { date.toString() }
 

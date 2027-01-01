@@ -194,7 +194,7 @@ class DoFlowTileService : TileService() {
         val titleText = LayoutElementBuilders.Text.Builder()
             .setText(task.title)
             .setMaxLines(1)
-            .setOverflow(LayoutElementBuilders.TEXT_OVERFLOW_ELLIPSIZE_END)
+            .setOverflow(LayoutElementBuilders.TEXT_OVERFLOW_ELLIPSIZE)
             .setFontStyle(
                 LayoutElementBuilders.FontStyle.Builder()
                     .setSize(sp(12f))

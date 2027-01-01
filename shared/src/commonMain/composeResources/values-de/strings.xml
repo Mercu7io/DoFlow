@@ -440,4 +440,14 @@
     <string name="vault_unlock_title">Versteckte Liste entsperren</string>
     <string name="vault_lock_all">Alle sperren</string>
     <string name="vault_no_match">Keine versteckte Liste passt zu diesem Passwort.</string>
+    <string name="settings_feedback_title">Feedback senden / Fehler melden</string>
+    <string name="settings_feedback_desc">Teile Ideen oder melde ein Problem. App-Version und Gerätedaten werden automatisch ausgefüllt.</string>
+    <string name="settings_feedback_button">Feedback senden / Fehler melden</string>
+    <string name="settings_no_browser_error">Kein Browser zum Öffnen dieses Links gefunden.</string>
+    <string name="settings_stuck_sync_title_fmt">%1$d nicht synchronisierte Änderung(en) blockiert</string>
+    <string name="settings_stuck_sync_desc">Lokale Änderungen sind sicher auf diesem Gerät gespeichert. Erneut senden oder verwerfen, um Serverdaten zu laden.</string>
+    <string name="settings_stuck_sync_retry">Erneut versuchen</string>
+    <string name="settings_stuck_sync_discard">Verwerfen</string>
+    <string name="settings_stuck_sync_discard_confirm">Alle fehlgeschlagenen oder abgelehnten lokalen Änderungen verwerfen und Serverstand laden? Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="settings_stuck_sync_badge_fmt">%1$d blockierte Elemente</string>
 </resources>

@@ -4,6 +4,7 @@ import com.redpandaium.doflow.data.local.DatabaseDriverFactory
 import com.redpandaium.doflow.data.local.DoFlowDatabaseFactory
 import com.redpandaium.doflow.data.remote.HttpClientFactory
 import com.redpandaium.doflow.data.remote.OpenTodoApiClient
+import com.redpandaium.doflow.data.remote.RuntimeLoggingConfig
 import com.redpandaium.doflow.data.repository.AttachmentRepository
 import com.redpandaium.doflow.data.repository.AuthRepository
 import com.redpandaium.doflow.data.repository.CacheMaintenanceRepository
@@ -68,7 +69,7 @@ val sharedModule = module {
     single { get<DatabaseDriverFactory>().createDriver().also { get<KoinCleanupRegistry>().sqlDriver = it } }
     single { DoFlowDatabaseFactory.createDatabase(get()) }
 
-    single { HttpClientFactory.create().also { get<KoinCleanupRegistry>().httpClient = it } }
+    single { HttpClientFactory.create(enableLogging = get<RuntimeLoggingConfig>().enableHttpLogging).also { get<KoinCleanupRegistry>().httpClient = it } }
     single { OpenTodoApiClient(get()) }
 
     // Repository layer (only layer accessing DoFlowDatabase)

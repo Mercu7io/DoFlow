@@ -185,7 +185,7 @@ class DeltaSyncEngine(
                     .mapLatest { (level, ts, pending) ->
                         val hasReminderOp = if (level != BackgroundSyncLevel.OFF && pending > 0) {
                             runCatching {
-                                syncQueueRepository.getAllQueued().any { it.entity_type == "reminder" && it.status == "PENDING" }
+                                syncQueueRepository.hasPendingByEntityType("reminder")
                             }.getOrDefault(false)
                         } else {
                             false
@@ -228,6 +228,7 @@ class DeltaSyncEngine(
                         val minBackoff = if (level == BackgroundSyncLevel.RESPONSIVE) 1_000L else 2_000L
                         val maxBackoff = if (level == BackgroundSyncLevel.RESPONSIVE) 15_000L else 30_000L
                         var backoffMs = minBackoff
+                        var consecutiveUnrecovered401 = 0
                         while (true) {
                             try {
                                 val deviceId = activeSession.deviceId.ifBlank { settingsRepository.getOrCreateDeviceId() }
@@ -238,23 +239,32 @@ class DeltaSyncEngine(
                                     deviceId = deviceId
                                 ) { remoteCursor ->
                                     backoffMs = minBackoff
+                                    consecutiveUnrecovered401 = 0
                                     if (remoteCursor > settingsRepository.getSyncCursor()) {
                                         syncNow(forceFullResync = false)
                                     }
                                 }
                                 backoffMs = minBackoff
+                                consecutiveUnrecovered401 = 0
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: OpenTodoApiException) {
                                 if (e.statusCode == 401) {
-                                    authRepository.refreshTokenIfPossible()
+                                    val refreshed = authRepository.refreshTokenIfPossible()
+                                    if (refreshed != null) {
+                                        consecutiveUnrecovered401 = 0
+                                        backoffMs = minBackoff
+                                    } else {
+                                        consecutiveUnrecovered401++
+                                    }
                                 }
                             } catch (_: Exception) {
                                 // Stream interrupted; fall back cleanly to backoff + periodic safety loop
                             } finally {
                                 sseConnected = false
                             }
-                            delay(backoffMs)
+                            val effectiveDelay = if (consecutiveUnrecovered401 >= 2) 15 * 60_000L else backoffMs
+                            delay(effectiveDelay)
                             backoffMs = minOf(backoffMs * 2L, maxBackoff)
                         }
                     }
@@ -297,6 +307,22 @@ class DeltaSyncEngine(
         val hasReminderOp: Boolean
     )
 
+    fun observeStuckSyncItems() = syncQueueRepository.observeStuckOrRejectedMutations()
+
+    suspend fun retryStuckSyncItems(): Boolean {
+        syncQueueRepository.retryAllStuckOrRejected()
+        return syncNow(forceFullResync = false)
+    }
+
+    suspend fun discardStuckSyncItems(): Boolean {
+        taskRepository.runInWriteTransaction {
+            val taskIds = syncQueueRepository.selectStuckTaskIdsInTx()
+            syncQueueRepository.discardAllStuckOrRejectedInTx()
+            taskIds.forEach { taskRepository.markTaskSyncedInTx(it) }
+        }
+        return syncNow(forceFullResync = false, reconcileSnapshot = true)
+    }
+
     fun resetAfterSignOut(clearedCache: Boolean) {
         if (clearedCache) {
             _workspaces.value = emptyList()
@@ -323,6 +349,9 @@ class DeltaSyncEngine(
             return@withLock false
         }
 
+        val recoveringFromOffline = _syncStatus.value.connectionStatus == ConnectionStatus.OFFLINE ||
+            _syncStatus.value.connectionStatus == ConnectionStatus.ERROR
+
         _syncStatus.value = _syncStatus.value.copy(
             connectionStatus = ConnectionStatus.SYNCING,
             lastError = null
@@ -330,7 +359,7 @@ class DeltaSyncEngine(
         lastSyncAttemptMs = currentEpochMillis()
 
         return try {
-            executeSyncWithSession(session, forceFullResync, reconcileSnapshot)
+            executeSyncWithSession(session, forceFullResync, reconcileSnapshot, recoveringFromOffline)
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
                 syncQueueRepository.resetInFlightMutations()
@@ -342,7 +371,7 @@ class DeltaSyncEngine(
                 if (refreshed != null) {
                     session = refreshed
                     return runCatching {
-                        executeSyncWithSession(session, forceFullResync, reconcileSnapshot)
+                        executeSyncWithSession(session, forceFullResync, reconcileSnapshot, recoveringFromOffline)
                     }.getOrElse { retryErr ->
                         if (retryErr is CancellationException) throw retryErr
                         handleSyncFailure(retryErr)
@@ -361,7 +390,8 @@ class DeltaSyncEngine(
     private suspend fun executeSyncWithSession(
         session: AuthSession,
         forceFullResync: Boolean,
-        reconcileSnapshot: Boolean = false
+        reconcileSnapshot: Boolean = false,
+        forceFlushBackoff: Boolean = false
     ): Boolean {
         val settings = settingsRepository.getSettings()
         val policy = settings.conflictPolicy
@@ -377,14 +407,10 @@ class DeltaSyncEngine(
         val wasZeroCursor = forceFullResync || currentCursor == 0L
         val needsRepairV3 = !settingsRepository.isSyncRepairV3Done()
         val didInitialSnapshot = wasZeroCursor || needsRepairV3 || reconcileSnapshot
-        if (didInitialSnapshot) {
-            bootstrapSnapshot(session, policy)
-            if (needsRepairV3) settingsRepository.markSyncRepairV3Done()
-        }
 
-        // 1. Push pending time entries (Pomodoro sessions)
+        // 1. Push pending time entries (Pomodoro sessions) BEFORE pulling any server snapshot
         val pendingAll = syncQueueRepository.getPendingMutations(
-            nowMillis = if (forceFullResync || reconcileSnapshot) Long.MAX_VALUE else currentEpochMillis()
+            nowMillis = if (forceFullResync || reconcileSnapshot || forceFlushBackoff) Long.MAX_VALUE else currentEpochMillis()
         )
         val timeEntries = pendingAll.filter { it.operation_kind == "TIME_ENTRY" }
         for (entry in timeEntries) {
@@ -448,6 +474,9 @@ class DeltaSyncEngine(
         var needsSnapshotReconcile = false
         var lastGeneration = settingsRepository.getSyncGeneration()
         var totalPushed = 0
+        val deferredDeltaOps = mutableListOf<SyncOpDto>()
+        val deferredPurgedRefs = mutableListOf<JsonElement>()
+        val pushedEntityKeys = hashSetOf<Pair<String, String>>()
 
         while (chunkIdx < outboundChunks.size || hasMore) {
             val batchRows = if (chunkIdx < outboundChunks.size) outboundChunks[chunkIdx++] else emptyList()
@@ -488,33 +517,44 @@ class DeltaSyncEngine(
             )
             if (batchRows.isNotEmpty()) {
                 totalPushed += batchRows.size
-                val retryReasonsByOpId = response.rejected.mapNotNull { rej ->
+                val rejectedByOpId = response.rejected.mapNotNull { rej ->
                     val obj = rej as? JsonObject ?: return@mapNotNull null
                     val opId = obj["id"]?.asStr() ?: return@mapNotNull null
-                    val reason = obj["reason"]?.asStr() ?: return@mapNotNull null
+                    val reason = obj["reason"]?.asStr() ?: "rejected"
                     val detail = obj["detail"]?.asStr()
-                    when {
-                        reason == "unknown_field" -> opId to reason
-                        reason == "ciphertext_outdated" -> opId to reason
-                        reason == "invalid_op" && detail == "stamp_mismatch" -> opId to "$reason:$detail"
-                        else -> null
-                    }
+                    val retryable = reason == "unknown_field" ||
+                        reason == "ciphertext_outdated" ||
+                        (reason == "invalid_op" && detail == "stamp_mismatch")
+                    val label = if (!detail.isNullOrBlank()) "$reason:$detail" else reason
+                    opId to (retryable to label)
                 }.toMap()
                 if (response.rejected.isNotEmpty()) {
                     debugLogRepository.log("WARN", "Sync", "Server rejected ${response.rejected.size} op(s): ${response.rejected.take(3)}")
                 }
                 batchRows.forEach { row ->
-                    val retryReason = retryReasonsByOpId[row.op_id]
-                    if (retryReason != null) {
-                        if (retryReason == "ciphertext_outdated" || retryReason == "invalid_op:stamp_mismatch") {
+                    val rejection = rejectedByOpId[row.op_id]
+                    if (rejection != null) {
+                        val (retryable, reasonLabel) = rejection
+                        if (retryable) {
+                            if (reasonLabel == "ciphertext_outdated" || reasonLabel == "invalid_op:stamp_mismatch") {
+                                debugLogRepository.log(
+                                    "WARN",
+                                    "Sync",
+                                    "Op ${row.op_id} (${row.entity_type}.${row.field_name}) rejected with $reasonLabel; retrying with enc:v2"
+                                )
+                            }
+                            syncQueueRepository.incrementRetry(row.id, row.retry_count, reasonLabel)
+                        } else {
+                            // Never silently discard rejected mutations or clear sync_dirty
                             debugLogRepository.log(
-                                "WARN",
+                                "ERROR",
                                 "Sync",
-                                "Op ${row.op_id} (${row.entity_type}.${row.field_name}) rejected with $retryReason; retrying with enc:v2"
+                                "Op ${row.op_id} (${row.entity_type}.${row.field_name}) permanently rejected with $reasonLabel; preserving local data"
                             )
+                            syncQueueRepository.markRejected(row.id, reasonLabel)
                         }
-                        syncQueueRepository.incrementRetry(row.id, row.retry_count, retryReason)
                     } else {
+                        pushedEntityKeys.add(row.entity_type to row.entity_id)
                         syncQueueRepository.markSucceeded(row.id)
                         if (row.entity_type == "task") {
                             taskRepository.markTaskSynced(row.entity_id)
@@ -526,11 +566,19 @@ class DeltaSyncEngine(
             if (response.generation != null && lastGeneration != null && response.generation != lastGeneration) {
                 needsSnapshotReconcile = true
             }
-            if (applyIncomingSyncOps(response.ops, policy)) {
-                needsSnapshotReconcile = true
-            }
-            if (response.purged.isNotEmpty()) {
-                applyPurgedEntities(response.purged)
+            if (didInitialSnapshot) {
+                // Defer delta ops and purges until after bootstrapSnapshot so snapshots never
+                // overwrite newer deltas or resurrect purged entities, and partial subtask ops
+                // always find their parent task row already hydrated.
+                deferredDeltaOps += response.ops
+                deferredPurgedRefs += response.purged
+            } else {
+                if (applyIncomingSyncOps(response.ops, policy)) {
+                    needsSnapshotReconcile = true
+                }
+                if (response.purged.isNotEmpty()) {
+                    applyPurgedEntities(response.purged)
+                }
             }
             cursor = response.cursor
             lastGeneration = response.generation ?: lastGeneration
@@ -538,8 +586,17 @@ class DeltaSyncEngine(
             hasMore = response.hasMore || response.backfillSeq != null
         }
 
-        if (needsSnapshotReconcile && !didInitialSnapshot) {
-            runCatching { bootstrapSnapshot(session, policy) }
+        if (didInitialSnapshot) {
+            bootstrapSnapshot(session, policy, pushedEntityKeys)
+            if (needsRepairV3) settingsRepository.markSyncRepairV3Done()
+            if (deferredDeltaOps.isNotEmpty()) {
+                applyIncomingSyncOps(deferredDeltaOps, policy)
+            }
+            if (deferredPurgedRefs.isNotEmpty()) {
+                applyPurgedEntities(deferredPurgedRefs)
+            }
+        } else if (needsSnapshotReconcile) {
+            runCatching { bootstrapSnapshot(session, policy, pushedEntityKeys) }
         }
 
         val now = currentEpochMillis()
@@ -559,7 +616,11 @@ class DeltaSyncEngine(
         return true
     }
 
-    private suspend fun bootstrapSnapshot(session: AuthSession, policy: ConflictResolutionPolicy) {
+    private suspend fun bootstrapSnapshot(
+        session: AuthSession,
+        policy: ConflictResolutionPolicy,
+        justPushedKeys: Set<Pair<String, String>> = emptySet()
+    ) {
         val projects = apiClient.fetchProjects(session.serverUrl, session.bearerToken).projects
         val labels = apiClient.fetchLabels(session.serverUrl, session.bearerToken).labels
         val tasks = apiClient.fetchTasks(session.serverUrl, session.bearerToken, includeDeleted = true).tasks
@@ -593,12 +654,20 @@ class DeltaSyncEngine(
         val rootTasks = tasks.filter { it.parentId == null }
         val subtasks = tasks.filter { it.parentId != null }
 
+        val justPushedProjectIds = justPushedKeys.mapNotNullTo(HashSet()) { if (it.first == "project") it.second else null }
+        val justPushedTaskIds = justPushedKeys.mapNotNullTo(HashSet()) { if (it.first == "task") it.second else null }
+        val justPushedLabelIds = justPushedKeys.mapNotNullTo(HashSet()) { if (it.first == "label") it.second else null }
+
         taskRepository.runInWriteTransaction {
             for (p in projects) {
-                projectRepository.applyRemoteProjectInTx(p.toDecryptedDomain(), policy, authoritativeSnapshot = true)
+                if (p.id !in justPushedProjectIds) {
+                    projectRepository.applyRemoteProjectInTx(p.toDecryptedDomain(), policy, authoritativeSnapshot = true)
+                }
             }
             for (l in labels) {
-                labelRepository.applyRemoteLabelInTx(l.toDecryptedDomain())
+                if (l.id !in justPushedLabelIds) {
+                    labelRepository.applyRemoteLabelInTx(l.toDecryptedDomain())
+                }
             }
             for (sec in sections) {
                 sectionRepository?.applyRemoteSectionInTx(sec.toDecryptedDomain())
@@ -610,18 +679,27 @@ class DeltaSyncEngine(
                 customFieldRepository?.applyRemoteFieldInTx(cf.toDecryptedDomain())
             }
             for (t in rootTasks) {
-                subtaskRepository.removeSubtaskRowInTx(t.id)
+                if (t.id in justPushedTaskIds) continue
+                val hasPending = syncQueueRepository.hasQueuedForEntityInTx("task", t.id)
+                if (!hasPending) {
+                    subtaskRepository.removeSubtaskRowInTx(t.id)
+                }
                 taskRepository.applyRemoteTaskInTx(t.toDecryptedDomain(), policy, authoritativeSnapshot = true)
                 labelRepository.replaceTaskLabelsFromRemoteInTx(t.id, t.labels)
             }
             for (s in subtasks) {
+                if (s.id in justPushedTaskIds) continue
                 // Resolve multi-level subtask trees up to the root task so nested subtasks never get orphaned
                 var rootParentId = s.parentId!!
                 val visited = hashSetOf(s.id)
                 while (byId[rootParentId]?.parentId != null && visited.add(rootParentId)) {
                     rootParentId = byId[rootParentId]!!.parentId!!
                 }
-                taskRepository.removeTaskRowInTx(s.id)
+                val hasPending = syncQueueRepository.hasQueuedForEntityInTx("task", s.id)
+                val localTaskDirty = taskRepository.getTaskByIdIncludeDeletedInTx(s.id)?.syncDirty == true
+                if (!hasPending && !localTaskDirty) {
+                    taskRepository.removeTaskRowInTx(s.id)
+                }
                 subtaskRepository.upsertRemoteSubtaskInTx(
                     SubtaskItem(
                         id = s.id,
@@ -637,11 +715,11 @@ class DeltaSyncEngine(
                 )
             }
 
-            // Prune purged or stale-account local items that are not pending upload
-            projectRepository.reconcileAbsentProjectsInTx(projects.mapTo(HashSet()) { it.id })
-            labelRepository.reconcileAbsentLabelsInTx(labels.mapTo(HashSet()) { it.id })
-            taskRepository.reconcileAbsentTasksInTx(rootTasks.mapTo(HashSet()) { it.id })
-            subtaskRepository.reconcileAbsentSubtasksInTx(subtasks.mapTo(HashSet()) { it.id })
+            // Prune purged or stale-account local items that are not pending upload or just pushed
+            projectRepository.reconcileAbsentProjectsInTx(projects.mapTo(HashSet()) { it.id } + justPushedProjectIds)
+            labelRepository.reconcileAbsentLabelsInTx(labels.mapTo(HashSet()) { it.id } + justPushedLabelIds)
+            taskRepository.reconcileAbsentTasksInTx(rootTasks.mapTo(HashSet()) { it.id } + justPushedTaskIds)
+            subtaskRepository.reconcileAbsentSubtasksInTx(subtasks.mapTo(HashSet()) { it.id } + justPushedTaskIds)
             if (sectionsResult?.isSuccess == true) {
                 sectionRepository?.reconcileAbsentSectionsInTx(sections.mapTo(HashSet()) { it.id })
             }
@@ -851,7 +929,8 @@ class DeltaSyncEngine(
                             } else {
                                 existingSubtask?.deletedAt ?: existingTask?.deletedAt
                             }
-                            if (existingTask != null) {
+                            val hasPending = syncQueueRepository.hasQueuedForEntityInTx("task", entityId)
+                            if (existingTask != null && !hasPending && !existingTask.syncDirty) {
                                 taskRepository.removeTaskRowInTx(entityId)
                             }
                             subtaskRepository.upsertRemoteSubtaskInTx(
@@ -868,7 +947,7 @@ class DeltaSyncEngine(
                                 )
                             )
                         } else {
-                            if (existingSubtask != null) {
+                            if (existingSubtask != null && !syncQueueRepository.hasQueuedForEntityInTx("task", entityId)) {
                                 subtaskRepository.removeSubtaskRowInTx(entityId)
                             }
                             val hasDue = "due" in fields
@@ -1017,8 +1096,17 @@ class DeltaSyncEngine(
         }.getOrDefault(emptyList())
     }
 
+    private fun isNetworkUnavailableError(err: Throwable): Boolean {
+        return err !is OpenTodoApiException ||
+            err.statusCode in setOf(502, 503, 504) ||
+            err.statusCode in 520..530
+    }
+
     private fun isTransientOfflineError(err: Throwable): Boolean {
-        return err !is OpenTodoApiException || err.statusCode in setOf(502, 503, 504)
+        return err !is OpenTodoApiException ||
+            err.statusCode in 500..599 ||
+            err.statusCode == 408 ||
+            err.statusCode == 429
     }
 
     private suspend fun recordQueuedMutationFailure(
@@ -1043,14 +1131,15 @@ class DeltaSyncEngine(
             it.status == "IN_FLIGHT" || (it.status == "PENDING" && it.next_attempt_at <= now)
         }
         targets.forEach {
-            if (offline) {
+            if (offline || it.status != "IN_FLIGHT") {
+                // Never burn retry budget during outages or on PENDING ops that were never sent
                 syncQueueRepository.deferDueToOffline(it.id, msg)
             } else {
                 syncQueueRepository.incrementRetry(it.id, it.retry_count, msg)
             }
         }
         _syncStatus.value = _syncStatus.value.copy(
-            connectionStatus = if (offline) ConnectionStatus.OFFLINE else ConnectionStatus.ERROR,
+            connectionStatus = if (isNetworkUnavailableError(err)) ConnectionStatus.OFFLINE else ConnectionStatus.ERROR,
             lastError = msg
         )
         debugLogRepository.log("WARN", "Sync", "Sync deferred: $msg")

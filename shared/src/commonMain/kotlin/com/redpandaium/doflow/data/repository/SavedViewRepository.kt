@@ -35,6 +35,7 @@ class SavedViewRepository(
         queries.selectSavedViewById(viewId).executeAsOneOrNull()?.toDomain()
 
     internal fun applyRemoteViewInTx(view: SavedViewItem) {
+        if (syncQueueRepository.hasQueuedForEntityInTx("view", view.id)) return
         val local = queries.selectSavedViewById(view.id).executeAsOneOrNull()
         queries.upsertSavedView(
             id = view.id,

@@ -455,4 +455,14 @@
     <string name="vault_unlock_title">Unlock hidden list</string>
     <string name="vault_lock_all">Lock all</string>
     <string name="vault_no_match">No hidden list matched that password.</string>
+    <string name="settings_feedback_title">Send feedback / Report a bug</string>
+    <string name="settings_feedback_desc">Share ideas or report an issue. App version and device details are pre-filled automatically.</string>
+    <string name="settings_feedback_button">Send feedback / Report a bug</string>
+    <string name="settings_no_browser_error">No web browser found to open this link.</string>
+    <string name="settings_stuck_sync_title_fmt">%1$d unsynced change(s) need attention</string>
+    <string name="settings_stuck_sync_desc">Local edits are safely kept on this device. Retry sending them to the server or discard them to pull server state.</string>
+    <string name="settings_stuck_sync_retry">Retry failed syncs</string>
+    <string name="settings_stuck_sync_discard">Discard</string>
+    <string name="settings_stuck_sync_discard_confirm">Discard all failed or rejected local sync changes and pull fresh server data? This cannot be undone.</string>
+    <string name="settings_stuck_sync_badge_fmt">%1$d blocked sync item(s)</string>
 </resources>

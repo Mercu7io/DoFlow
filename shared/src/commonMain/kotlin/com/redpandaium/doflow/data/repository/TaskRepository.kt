@@ -1087,12 +1087,16 @@ class TaskRepository(
         }
     }
 
+    internal fun markTaskSyncedInTx(taskId: String) {
+        if (!syncQueueRepository.hasQueuedForEntityInTx("task", taskId)) {
+            taskQueries.markTaskSynced(taskId)
+        }
+    }
+
     suspend fun markTaskSynced(taskId: String) = writeMutex.withLock {
         withContext(Dispatchers.IO) {
             database.transaction {
-                if (!syncQueueRepository.hasQueuedForEntityInTx("task", taskId)) {
-                    taskQueries.markTaskSynced(taskId)
-                }
+                markTaskSyncedInTx(taskId)
             }
         }
     }
@@ -1202,7 +1206,10 @@ class TaskRepository(
 
     internal fun reconcileAbsentTasksInTx(remoteTaskIds: Set<String>) {
         taskQueries.selectAllIds().executeAsList().forEach { localId ->
-            if (localId !in remoteTaskIds && !syncQueueRepository.hasQueuedForEntityInTx("task", localId)) {
+            if (localId !in remoteTaskIds &&
+                !syncQueueRepository.hasQueuedForEntityInTx("task", localId) &&
+                taskQueries.selectByIdIncludeDeleted(localId).executeAsOneOrNull()?.sync_dirty != true
+            ) {
                 purgeTaskInTx(localId)
             }
         }

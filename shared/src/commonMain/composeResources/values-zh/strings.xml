@@ -440,4 +440,14 @@
     <string name="vault_unlock_title">解锁隐藏列表</string>
     <string name="vault_lock_all">全部锁定</string>
     <string name="vault_no_match">没有与该密码匹配的隐藏列表。</string>
+    <string name="settings_feedback_title">发送反馈 / 报告错误</string>
+    <string name="settings_feedback_desc">分享建议或报告问题。应用版本和设备信息会自动预填。</string>
+    <string name="settings_feedback_button">发送反馈 / 报告错误</string>
+    <string name="settings_no_browser_error">未找到可用于打开此链接的浏览器。</string>
+    <string name="settings_stuck_sync_title_fmt">有 %1$d 项未同步更改需要处理</string>
+    <string name="settings_stuck_sync_desc">本地修改已安全保存在此设备上。可重试发送至服务器，或放弃并拉取服务器状态。</string>
+    <string name="settings_stuck_sync_retry">重试发送</string>
+    <string name="settings_stuck_sync_discard">放弃</string>
+    <string name="settings_stuck_sync_discard_confirm">确定放弃所有失败或被拒绝的本地同步更改并拉取服务器最新数据？此操作无法撤销。</string>
+    <string name="settings_stuck_sync_badge_fmt">%1$d 项受阻变更</string>
 </resources>

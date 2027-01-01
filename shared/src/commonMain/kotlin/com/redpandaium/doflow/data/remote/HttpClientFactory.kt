@@ -16,6 +16,8 @@ import kotlinx.serialization.json.Json
 
 expect fun createPlatformHttpEngine(): HttpClientEngine
 
+data class RuntimeLoggingConfig(val enableHttpLogging: Boolean)
+
 object HttpClientFactory {
     val json = Json {
         ignoreUnknownKeys = true
@@ -25,7 +27,10 @@ object HttpClientFactory {
         coerceInputValues = true
     }
 
-    fun create(engine: HttpClientEngine = createPlatformHttpEngine()): HttpClient {
+    fun create(
+        engine: HttpClientEngine = createPlatformHttpEngine(),
+        enableLogging: Boolean = false
+    ): HttpClient {
         return HttpClient(engine) {
             install(ContentNegotiation) {
                 json(json)
@@ -36,23 +41,25 @@ object HttpClientFactory {
                 connectTimeoutMillis = 12_000
                 socketTimeoutMillis = 25_000
             }
-            install(Logging) {
-                level = LogLevel.HEADERS
-                sanitizeHeader { header ->
-                    header.equals("Authorization", ignoreCase = true) ||
-                        header.equals("Cookie", ignoreCase = true) ||
-                        header.equals("Set-Cookie", ignoreCase = true) ||
-                        header.equals("X-Api-Key", ignoreCase = true)
-                }
-                logger = object : Logger {
-                    override fun log(message: String) {
-                        val lower = message.lowercase()
-                        if (!lower.contains("password") &&
-                            !lower.contains("passphrase") &&
-                            !lower.contains("\"token\"") &&
-                            !lower.contains("\"secret\"")
-                        ) {
-                            println("[DoFlowHttp] $message")
+            if (enableLogging) {
+                install(Logging) {
+                    level = LogLevel.HEADERS
+                    sanitizeHeader { header ->
+                        header.equals("Authorization", ignoreCase = true) ||
+                            header.equals("Cookie", ignoreCase = true) ||
+                            header.equals("Set-Cookie", ignoreCase = true) ||
+                            header.equals("X-Api-Key", ignoreCase = true)
+                    }
+                    logger = object : Logger {
+                        override fun log(message: String) {
+                            val lower = message.lowercase()
+                            if (!lower.contains("password") &&
+                                !lower.contains("passphrase") &&
+                                !lower.contains("\"token\"") &&
+                                !lower.contains("\"secret\"")
+                            ) {
+                                println("[DoFlowHttp] $message")
+                            }
                         }
                     }
                 }

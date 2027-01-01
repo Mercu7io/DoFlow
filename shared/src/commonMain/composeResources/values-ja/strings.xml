@@ -440,4 +440,14 @@
     <string name="vault_unlock_title">非表示リストを解除</string>
     <string name="vault_lock_all">すべてロック</string>
     <string name="vault_no_match">一致する非表示リストが見つかりません。</string>
+    <string name="settings_feedback_title">フィードバック送信 / バグ報告</string>
+    <string name="settings_feedback_desc">ご意見や不具合をお知らせください。アプリバージョンと端末情報が自動入力されます。</string>
+    <string name="settings_feedback_button">フィードバック送信 / バグ報告</string>
+    <string name="settings_no_browser_error">このリンクを開くブラウザが見つかりませんでした。</string>
+    <string name="settings_stuck_sync_title_fmt">%1$d件の未同期の変更があります</string>
+    <string name="settings_stuck_sync_desc">ローカルの変更は端末に安全に保持されています。再送信するか破棄してサーバー状態を取得してください。</string>
+    <string name="settings_stuck_sync_retry">再試行</string>
+    <string name="settings_stuck_sync_discard">破棄</string>
+    <string name="settings_stuck_sync_discard_confirm">失敗・拒否されたローカル変更をすべて破棄してサーバーから同期しますか？元に戻せません。</string>
+    <string name="settings_stuck_sync_badge_fmt">%1$d件の保留アイテム</string>
 </resources>
